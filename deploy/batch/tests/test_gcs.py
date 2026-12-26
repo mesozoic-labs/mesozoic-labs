@@ -84,7 +84,7 @@ def test_final_only_mirrors_failed_run_once_with_manifest_last(tmp_path, monkeyp
             gcs.GCSStorage(bucket, run, IDENTITY).open(resume)
 
 
-def test_resume_during_publication_does_not_retrain_or_rewrite(tmp_path, monkeypatch):
+def test_resume_during_publication_does_not_retrain_or_rewrite(tmp_path, monkeypatch, capsys):
     bucket = FakeBucket()
     root = tmp_path / "original"
     monkeypatch.setattr(worker, "training_logs_root", lambda: root)
@@ -104,7 +104,11 @@ def test_resume_during_publication_does_not_retrain_or_rewrite(tmp_path, monkeyp
     expected = {PREFIX + name: path.read_bytes() for name, path in run_files(root / TREE / "trial")}
     root = tmp_path / "fresh"
     monkeypatch.setattr(worker.WorkerSession, "run", Mock(side_effect=AssertionError("retrained")))
+    capsys.readouterr()
     worker.run(bucket, None, **OPTIONS, resume=True)
+    records = [json.loads(line) for line in capsys.readouterr().out.splitlines() if line.startswith("{")]
+    phases = [row["phase"] for row in records if row.get("event") == "batch_timing"]
+    assert phases == ["verifying", "verified", "publishing", "published"]
     assert {key: data for key, data in bucket.data.items() if key.startswith(PREFIX)} == expected
     assert list(bucket.data)[-1] == PREFIX + gcs.MANIFEST
 

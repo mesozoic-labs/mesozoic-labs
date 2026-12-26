@@ -91,6 +91,7 @@ class TestGenerateTrialArtifacts:
 
         from environments.shared.plant_contract import attach_plant_identity, current_plant_identity
         from environments.shared.reporting import generate_stage_artifacts
+        from environments.shared.reporting.stage_artifacts import observe_stage_work
 
         # Setup directory structure matching what train() produces
         model_dir = tmp_path / "models"
@@ -131,7 +132,9 @@ class TestGenerateTrialArtifacts:
         mock_algorithm.load.return_value = fake_model
         mock_sb3 = {"PPO": mock_algorithm, "SAC": mock_algorithm}
 
+        phases: list[str] = []
         with (
+            observe_stage_work(lambda phase, stage: phases.append(phase)),
             patch(
                 "environments.shared.policy_loading._ensure_sb3",
                 return_value=mock_sb3,
@@ -150,6 +153,7 @@ class TestGenerateTrialArtifacts:
                 timesteps=100_000,
             )
 
+        assert phases == ["judging", "judging_finished", "rendering_figures", "rendering_replays", "rendering_finished"]
         # stage_summary.txt should exist
         summary = tmp_path / "stage_summary.txt"
         assert summary.exists()

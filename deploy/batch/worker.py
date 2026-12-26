@@ -13,6 +13,7 @@ from googleapiclient.errors import HttpError
 
 from environments.shared.curriculum.checkpoints import checkpoint_pair_problem, newest_intact_periodic_pair
 from environments.shared.paths import REPOSITORY_ROOT, training_logs_root
+from environments.shared.reporting.stage_artifacts import observe_stage_work
 from environments.shared.result_bundle import (
     read_bundle_status,
     read_gate_verdict,
@@ -54,7 +55,8 @@ class WorkerSession(TrainingSession):
         self.clock.event("start", restored_steps=saved)
 
     def run(self):
-        super().run()
+        with observe_stage_work(lambda phase, ref: self.clock.event(phase, stage_reference=ref)):
+            super().run()
         self.clock.event("session_finished")
 
     def report(self, *, n_episodes=None):
@@ -226,9 +228,12 @@ def run(
         return swimmers.run_screen(WorkerSession, storage, targets, config, saved, sealed, resume)
 
     def publish(status, step):
+        clock = Clock(config.seed, False)
+        clock.event("verifying")
         verify_artifact_manifest(run_dir)
         if status == "complete":
             verify_reports(run_dir, config, sealed=sealed)
+        clock.event("verified")
         print(f"Training outcome: {status}", flush=True)
         if not sealed:
             # Only freeze a publication that has passed its checks. Otherwise

@@ -1,3 +1,4 @@
+import json
 from unittest.mock import Mock
 
 import pytest
@@ -61,3 +62,32 @@ def test_timing_failure_never_disables_future_checkpoints(caplog):
     assert session._save.call_count == 2
     assert session.clock.sample.call_count == 1
     assert "Backups continue" in caplog.text and "private" not in caplog.text
+
+
+def test_batch_times_only_actual_handoff_selection_and_leaves_no_observer(tmp_path, monkeypatch, capsys):
+    from environments.shared.reporting import handoff_choice, stage_artifacts
+
+    session = worker.WorkerSession.__new__(worker.WorkerSession)
+    session.clock = timing.Clock(42, False)
+    monkeypatch.setattr(handoff_choice, "recorded_choice_problem", Mock(side_effect=["missing", None, "missing"]))
+    monkeypatch.setattr(handoff_choice, "choose_handoff", Mock(return_value={"winner": "final"}))
+
+    def choose():
+        return stage_artifacts.ensure_handoff_choice(
+            model_id=worker.require_model_id("velociraptor_mongoliensis", "anatomical"),
+            stage=1,
+            stage_config={"curriculum_kwargs": {"gate_kind": handoff_choice.STANCE_HEADING_GATE_KIND}},
+            model_dir=tmp_path,
+        )
+
+    def train(_):
+        assert choose() == {"winner": "final"}
+        assert choose() is None  # The judge reuses the choice.
+
+    monkeypatch.setattr(worker.TrainingSession, "run", train)
+    session.run()
+    assert choose() == {"winner": "final"}  # Outside Batch.
+    events = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert [event["phase"] for event in events] == ["selecting", "selection_finished", "session_finished"]
+    assert all(event["seed"] == 42 and event["utc"] for event in events)
+    assert events[0]["stage_reference"] == 1

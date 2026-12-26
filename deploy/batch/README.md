@@ -192,9 +192,14 @@ resume preview, `--saved-steps N` estimates remaining work from a known
 job-relative checkpoint. Only the restored evidence determines actual work.
 
 Each worker writes `batch_timing` JSON events at stage transitions and progress
-samples. For land runs, `post_training` marks the final policy save before
-selection, evaluation and report generation. The later `reviewing_report`
-event marks inspection of those outputs.
+samples. Land events time actual checkpoint selection, final and selected
+policy evaluations, judging, figure and replay rendering, report review
+and archive verification. Selection can start before the trainer sends
+its final `post_training` notification. Reusing a valid selection or the
+final policy panel skips that work. See `media_status.json` for rendering
+outcomes. The `publishing` and `published` events bracket the final upload,
+including when restarting a sealed transfer.
+
 The forecast uses the slower of the recent five intervals and the
 whole observed stage, plus four hours for land or eight for swimmers.
 `at_risk` flags a margin below four hours. Use the Batch start time to account
