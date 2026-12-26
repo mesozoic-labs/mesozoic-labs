@@ -122,10 +122,15 @@ During training, one compressed ZIP per save goes under
 `mesozoic-labs/recovery/<species>/anatomical/<tree>/<run_id>/`.
 Snapshots omit live TensorBoard events and retain earlier policy pairs for
 reports, so they grow over time. One last ZIP preserves the finished files
-before publication in case the VM stops mid-upload. If a recovery ZIP would
-exceed 8 GiB compressed or expanded, the worker warns, keeps earlier backups
-and tries again at the next save. An oversized finished run still uploads
-file by file. If that transfer stops after writing files, use a fresh run ID.
+before publication in case the VM stops mid-upload. If a periodic recovery
+ZIP exceeds 8 GiB compressed or expanded, the worker keeps earlier backups
+and tries again at the next save. Larger finished runs use compressed parts
+of up to 256 MiB each before compression. The worker verifies the parts
+and commits a checksummed inventory before publishing any files. Use
+`--resume` after an interrupted publication to restore the sealed run
+and upload only missing files. A damaged inventory or missing part stops
+the retry. If the VM was lost before the inventory was committed, recovery
+still depends on the latest verified periodic save.
 On new buckets, only recovery objects become
 eligible for deletion after 14 days. Soft delete can extend billed retention.
 Setup leaves existing lifecycle rules unchanged.
@@ -283,7 +288,7 @@ At the default interval of 16,384 steps, full Hold produces 671 intermediate
 screens plus the final one. Jobs at or above the full Hold budget request a
 100 GiB balanced boot disk and a 96-hour limit. Check throughput, storage
 growth and reporting time in a short run before committing to the full
-budget. The 8 GiB GCS recovery limit also applies to finished swimmer runs.
+budget. Large finished swimmer runs use the same recovery parts as land runs.
 
 ## Train land Recover, Locomotion and Follow Direction
 
