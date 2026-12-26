@@ -139,13 +139,17 @@ def test_preflight_counts_queued_and_packed_seeds(tmp_path, monkeypatch, capsys)
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="the local resource probe reads /proc")
-def test_local_measurement_reads_verified_worker_result(monkeypatch, tmp_path):
+@pytest.mark.parametrize("case", ["passed", "failed", "fault", "foreign"])
+def test_local_measurement_reads_verified_worker_result(monkeypatch, tmp_path, case):
     from deploy.batch import benchmark_local, gcs, worker
     from deploy.batch.tests.fake_bucket import FakeBucket
     from environments.shared import result_bundle
     from environments.shared.run_layout import ARTIFACT_LAYOUT, stage_file
 
-    manifest = {"status": "complete"}
+    manifest = {"status": "failed" if case in ("failed", "fault") else "complete", "run_id": "local-42"}
+    provenance = dict(
+        repository_commit="fixture", run_id="local-42", training_seed=60 if case == "foreign" else 42, species=SPECIES
+    )
 
     def finish(client, targets, **options):
         assert type(client) is FakeBucket and targets is None
@@ -162,10 +166,20 @@ def test_local_measurement_reads_verified_worker_result(monkeypatch, tmp_path):
         panel.parent.mkdir(exist_ok=True)
         panel.write_text('{"result":{"n_clean_seeds": 37}}')
         client.data[f"{gcs.ROOT}/logs/{tree}/{run.name}/{gcs.MANIFEST}"] = json.dumps(manifest).encode()
+        if case == "fault":
+            raise RuntimeError("unexpected worker failure")
 
     monkeypatch.setattr(worker, "run", finish)
     monkeypatch.setattr(result_bundle, "verify_artifact_manifest", lambda run: manifest)
-    monkeypatch.setattr(result_bundle, "load_provenance", lambda run: {"repository_commit": "fixture"})
+    monkeypatch.setattr(result_bundle, "load_provenance", lambda run: provenance)
+    if case == "foreign":
+        with pytest.raises(ValueError, match="Local publication mismatch"):
+            benchmark_local._quick_test(tmp_path, SPECIES, 42)
+        return
+    if case == "fault":
+        with pytest.raises(RuntimeError, match="unexpected worker failure"):
+            benchmark_local._quick_test(tmp_path, SPECIES, 42)
+        return
     result = benchmark_local._quick_test(tmp_path, SPECIES, 42)
     assert result["steps"] == 57344 and result["clean_resets"] == 37
-    assert result["science"] == "passed" and result["publication"] == "verified"
+    assert result["science"] == case and result["publication"] == "verified"

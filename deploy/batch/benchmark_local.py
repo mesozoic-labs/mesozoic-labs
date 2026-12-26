@@ -32,16 +32,26 @@ def _quick_test(folder, species, seed):
     key = f"{gcs.ROOT}/logs/{tree}/{run.name}/{gcs.MANIFEST}"
     try:
         worker.run(bucket, None, run_id=run.name, image="local", **recipe)
-    except RuntimeError:
-        # Older workers can publish a measured miss before raising a gate error.
-        if key not in bucket.data or json.loads(bucket.data[key])["status"] != "failed":
+    except RuntimeError as error:
+        # Only a deliberate Hold gate stop can be a measured result. A worker
+        # fault after the marker was published remains an execution failure.
+        if not str(error).startswith("hold failed its curriculum gate:") or key not in bucket.data:
+            raise
+        if json.loads(bucket.data[key])["status"] != "failed":
             raise
     manifest = verify_artifact_manifest(run)
-    if json.loads(bucket.data[key]) != manifest:
+    provenance = load_provenance(run)
+    if (
+        json.loads(bucket.data[key]) != manifest
+        or manifest["run_id"] != run.name
+        or provenance["run_id"] != run.name
+        or provenance["training_seed"] != seed
+        or provenance["species"] != species
+    ):
         raise ValueError("Local publication mismatch")
     stage = find_stage_dir(run, "hold")
     progress = json.loads(stage_file(stage, "progress.json").read_bytes())
-    recipe.update(budget=progress["budget_timesteps"], revision=load_provenance(run)["repository_commit"])
+    recipe.update(budget=progress["budget_timesteps"], revision=provenance["repository_commit"])
     panel = stage_file(stage, "hold_heading_report.json")
     return dict(
         clean_resets=json.loads(panel.read_bytes())["result"]["n_clean_seeds"] if panel.exists() else None,
