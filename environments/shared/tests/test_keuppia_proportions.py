@@ -1,8 +1,10 @@
-"""The simulated Keuppia levante keeps the proportions that its fossil and living octopuses support.
+"""The simulated and the drawn Keuppia levante keep the proportions that its fossils and living octopuses support.
 
 One flattened fossil, the holotype MSNM i26320a, shows the mantle, the head and all eight arms. The lengths of the body
 and the arms are measured on it. How wide and high the living body was, how thick its arms were and how much water moved
-with it are estimates or choices, because the stone keeps no thickness.
+with it are estimates or choices, because the stone keeps no thickness. The size of the eyeballs follows from the
+holotype. Two rows of suckers show on a second fossil, LI2011. Pupils, lids, lips, funnel and the shape of a sucker are
+taken from living octopuses.
 
 Millimeters. x points away from the mantle, y to the animal's left and z up. The model sits with its mouth down and its
 arms spread flat. Its head bends down from the axis of the body to the mouth, the middle of the ring on which the arms
@@ -18,6 +20,13 @@ Sources:
 - Living width: the mantle of 62.6 mm on the stone, made round again with the same girth. Widths of living octopuses:
   Amor et al. 2014, doi:10.1371/journal.pone.0098982; Gonzalez-Gomez et al. 2018, doi:10.7717/peerj.6015; Zheng et al.
   2022, doi:10.3897/zookeys.1121.86264.
+- Eyeballs: the eye capsules in the drawing of 2009, 14.3 and 15.6 mm long. Opening and pupil: living Octopus vulgaris in
+  Hanke and Kelber 2019, doi:10.3389/fphys.2019.01637, and Soto et al. 2020, doi:10.3389/fphys.2020.01112.
+- Two rows of suckers and the lag of one behind the other: photographs of LI2011 in ultraviolet light in Donovan and Fuchs
+  2016, figure 8c, and in Fuchs, Hoffmann and Klug 2021, doi:10.1186/s13358-021-00241-z, figure 1k. Their sizes: one
+  curve through the published 5 mm at the base of an arm, the photograph of 2020 and the drawing of 2009. Their number
+  follows from size and spacing. Living octopuses have 103 to 302 on an arm, by the three papers on their widths.
+- Funnel: living octopuses in Jimenez-Badillo et al. 2021, doi:10.3897/zookeys.1012.55718, and Zheng et al. 2022.
 
 The complete list of measurements will be kept with the sculpted animal in the repository mesozoic-labs/mesozoic-skins,
 as keuppia_levante/sculpt/adult.json.
@@ -28,12 +37,17 @@ from itertools import combinations
 import mujoco
 import numpy as np
 import pytest
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
+from scipy.spatial import cKDTree
 
 from examples.keuppia_levante.build import MODEL_PATH
 from examples.keuppia_levante.swim import JET_N, apply_action, load_swimmer, trim_command
 from examples.keuppia_levante.validate import run_trial, tension_command
 from examples.shared.hydrodynamics import AddedMass
 from examples.shared.swim_screen import limits
+
+from .test_nanaimoteuthis_proportions import content, drawn, section
 
 #: Value, lowest and highest. Measured on the holotype. The arm is the mean of the four that reach their tips.
 REAR_TO_EYES, REAR_TO_MOUTH, MOUTH_TO_ARM_TIP = (112.3, 109, 116), (128.0, 124, 132), (188.0, 180, 195)
@@ -84,6 +98,52 @@ RING = np.array([14.0, 18.0, 0.0])
 MOUTH = np.array([-14.0, 0.0, 0.0])
 ARMS, LINKS = range(8), range(10)
 MIRROR = np.array([1, -1, 1])
+
+#: The animal is drawn as it sits, with the axis of its body this far above the middle of its arms. Chosen.
+AXIS_Z = 15.0
+#: From the rear end to the widest place, measured. Width of the narrowest place as a share of the widest one, measured
+#: on the stone: mantle and head pass into each other without a neck.
+REAR_TO_WIDEST, NARROWEST = (40.0, 36, 45), (0.70, 0.66, 0.74)
+#: Middle of the left eyeball and its diameter, width over both eyes, and how far each stands out from the side of the
+#: head. Estimated.
+EYE, EYEBALL = np.array([-15.6, 13.0, 23.0]), (15.0, 14.0, 15.6)
+OVER_THE_EYES, EYE_BULGE = (42.0, 40, 43.3), (2.8, 2, 4)
+#: Width and height of the opening in the skin and of the pupil, a level bar that widens to 2.3 mm at its ends.
+#: Estimated.
+EYE_OPENING, PUPIL = ((10.5, 9, 12.8), (8.0, 6, 10)), ((7.2, 6, 9), (1.2, 0.5, 1.9))
+PUPIL_ENDS = 2.3
+#: The eyes look sideways and this many degrees upward. Chosen.
+GAZE = (10.0, 0, 20)
+#: Length of the funnel outside the body, its width at the root and at the tip, and its wall. Chosen.
+FUNNEL_LENGTH, FUNNEL_WIDTH, FUNNEL_WALL = (20.8, 13, 34), (15.0, 9.0), 0.9
+#: Width of the dark opening between the lips. Estimated.
+MOUTH_OPENING = (2, 4)
+#: Diameter of a sucker at distances from the mouth, on an arm of 188 mm. Estimated, 30% either way.
+SUCKERS = np.array(
+    [
+        (8, 3.75),
+        (18.6, 4.94),
+        (27.8, 4.56),
+        (37, 4.1),
+        (46, 3.7),
+        (55, 3.3),
+        (65, 2.8),
+        (74, 2.45),
+        (83, 2.2),
+        (92, 2.0),
+        (101, 1.8),
+        (120, 1.55),
+        (147, 1.15),
+        (166, 0.85),
+        (184, 0.35),
+    ]
+)
+LARGEST_SUCKER, SUCKERS_PER_ROW = (4.94, 3.5, 6.4), (98, 66, 141)
+#: From one sucker to the next in its row, in diameters, and how far the second row lags behind the first, as a share of
+#: this distance. Distance between the stalks of the two rows, in diameters. Estimated.
+SUCKER_SPACING, SUCKER_LAG, STALKS_APART = (1.2, 1.0, 1.8), (0.33, 0.08, 0.5), (0.87, 0.55, 1.4)
+#: Distance of the first sucker from the mouth, and height of the rims over the skin in diameters. Chosen.
+FIRST_SUCKER, SUCKER_HEIGHT = (8.0, 6, 14), (0.5, 0.4, 1.0)
 
 
 @pytest.fixture(scope="module")
@@ -300,3 +360,344 @@ def test_the_jet_can_push_the_animal_faster_than_the_fastest_command(swimmer):
     """The command stays below 80% of the speed at which the drag of the resting shape equals the whole jet."""
     force, _ = drag(swimmer, 0, limits("keuppia_levante").cruise / 0.8)
     assert force < JET_N
+
+
+BODY, FUNNEL, LIPS = "mantle_head_and_crown_mantle", "funnel_mantle", "lips_cup"
+IRISES, PUPILS = "irises_iris", "horizontal_pupils_eye"
+
+
+@pytest.fixture(scope="module")
+def skins(tabletop, rest):
+    """Points and triangles of every skin on the resting animal."""
+    found = {}
+    for name in (tabletop.skin(number).name for number in range(tabletop.nskin)):
+        points, triangles = drawn(tabletop, name)
+        found[name] = on_crown(rest, points), triangles
+    return found
+
+
+def bent(model, data):
+    """Points of every skin and the way out of it, as the viewer shows them in a pose."""
+    mujoco.mj_forward(model, data)
+    scene = mujoco.MjvScene(model, maxgeom=1000)
+    options, camera = mujoco.MjvOption(), mujoco.MjvCamera()
+    mujoco.mjv_updateScene(model, data, options, None, camera, mujoco.mjtCatBit.mjCAT_ALL, scene)
+    points, out = on_crown(data, scene.skinvert.reshape(-1, 3)), scene.skinnormal.reshape(-1, 3)
+    found = {}
+    for number in range(model.nskin):
+        first, count = model.skin_vertadr[number], model.skin_vertnum[number]
+        found[model.skin(number).name] = points[first : first + count], out[first : first + count]
+    return found
+
+
+def above(points, skin):
+    """Distance from the plane that touches a skin at its nearest point, negative inside."""
+    nearest = cKDTree(skin[0]).query(points)[1]
+    return ((points - skin[0][nearest]) * skin[1][nearest]).sum(axis=1)
+
+
+def cubic_centimeters(skin, beyond=-1000.0):
+    """Volume of a closed skin, or of the part in front of a place."""
+    return content(skin, beyond=beyond) / 1000
+
+
+def cups(skin):
+    """Every sucker of an arm: the ring of its foot, middle and diameter of its rim, and the way it faces."""
+    points, triangles = skin
+    links = (triangles[:, :2].ravel(), triangles[:, 1:].ravel())
+    piece = connected_components(coo_matrix((np.ones(len(links[0])), links), shape=[len(points)] * 2))[1]
+    found = []
+    for number in range(piece.max() + 1):
+        own = np.flatnonzero(piece == number)
+        # The last point is the middle of the dark hole. As many triangles meet there as each ring has points.
+        rings = points[own[:-1]].reshape(-1, np.sum(triangles == own[-1]), 3)
+        middles = rings.mean(axis=1)
+        reach = np.linalg.norm(middles - middles[0], axis=1)
+        diameter = 2 * np.linalg.norm(rings[1:] - middles[1:, None], axis=2).max()
+        found.append(
+            (rings[0], middles[reach.argmax()], diameter, (middles[reach.argmax()] - middles[0]) / reach.max())
+        )
+    return found
+
+
+def test_neither_fins_nor_a_web_are_drawn(skins):
+    """No known Keuppia preserves the outline of a fin or any web."""
+    arms = {f"arm{arm}_{part}" for arm in ARMS for part in ("mantle", "suckers_cup")}
+    assert set(skins) == {BODY, FUNNEL, LIPS, IRISES, PUPILS} | arms
+    # Between two arms the skin of the body ends close to the ring on which they stand.
+    points = skins[BODY][0] - MOUTH
+    points = points[points[:, 2] < 5]
+    angle, reach = np.degrees(np.arctan2(points[:, 1], points[:, 0])), np.hypot(points[:, 0], points[:, 1])
+    for middle in (-90, -45, 0, 45, 90):
+        assert reach[abs(angle - middle) < 3].max() < 23, middle
+
+
+def test_the_drawn_body_follows_the_outline_without_a_neck(skins):
+    body = skins[BODY]
+    assert body[0][:, 0].min() == pytest.approx(OUTLINE[0, 0], abs=0.05)
+
+    def reach(x):
+        """Half width to the left and to the right above the arms and the funnel, and half height up and down."""
+        ends = section(body, (1, 0, 0), x).reshape(-1, 3) - [0, 0, AXIS_Z]
+        aside = ends[ends[:, 2] > -5, 1]
+        return np.array([aside.max(), -aside.min(), ends[:, 2].max(), -ends[:, 2].min()])
+
+    for x, half_width, half_height in OUTLINE[1:]:
+        outline = np.array([half_width, half_width, half_height, half_height])
+        if x < -45:
+            np.testing.assert_allclose(reach(x), outline, atol=0.1, err_msg=str(x))
+        elif x < -20:
+            # The bases of the hind arms hang below, the funnel lies on the right, and the eyes begin to rise.
+            left, _, back, _ = reach(x) - outline
+            assert -0.1 < left < 1.6 and abs(back) < 0.1, x
+    places = np.linspace(-120, -25, 191)
+    left = np.array([reach(x)[0] for x in places])
+    widest, narrowest = left.argmax(), left[places > -88].argmin() + np.sum(places <= -88)
+    assert within(places[widest] - OUTLINE[0, 0], REAR_TO_WIDEST, 1)
+    assert within(2 * left[widest], WIDTH, 0.1)
+    assert within(left[narrowest] / left[widest], NARROWEST, 0.05)
+    # The width falls to the narrowest place and rises to the eyes, with no fold on the way.
+    assert np.diff(left[widest : narrowest + 1]).max() < 0.01
+    assert np.diff(left[narrowest:]).min() > -0.01
+
+
+def test_the_ellipsoid_stays_close_to_the_drawn_body(tabletop, skins):
+    center, halves = 1000 * tabletop.geom("mantle").pos, 1000 * tabletop.geom("mantle").size
+    for x in np.linspace(-127, -17, 45):
+        ends = section(skins[BODY], (1, 0, 0), x).reshape(-1, 3) - center
+        _, half_width, half_height = np.sqrt(1 - ((x - center[0]) / halves[0]) ** 2) * halves
+        side, back, belly = ends[ends[:, 2] > -5, 1].max(), ends[:, 2].max(), -ends[:, 2].min()
+        assert side == pytest.approx(half_width, abs=HULL_TOLERANCE_MM), x
+        assert back == pytest.approx(half_height, abs=HULL_TOLERANCE_MM), x
+        if x < -24:  # Farther forward the arm crown hangs below the head.
+            assert belly == pytest.approx(half_height, abs=HULL_TOLERANCE_MM), x
+
+
+def test_the_drawn_body_has_the_volume_of_the_outline(skins):
+    whole, head = cubic_centimeters(skins[BODY]), cubic_centimeters(skins[BODY], beyond=-40)
+    x, half_width, half_height = OUTLINE[OUTLINE[:, 0] <= -40].T
+    assert whole - head == pytest.approx(np.trapezoid(np.pi * half_width * half_height, x) / 1000, rel=0.01)
+    # The bases of the arms and the root of the funnel belong to this skin.
+    assert BODY_VOLUME[1] < whole < BODY_VOLUME[2]
+
+
+@pytest.mark.parametrize("side", [1, -1])
+def test_the_eyes_sit_in_the_head(skins, side):
+    center, body = EYE * [1, side, 1], skins[BODY]
+    iris, pupil = (skins[name][0][side * skins[name][0][:, 1] > 0] - center for name in (IRISES, PUPILS))
+    # The iris is a cap of the eyeball. The pupil lies right on it.
+    np.testing.assert_allclose(2 * np.linalg.norm(iris, axis=1), EYEBALL[0], atol=0.01)
+    assert EYEBALL[1] <= 2 * np.linalg.norm(pupil, axis=1).max() <= EYEBALL[2]
+    look = iris.mean(axis=0) / np.linalg.norm(iris.mean(axis=0))
+    assert abs(look[0]) < 0.01 and side * look[1] > 0.9
+    assert within(np.degrees(np.arcsin(look[2])), GAZE, 0.5)
+    upward = np.cross([side, 0, 0], look)
+
+    def opening(way):
+        """Distance between the two lids along a line through the middle of the pupil."""
+        across = np.cross(look, way)
+        ends = section(body, across, center @ across).reshape(-1, 3) - center
+        ends = ends[(np.linalg.norm(ends, axis=1) > EYEBALL[0] / 2) & (ends @ look > 0)] @ way
+        return ends[ends > 0].min() - ends[ends < 0].max()
+
+    for way, evidence in zip((np.array([1.0, 0, 0]), upward), EYE_OPENING):
+        assert within(opening(way), evidence, 0.5)
+    # The pupil is a level bar and wider at both ends.
+    along, high = pupil[:, 0], pupil @ upward
+    assert within(np.ptp(along), PUPIL[0], 0.05)
+    assert within(np.ptp(high[abs(along) < 0.3]), PUPIL[1], 0.05)
+    front, rear = (high[(sign * along > 2.4) & (sign * along < 3.3)] for sign in (1, -1))
+    assert np.ptp(front) == pytest.approx(PUPIL_ENDS, abs=0.1)
+    np.testing.assert_allclose([front.min(), front.max()], [rear.min(), rear.max()], atol=1e-3)
+
+
+def test_the_eyes_bulge_a_little_and_carry_no_horns(skins):
+    points = skins[BODY][0]
+    head = points[(points[:, 0] > -30) & (points[:, 2] > 18)]  # above the funnel
+    over = np.ptp(head[:, 1])
+    assert within(over, OVER_THE_EYES, 1)
+    side_of_the_head = np.interp(EYE[0], OUTLINE[:, 0], OUTLINE[:, 1])
+    assert within(over / 2 - side_of_the_head, EYE_BULGE, 0.5)
+    # Their lids rise hardly above the middle of the head.
+    assert head[:, 2].max() - head[abs(head[:, 1]) < 3, 2].max() < 1
+
+
+def test_the_funnel_lies_beside_the_head_on_the_right(tabletop, skins):
+    points = skins[FUNNEL][0]
+    assert points[:, 1].max() < -10
+    middle = points.mean(axis=0)
+    ahead = np.linalg.svd(points - middle, full_matrices=False)[2][0]
+    ahead *= np.sign(ahead[0])  # Its tip points toward the arms.
+    tip = (points @ ahead).max()
+
+    def ring(back):
+        """Middle of the funnel at a distance from its tip, its width, and the smallest distance from the middle."""
+        ends = section(skins[FUNNEL], ahead, tip - back).reshape(-1, 3)
+        middle = (ends.min(axis=0) + ends.max(axis=0)) / 2
+        width = np.ptp(ends @ np.cross([0, 0, 1], ahead)) / np.hypot(*ahead[:2])
+        return middle, width, np.linalg.norm(ends - middle, axis=1).min()
+
+    middle, width, bore = ring(1.5)
+    assert width == pytest.approx(FUNNEL_WIDTH[1], abs=0.5)
+    assert width / 2 - bore == pytest.approx(FUNNEL_WALL, abs=0.3)
+    # Farther back it widens, up to the place where it leaves the body.
+    assert ring(18)[1] == pytest.approx(FUNNEL_WIDTH[0], abs=2)
+    end = middle + 1.5 * ahead
+    x, *halves = OUTLINE.T
+    inside = [
+        np.hypot(*((place - [0, 0, AXIS_Z])[1:] / [np.interp(place[0], x, half) for half in halves])) < 1
+        for place in end - np.arange(0, 40, 0.1)[:, None] * ahead
+    ]
+    assert within(0.1 * np.argmax(inside), FUNNEL_LENGTH, 1.5)
+    # It moves with the head.
+    skin = tabletop.skin(FUNNEL)
+    bones = tabletop.skin_bonebodyid[skin.boneadr[0] :][: skin.bonenum[0]]
+    assert [tabletop.body(body).name for body in bones] == ["arm_crown"]
+
+
+def test_lips_ring_the_mouth_in_the_middle_of_the_arms(skins):
+    lips = skins[LIPS][0] - MOUTH
+    away = np.hypot(lips[:, 0], lips[:, 1])
+    ridge = lips[:, 2] < lips[:, 2].min() + 0.15
+    np.testing.assert_allclose(lips[ridge, :2].mean(axis=0), 0, atol=0.01)
+    # The dark opening goes up into the body.
+    assert MOUTH_OPENING[0] <= 2 * away[lips[:, 2] > lips[ridge, 2].max() + 0.6].max() <= MOUTH_OPENING[1]
+    around = skins[BODY][0] - MOUTH
+    around = around[(np.hypot(around[:, 0], around[:, 1]) < 6) & (around[:, 2] < 0)]
+    assert lips[ridge, 2].max() < around[:, 2].min() - 0.2
+
+
+def test_the_drawn_arms_lie_on_the_simulated_ones(tabletop, rest, skins):
+    for arm in ARMS:
+        skin = skins[f"arm{arm}_mantle"]
+        tip = arm_joints(rest, arm)[-1]
+        assert np.linalg.norm(skin[0] - tip, axis=1).min() < 0.2, arm
+        for capsule in arm_parts(tabletop, arm)[0][1:]:
+            middle, ahead = on_crown(rest, rest.geom_xpos[capsule]), rest.geom_xmat[capsule].reshape(3, 3)[:, 2]
+            ends = section(skin, ahead, ahead @ middle).reshape(-1, 3) - middle
+            ends = ends[np.linalg.norm(ends, axis=1) < 12]
+            radius = 1000 * tabletop.geom_size[capsule, 0]
+            np.testing.assert_allclose(np.linalg.norm(ends, axis=1), radius, atol=0.5, err_msg=str(arm))
+
+
+def test_two_rows_of_suckers_shrink_toward_the_tip(rest, skins):
+    foot, rim, diameter, facing = zip(*cups(skins["arm0_suckers_cup"]))
+    rim, diameter, facing = map(np.array, (rim, diameter, facing))
+    joints = arm_joints(rest, 0)
+    start, *_, end = from_the_mouth(joints)
+    # Along the straight line from the mouth to the first joint, then along the straight arm.
+    beyond = rim[:, 0] - joints[0, 0]
+    along = np.where(beyond > 0, start + beyond, (rim - MOUTH) @ (joints[0] - MOUTH) / start)
+    assert within(along.min(), FIRST_SUCKER, 0.2)
+    np.testing.assert_allclose(diameter, np.interp(along / end * MOUTH_TO_ARM_TIP[0], *SUCKERS.T), rtol=0.03)
+    assert within(diameter.max(), LARGEST_SUCKER, 0.1)
+    # The first sucker of each row stands on the middle line of the arm.
+    middle = np.argsort(along)[:2]
+    aside = rim[:, 1] - joints[0, 1]
+    aside[middle] = 0
+    rows = [np.flatnonzero(side * aside > 0) for side in (-1, 1)]
+    rows = [row[along[row].argsort()] for row in rows]
+    for row in rows:
+        assert within(len(row) + 1, SUCKERS_PER_ROW, 0)
+        gaps = np.diff(along[row]) / (diameter[row][1:] + diameter[row][:-1]) * 2
+        assert all(within(gap, SUCKER_SPACING, 0.15) for gap in gaps)
+        # They face down and lean outward. The arm lies straight from here on.
+        row = row[beyond[row] > 10]
+        stalks = np.array([foot[number].mean(axis=0)[1] for number in row]) - joints[0, 1]
+        assert all(within(2 * apart, STALKS_APART, 0.05) for apart in abs(stalks) / diameter[row])
+        lean = np.degrees(np.arctan2(np.sign(stalks) * facing[row, 1], -facing[row, 2]))
+        np.testing.assert_allclose(lean, 12, atol=0.5)
+    first, second = (along[row][: len(row) - 1] for row in rows)
+    lag = (second - first) / np.diff(along[rows[0]])
+    assert within(np.median(lag), SUCKER_LAG, 0.01) and lag.min() > SUCKER_LAG[1]
+
+
+def test_the_suckers_stand_on_all_arms_alike(tabletop, skins):
+    resting = bent(tabletop, mujoco.MjData(tabletop))
+    found = [cups(skins[f"arm{arm}_suckers_cup"]) for arm in ARMS]
+    for arm, suckers in zip(ARMS, found):
+        foot, rim, diameter, _ = zip(*suckers)
+        np.testing.assert_allclose(np.sort(diameter), np.sort([sucker[2] for sucker in found[0]]), atol=0.005)
+        # Near the mouth they stand on the skin of the body and farther out on that of the arm. None floats and none
+        # sinks in.
+        under = [resting[BODY], resting[f"arm{arm}_mantle"]]
+        height = np.min([above(np.array(rim), skin) for skin in under], axis=0) / diameter
+        assert all(within(value, SUCKER_HEIGHT, 0.06) for value in height), arm
+        feet = np.concatenate(foot)
+        depth = -np.min([above(feet, skin) for skin in under], axis=0)
+        assert np.all(depth > 0) and np.all(depth < 0.1 * np.repeat(diameter, [len(ring) for ring in foot])), arm
+    for left, right, _ in list(PAIRS.values())[1:]:
+        one, other = (np.array([sucker[1] for sucker in found[arm]]) for arm in (left, right))
+        np.testing.assert_allclose(one, other * MIRROR, atol=0.05)
+    # No rim cuts into another one, also where all arms meet round the mouth.
+    rims, diameters = (np.array([sucker[i] for suckers in found for sucker in suckers]) for i in (1, 2))
+    apart, neighbor = (column[:, 1] for column in cKDTree(rims).query(rims, k=2))
+    assert np.all(apart > (diameters + diameters[neighbor]) / 2)
+
+
+def test_the_arms_grow_out_of_the_head_in_every_pose(tabletop, rest):
+    """Body and arms are skins of their own. Near the base of each arm both lie on each other and bend together."""
+    resting = bent(tabletop, mujoco.MjData(tabletop))
+    points, out = resting[BODY]
+    shared, free = {}, {}
+    for arm in ARMS:
+        skin, base = resting[f"arm{arm}_mantle"], arm_joints(rest, arm)[0]
+        distance, partner = cKDTree(points).query(skin[0])
+        same = ((skin[1] * out[partner]).sum(axis=1) > 0.8) & (abs(above(skin[0], resting[BODY])) < 0.2)
+        near = np.linalg.norm(skin[0] - base, axis=1)
+        both = np.flatnonzero(same & (distance < 1.2) & (near < 13))
+        assert len(both) > 25, arm
+        shared[arm] = both, partner[both]
+        free[arm] = near > 28
+
+    def check(model, data):
+        skins = bent(model, data)
+        points, out = skins[BODY]
+        for arm in ARMS:
+            own, partner = shared[arm]
+            skin = skins[f"arm{arm}_mantle"][0]
+            step = ((skin[own] - points[partner]) * out[partner]).sum(axis=1)
+            assert abs(step).max() < 0.3, (arm, data.time)
+            assert above(skin[free[arm]], skins[BODY]).min() > 0, (arm, data.time)
+
+    # At rest, while the tendons pull the straight arm, and with every arm curled away from the body, up or down.
+    seen = []
+    run_trial(tabletop, on_frame=lambda model, data: seen.append(data.qpos.copy()))
+    poses = [np.zeros(tabletop.nq), *seen[:: len(seen) // 6]]
+    for joint, angle in (("yaw", 0.2), ("pitch", 0.2)):
+        pose = np.zeros(tabletop.nq)
+        for arm in ARMS:
+            for link in LINKS:
+                # Positive yaw turns to the left.
+                sign = 1 if joint == "pitch" or arm > 3 else -1
+                pose[tabletop.joint(f"arm{arm}_{link}_{joint}").qposadr[0]] = sign * angle
+        poses.append(pose)
+    for pose in poses:
+        data = mujoco.MjData(tabletop)
+        data.qpos[:] = pose
+        check(tabletop, data)
+
+
+def test_the_drawn_skins_are_closed(skins):
+    for name in (BODY, FUNNEL, *(f"arm{arm}_mantle" for arm in ARMS)):
+        assert cubic_centimeters(skins[name]) > 0, name
+        # Every edge joins two triangles that run along it in opposite directions.
+        triangles = skins[name][1]
+        edges = np.concatenate([triangles[:, [0, 1]], triangles[:, [1, 2]], triangles[:, [2, 0]]])
+        there, back = (set(map(tuple, side)) for side in (edges, edges[:, ::-1]))
+        assert there == back and len(there) == len(edges), name
+    # The lids are sewn into the skin of the body without long triangles. Only the hidden ones behind the irises are.
+    points, triangles = skins[BODY]
+    edges = np.concatenate([triangles[:, [0, 1]], triangles[:, [1, 2]], triangles[:, [2, 0]]])
+    middle = points[edges].mean(axis=1)
+    inside = np.min([np.linalg.norm(middle - EYE * [1, side, 1], axis=1) for side in (1, -1)], axis=0)
+    long = np.linalg.norm(points[edges[:, 0]] - points[edges[:, 1]], axis=1) > 3.5
+    assert np.all(inside[long] < EYEBALL[0] / 2)
+
+
+def test_the_skins_are_bound_to_the_present_skeleton(tabletop, rest):
+    """Each skin is bound at the pose the skeleton is built in, so a changed skeleton needs new skins."""
+    for bone in range(tabletop.nskinbone):
+        body = tabletop.skin_bonebodyid[bone]
+        np.testing.assert_allclose(tabletop.skin_bonebindpos[bone], rest.xpos[body], atol=1e-6)
+        np.testing.assert_allclose(tabletop.skin_bonebindquat[bone], rest.xquat[body], atol=1e-6)
