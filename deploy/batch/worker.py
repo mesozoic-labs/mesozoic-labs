@@ -11,8 +11,8 @@ from pathlib import Path
 from google.auth.exceptions import GoogleAuthError
 from googleapiclient.errors import HttpError
 
+from environments.shared import notebook_runtime
 from environments.shared.curriculum.checkpoints import checkpoint_pair_problem, newest_intact_periodic_pair
-from environments.shared.notebook_runtime import CurriculumHalt
 from environments.shared.paths import REPOSITORY_ROOT, training_logs_root
 from environments.shared.result_bundle import (
     read_bundle_status,
@@ -256,7 +256,7 @@ def _execute(storage, targets, config, kind, resume, outcome):
         try:
             session.run()
             session.report()
-        except CurriculumHalt:
+        except notebook_runtime.CurriculumHalt:
             status = _finished(session, run_dir)
             if status not in ("partial", "failed"):
                 raise

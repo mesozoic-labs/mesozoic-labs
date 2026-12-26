@@ -11,6 +11,7 @@ from deploy.batch import gcs, parents, worker
 from deploy.batch.recipe import destination
 from deploy.batch.storage import run_files
 from deploy.batch.tests.fake_bucket import FakeBucket
+from environments.shared.notebook_runtime import CurriculumHalt
 from environments.shared.reporting.media_runtime import MEDIA_STATUS_SCHEMA
 from environments.shared.result_bundle import initialize_result_bundle, record_trunk_run, write_artifact_manifest
 from environments.shared.scripts.run_report import write_run_report
@@ -71,7 +72,7 @@ def test_final_only_mirrors_failed_run_once_with_manifest_last(tmp_path, monkeyp
             session.storage.snapshot(step)
             assert not bucket.data
         write_artifact_manifest(run, status="failed")
-        raise worker.CurriculumHalt("failed gate")
+        raise CurriculumHalt("failed gate")
 
     monkeypatch.setattr(worker.WorkerSession, "run", fail_gate)
     worker.run(bucket, None, **OPTIONS, final_only=True)

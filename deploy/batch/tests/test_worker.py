@@ -7,6 +7,7 @@ import pytest
 from deploy.batch import worker
 from deploy.batch.tests.fake_drive import FakeDrive
 from environments.shared.live_progress import progress_sink
+from environments.shared.notebook_runtime import CurriculumHalt
 
 
 def test_upload_failure_is_fatal_to_training(monkeypatch):
@@ -30,7 +31,7 @@ def test_gate_failure_still_archives_and_completes(tmp_path, monkeypatch, capsys
         run = session.storage.run
         run.mkdir(parents=True)
         (run / "verdict").write_text("failed")
-        raise worker.CurriculumHalt("failed gate")
+        raise CurriculumHalt("failed gate")
 
     monkeypatch.setattr(worker.WorkerSession, "run", failed)
     monkeypatch.setattr(worker, "read_bundle_status", lambda path: "failed")
@@ -165,7 +166,7 @@ def test_intermediate_quick_test_bundle_is_not_published(tmp_path, monkeypatch):
     assert worker._finished(session, tmp_path) == "partial"
 
 
-@pytest.mark.parametrize("reason", [RuntimeError("unrelated"), worker.CurriculumHalt("missing parent")])
+@pytest.mark.parametrize("reason", [RuntimeError("unrelated"), CurriculumHalt("missing parent")])
 def test_non_gate_exception_still_exits_unsuccessfully(tmp_path, monkeypatch, capsys, reason):
     species = "velociraptor_mongoliensis"
     tree = worker.destination(species, "certify")
