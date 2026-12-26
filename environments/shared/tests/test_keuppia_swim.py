@@ -27,7 +27,8 @@ def test_open_water_keeps_all_arm_joints_without_a_mount(animal):
     assert not np.any(animal.geom_bodyid == 0)
     assert animal.ngeom == 81 and np.all(animal.geom_fluid[:, 0] > 0)
     assert animal.opt.density == 1025 and animal.opt.viscosity == pytest.approx(0.00105)
-    assert 0.23 < mujoco.mj_getTotalmass(animal) < 0.25
+    # Lighter than the earlier body (0.239 kg), because the mantle is slimmer and the arms are shorter.
+    assert 0.18 < mujoco.mj_getTotalmass(animal) < 0.20
     np.testing.assert_allclose(animal.body_gravcomp[1:], 1 - NET_WEIGHT_FRACTION)
 
 
@@ -36,7 +37,8 @@ def test_net_weight_is_its_own_assumption_below_the_hover_ceiling(animal, monkey
     # Unsourced (OPEN_WATER.md). Re-screen Hold before changing it.
     assert NET_WEIGHT_FRACTION == 0.0005
     weight = -animal.opt.gravity[2] * mujoco.mj_getTotalmass(animal)
-    assert JET_N / weight == pytest.approx(0.0064, rel=0.01)
+    # The same jet carries a larger share of the lighter body.
+    assert JET_N / weight == pytest.approx(0.0082, rel=0.01)
     assert NET_WEIGHT_FRACTION < JET_N / weight
     monkeypatch.setattr(physics, "NET_WEIGHT_FRACTION", 2 * physics.NET_WEIGHT_FRACTION)
     try:

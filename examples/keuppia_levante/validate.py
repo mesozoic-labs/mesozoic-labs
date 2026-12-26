@@ -10,9 +10,14 @@ from pathlib import Path
 import mujoco
 import numpy as np
 
-from .build import MODEL_PATH
+from .build import JOINT_SCALE, MODEL_PATH
 
 FrameCallback = Callable[[mujoco.MjModel, mujoco.MjData], None]
+# Newtons. The pulls grow with the stiffness of the joints, so that they ask each joint for the same angle as on the
+# links of 20.2 mm for which they were chosen. On the deck friction holds the lighter arm back less than the earlier
+# one, so there the angles still grow.
+CURL_N = 0.32 * JOINT_SCALE
+REOPEN_N = 0.15 * JOINT_SCALE
 
 
 def _ramp(t: float, start: float, end: float) -> float:
@@ -21,8 +26,8 @@ def _ramp(t: float, start: float, end: float) -> float:
 
 def tension_command(time: float) -> tuple[float, float, float]:
     """Pull A to curl sideways, then briefly pull the opposite pair for return."""
-    curl = 0.32 * _ramp(time, 0.50, 1.75) * (1 - _ramp(time, 2.60, 3.90))
-    reopen = 0.15 * _ramp(time, 3.20, 4.00) * (1 - _ramp(time, 4.15, 4.80))
+    curl = CURL_N * _ramp(time, 0.50, 1.75) * (1 - _ramp(time, 2.60, 3.90))
+    reopen = REOPEN_N * _ramp(time, 3.20, 4.00) * (1 - _ramp(time, 4.15, 4.80))
     return curl, reopen, reopen
 
 

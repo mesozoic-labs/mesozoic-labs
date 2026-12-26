@@ -1,11 +1,22 @@
 """Visible octopus anatomy in millimetres, authored in the arms' straight bind pose."""
 
-from math import cos, exp, floor, pi, sin
+from math import copysign, cos, exp, floor, hypot, pi, sin, sqrt
 from xml.etree import ElementTree as ET
 
 import numpy as np
 
 from environments.shared.skin_builder import SkinBuilder
+
+from .proportions import (
+    ARM_ANGLES,
+    ARM_LENGTH_MM,
+    BODY_SECTIONS,
+    EYE_BALL_MM,
+    EYE_CENTER,
+    EYE_OPENING,
+    FUNNEL,
+    arm_radius_mm,
+)
 
 # A single gradient stores the local dark-to-light pigment mixture at each vertex.
 # As in the dinosaur surfaces, all colour and skin weights travel inside the MJCF.
@@ -15,23 +26,9 @@ PALETTE = {
     "iris": ((0.12, 0.076, 0.057), (0.76, 0.56, 0.30)),
     "eye": ((0.018, 0.015, 0.012), (0.14, 0.10, 0.087)),
 }
-# x, half width, lower z, upper z relative to the 10 mm high arm crown.
-# The posterior sac tapers into a wide nuchal region, then the basal arm mass.
-BODY_SECTIONS = (
-    (-114, 0.1, 14.8, 15.2),
-    (-111, 11, 5, 27),
-    (-103, 22, -1.0, 34),
-    (-88, 29, -4.0, 40),
-    (-67, 31.5, -6.0, 42),
-    (-49, 28.5, -6.5, 39),
-    (-34, 23.4, -6.7, 31),
-    (-24, 21.4, -7.2, 26),
-    (-16, 21.7, -7.7, 23),
-    (-8, 20.5, -7.5, 18.5),
-    (0, 16.3, -6.3, 12),
-    (7, 9.0, -4.8, 6.1),
-    (11, 0.3, -0.2, 0.4),
-)
+
+# Half a millimeter of skin covers the eyeball.
+EYE_SKIN_MM = EYE_BALL_MM / 2 + 0.5
 
 
 def join_rings(surface, start, rings, count, *, cap=False):
@@ -59,6 +56,19 @@ def mottling(x, y, z, seed=0):
     )
 
 
+def eye_dome(x, y, up, middle):
+    """How far a point of a section moves away from the section's middle, as a share, to pass over an eyeball."""
+    distance = hypot(y, up)
+    if distance < 1:
+        return 0.0
+    ball_y, ball_up = EYE_CENTER[1], EYE_CENTER[2] - middle
+    along = (abs(y) * ball_y + up * ball_up) / distance
+    inside = EYE_SKIN_MM**2 - (x - EYE_CENTER[0]) ** 2 - ball_y**2 - ball_up**2 + along**2
+    beyond = along + copysign(sqrt(abs(inside)), inside) - distance
+    # A soft maximum, so that the dome leaves the head without a crease.
+    return (beyond + hypot(beyond, 2.0)) / 2 / distance
+
+
 def mantle(builder):
     surface = builder.surface("mantle_head_and_crown", "mantle")
     rows = np.array(BODY_SECTIONS, dtype=float)
@@ -82,14 +92,14 @@ def mantle(builder):
     # Place irregular pigment patches in surface coordinates. The angular distance
     # wraps across the seam and is scaled by the local radius of the mantle.
     rng = np.random.default_rng(187)
-    patch_x = rng.uniform(-113, 10, 1100)
+    patch_x = rng.uniform(rows[0, 0] + 1, rows[-1, 0] - 1, 1100)
     patch_angle = rng.uniform(0, 2 * pi, len(patch_x))
     patch_rx = rng.uniform(0.65, 2.3, len(patch_x))
     patch_ry = rng.uniform(0.6, 1.7, len(patch_x))
     patch_tone = rng.choice([-0.21, -0.15, 0.12, 0.19], len(patch_x))
     anchor = builder.bind_positions["arm_crown"]
     for x, width, bottom, top in sections:
-        height = (top - bottom) / 2
+        height, middle = (top - bottom) / 2, (top + bottom) / 2
         pigment = np.zeros(n)
         for j in np.flatnonzero(abs(x - patch_x) < 2 * patch_rx):
             arc = (angles - patch_angle[j] + pi) % (2 * pi) - pi
@@ -97,29 +107,32 @@ def mantle(builder):
             pigment += patch_tone[j] * np.exp(-1.4 * d2)
         for angle, speckles in zip(angles, pigment):
             c, s = cos(angle), sin(angle)
-            y, z = width * c, height * s + (top + bottom) / 2
+            y, z = width * c, height * s + middle
             tone = mottling(x, y, z)
-            # Shallow mantle surface relief and the low fleshy ridge over each eye.
+            # Shallow mantle surface relief, and the low dome of skin over each eyeball.
             dorsal = max(0, s)
             roughness = 0.20 * dorsal * sin(0.31 * x + 0.58 * y) * sin(0.52 * z + c)
-            brow = 2.8 * exp(-(((x + 16) / 7.8) ** 2) - ((s - 0.62) / 0.23) ** 2)
-            y += c * (roughness + brow)
-            z += s * (roughness + brow)
+            dome = eye_dome(x, y, z - middle, middle)
+            y += c * roughness + y * dome
+            z += s * roughness + (z - middle) * dome
             shade = 0.54 - 0.18 * s + (tone + speckles) * (0.50 + 0.50 * dorsal)
             builder.add_point(surface, anchor + [x, y, z], {"arm_crown": 1}, shade)
     join_rings(surface, 0, len(sections), n, cap=True)
 
 
-def rings_feature(builder, region, mat, origin, u, v, normal, profile, weights, *, spokes=22):
-    """A shallow radial surface. Each row sets its ellipse, relief and pigment."""
+def rings_feature(builder, region, mat, origin, u, v, normal, profile, weights, *, spokes=22, ball=0.0):
+    """A shallow radial surface. Each row sets its ellipse, relief and pigment.
+
+    On a ball around the origin the relief counts from the surface of the ball.
+    """
     surface = builder.surface(region, mat)
     start = len(surface.vertices)
     for rx, ry, relief, tone in profile:
         for j in range(spokes):
             a = 2 * pi * j / spokes
             p = origin + u * (rx * cos(a)) + v * (ry * sin(a)) + normal * relief
-            if region == "orbital_folds":
-                p += normal * (0.80 * max(0.0, sin(a)) ** 2)
+            if ball:
+                p += normal * sqrt(ball**2 - (rx * cos(a)) ** 2 - (ry * sin(a)) ** 2)
             shade = tone + (0.16 if mat == "iris" else 0.025) * sin(9 * a + 0.3 * cos(5 * a))
             builder.add_point(surface, p, weights, shade)
     join_rings(surface, start, len(profile), spokes)
@@ -128,12 +141,13 @@ def rings_feature(builder, region, mat, origin, u, v, normal, profile, weights, 
 def eyes(builder):
     anchor = builder.bind_positions["arm_crown"]
     for side in (-1, 1):
-        # Orient the aperture laterally and a little dorsally. The outer ridge
-        # sinks into the head while the iris and narrow pupil share its axis.
+        # The eye looks sideways and a little upward. Its lids lie on the dome of
+        # skin over the ball. The iris and the narrow pupil share its axis.
         u = np.array([-side, 0, 0])
-        normal = np.array([0, side * 0.855, 0.519])
+        normal = np.array([0, side * 0.985, 0.174])
         v = np.cross(normal, u)
-        origin = anchor + [-16.5, side * 17.8, 17.6]
+        origin = anchor + EYE_CENTER * np.array([1, side, 1])
+        wide, high = EYE_OPENING[0] / 2, EYE_OPENING[1] / 2
         weights = {"arm_crown": 1}
         rings_feature(
             builder,
@@ -144,14 +158,15 @@ def eyes(builder):
             v,
             normal,
             [
-                (9.7, 6.9, -2.8, 0.47),
-                (7.8, 5.3, 0.9, 0.36),
-                (6.0, 3.6, 2.2, 0.49),
-                (5.1, 2.9, 1.9, 0.18),
-                (4.9, 2.65, 1.6, 0.12),
+                (wide + 1.6, high + 2.6, -0.2, 0.44),
+                (wide + 0.9, high + 1.3, 0.55, 0.36),
+                (wide + 0.3, high + 0.4, 0.85, 0.49),
+                (wide, high, 0.6, 0.18),
+                (wide - 0.1, high - 0.1, 0.25, 0.12),
             ],
             weights,
             spokes=36,
+            ball=EYE_SKIN_MM,
         )
         rings_feature(
             builder,
@@ -161,9 +176,15 @@ def eyes(builder):
             u,
             v,
             normal,
-            [(5.0, 2.72, 1.76, 0.23), (4.6, 2.36, 2.1, 0.72), (3.0, 1.28, 2.38, 0.49), (0.01, 0.01, 2.4, 0.52)],
+            [
+                (wide, high, 0.35, 0.23),
+                (0.92 * wide, 0.87 * high, 0.45, 0.72),
+                (0.6 * wide, 0.47 * high, 0.5, 0.49),
+                (0.01, 0.01, 0.5, 0.52),
+            ],
             weights,
             spokes=36,
+            ball=EYE_SKIN_MM,
         )
         rings_feature(
             builder,
@@ -173,29 +194,24 @@ def eyes(builder):
             u,
             v,
             normal,
-            [(4.10, 0.78, 2.20, 0.22), (3.30, 0.70, 2.46, 0.10), (0.01, 0.01, 2.55, 0.15)],
+            [(4.10, 0.78, 0.55, 0.22), (3.30, 0.70, 0.62, 0.10), (0.01, 0.01, 0.65, 0.15)],
             weights,
             spokes=24,
+            ball=EYE_SKIN_MM,
         )
 
 
 def funnel(builder):
-    # A short ventrolateral exhalant funnel follows living octopus anatomy.
-    # The slight leftward turn shows its aperture clear of the tabletop.
+    # A short ventrolateral exhalant funnel follows living octopus anatomy. Behind
+    # the lip at its tip the bore runs back into the dark.
     surface = builder.surface("funnel", "mantle")
     anchor = builder.bind_positions["arm_crown"]
-    rings = [
-        (-35, -11, 4.0, 7.4, 4.5, 0.50),
-        (-32, -14, 3.1, 7.0, 4.3, 0.46),
-        (-28, -17, 2.5, 6.0, 3.8, 0.50),
-        (-23, -19, 1.4, 4.8, 3.4, 0.51),
-        (-18, -21, 0.4, 3.6, 2.8, 0.57),
-        (-14.6, -22.5, 0.2, 3.2, 2.6, 0.64),
-        (-14, -22.8, 0.2, 2.9, 2.3, 0.74),
-        (-14.4, -22.6, 0.2, 2.4, 1.8, 0.28),
-        (-18, -21.0, 0.4, 1.8, 1.0, 0.09),
-        (-19.5, -20.4, 0.7, 0.1, 0.1, 0.06),
-    ]
+    rings = [(*row, tone) for row, tone in zip(FUNNEL, (0.50, 0.46, 0.50, 0.51, 0.57, 0.64), strict=True)]
+    *tip, ry, rz = FUNNEL[-1]
+    back = np.subtract(FUNNEL[-2][:3], tip)
+    back /= np.linalg.norm(back)
+    for depth, wall, tone in ((-0.6, 0.3, 0.74), (-0.2, 0.9, 0.28), (4.0, 1.3, 0.09), (6.0, 4.2, 0.06)):
+        rings.append((*(tip + depth * back), ry - wall, rz - wall, tone))
     spokes = 24
     for x, y, z, ry, rz, shade in rings:
         for j in range(spokes):
@@ -215,8 +231,9 @@ def arm_weights(x, arm, count, link_length):
     return {f"arm{arm}_{i}": 1 - (t - i), f"arm{arm}_{i + 1}": t - i}
 
 
-def arm_surface(builder, arm, count, link_length, radius):
-    length = count * link_length
+def arm_surface(builder, arm, count):
+    length = ARM_LENGTH_MM
+    link_length = length / count
     anchor = builder.bind_positions[f"arm{arm}_0"]
     surface = builder.surface(f"arm{arm}", "mantle")
     # Twisting the flattened oral face along a curled arm makes the paired rows
@@ -226,7 +243,7 @@ def arm_surface(builder, arm, count, link_length, radius):
     stations = np.r_[-9.0, -7.0, -5.0, -3.0, -1.0, np.linspace(0, length, 104)]
     for x in stations:
         fraction = x / length
-        r = radius * (1 - 0.90 * fraction)
+        r = arm_radius_mm(x)
         if x > length - 0.8:
             r *= max(0.05, (length - x) / 0.8)
         # A buried shoulder flows from the crown into the physical arm base.
@@ -247,7 +264,7 @@ def arm_surface(builder, arm, count, link_length, radius):
     distance = 6.0
     while distance < length - 1.8:
         f = distance / length
-        r = radius * (1 - 0.90 * f)
+        r = arm_radius_mm(distance)
         twist = roll * sin(pi * f)
         weights = arm_weights(distance, arm, count, link_length)
         for side in (-1, 1):
@@ -272,13 +289,13 @@ def arm_surface(builder, arm, count, link_length, radius):
         distance += 1.50 * r + 0.60
 
 
-def add_integument(root, arm_count, links, link_length, root_radius):
+def add_integument(root, links):
     builder = SkinBuilder(ET.tostring(root, encoding="unicode"))
     mantle(builder)
     eyes(builder)
     funnel(builder)
-    for arm in range(arm_count):
-        arm_surface(builder, arm, links, link_length, root_radius)
+    for arm in range(len(ARM_ANGLES)):
+        arm_surface(builder, arm, links)
     for layer in builder.layers.values():
         # MuJoCo's 2D gradient is radial. Use its dark centre to pale edge
         # along a single radius, giving pigmentation a monotonic colour ramp.
