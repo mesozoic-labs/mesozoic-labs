@@ -6,7 +6,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from deploy.batch import gcs
+from deploy.batch import gcs, sealed
 from deploy.batch.storage import run_files
 from deploy.batch.tests.fake_bucket import FakeBucket
 
@@ -114,7 +114,7 @@ def test_bad_seal_never_reverts_to_training(store, tmp_path, damage):
     assert not bucket.list(store.prefix)
 
 
-@pytest.mark.parametrize("damage", ["path", "digest", "marker"])
+@pytest.mark.parametrize("damage", ["path", "digest", "marker", "negative-length"])
 def test_inventory_checked_even_if_transfer_hash_matches(store, tmp_path, damage):
     _large_run(store)
     store.snapshot(200, final=True)
@@ -125,6 +125,8 @@ def test_inventory_checked_even_if_transfer_hash_matches(store, tmp_path, damage
         record["files"]["../escape"] = record["files"].pop("policy.zip")
     elif damage == "digest":
         record["files"]["policy.zip"][1] = "0" * 64
+    elif damage == "negative-length":
+        record["files"]["policy.zip"][0] = -1
     else:
         del record["files"][store.marker]
     data = json.dumps(record).encode()
@@ -132,7 +134,9 @@ def test_inventory_checked_even_if_transfer_hash_matches(store, tmp_path, damage
     key = f"{store.recovery}sealed-{digest}.json"
     bucket.data[key], bucket.checksums[key] = data, digest
     retry = gcs.GCSStorage(bucket, tmp_path / "retry" / "trial", store.identity)
-    with pytest.raises(ValueError, match="path|Damaged sealed file|Invalid sealed inventory"):
+    with pytest.raises(
+        ValueError, match="path|Damaged sealed file|Invalid sealed inventory|Invalid sealed file length"
+    ):
         retry.restore()
     assert not retry.run.exists()
 
@@ -158,3 +162,35 @@ def test_recovery_integrity_errors_are_fatal(store, monkeypatch):
     monkeypatch.setattr(store.client, "upload", Mock(side_effect=ValueError("checksum mismatch")))
     with pytest.raises(ValueError, match="checksum mismatch"):
         store.snapshot(100, final=True)
+
+
+@pytest.mark.parametrize("change", ["overwrite", "append"])
+def test_mutation_between_parts_never_seals_unrestorable_result(store, monkeypatch, change):
+    _large_run(store)
+    policy = store.run / "policy.zip"
+    upload = store.client.upload
+
+    def mutate(key, path):
+        upload(key, path)
+        if key.startswith(store.recovery + "parts/"):
+            data = policy.read_bytes()
+            policy.write_bytes(data[:-1] + b"!" if change == "overwrite" else data + b"!")
+
+    monkeypatch.setattr(store.client, "upload", mutate)
+    with pytest.raises(ValueError, match="changed while sealing"):
+        store.snapshot(200, final=True)
+    assert not store.client.list(store.recovery + "sealed-")
+    assert not store.client.list(store.prefix)
+
+
+def test_restore_checks_space_before_downloading_parts(store, tmp_path, monkeypatch):
+    _large_run(store)
+    store.snapshot(200, final=True)
+    retry = gcs.GCSStorage(store.client, tmp_path / "retry" / "trial", store.identity)
+    monkeypatch.setattr(sealed.shutil, "disk_usage", lambda _: Mock(free=1))
+    download = Mock(wraps=store.client.download)
+    monkeypatch.setattr(store.client, "download", download)
+    with pytest.raises(OSError, match="Insufficient disk space"):
+        retry.restore()
+    assert download.call_count == 1  # Only the inventory.
+    assert not retry.run.exists()

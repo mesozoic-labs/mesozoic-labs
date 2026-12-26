@@ -5,7 +5,9 @@ Only the last write (the inventory itself) commits a publishable recovery point.
 """
 
 import gzip
+import hashlib
 import json
+import shutil
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -26,8 +28,6 @@ def _groups(files, limit):
     free = limit
     for name, (size, _) in sorted(files.items()):
         relative_path(name)
-        if type(size) is not int or size < 0:
-            raise ValueError("Invalid sealed file length")
         offset = 0
         while True:
             if not free:
@@ -44,11 +44,13 @@ def _groups(files, limit):
         yield group
 
 
-def _copy(source, target, length):
+def _copy(source, target, length, *, hasher=None):
     while length:
         block = source.read(min(length, 1024**2))
         if not block:
             raise ValueError("Truncated sealed file")
+        if hasher is not None:
+            hasher.update(block)
         target.write(block)
         length -= len(block)
 
@@ -68,13 +70,21 @@ def save(store, files, step, limit):
     with TemporaryDirectory() as temp:
         path = Path(temp) / "part"
         # Leave ample room for gzip framing and incompressible data.
-        for group in _groups(records, min(_SHARD_BYTES, limit // 2)):
+        shard_size = min(_SHARD_BYTES, limit // 2)
+        hasher = hashlib.sha256()
+        for group in _groups(records, shard_size):
             with gzip.GzipFile(path, "wb", compresslevel=1, mtime=0) as stream:
                 for name, offset, length in group:
                     with (store.run / name).open("rb") as source:
                         source.seek(offset)
-                        _copy(source, stream, length)
-            if path.stat().st_size > limit:
+                        _copy(source, stream, length, hasher=hasher)
+                        # A writer can replace a file between inventory and packing,
+                        # including between two parts of the same file.
+                        if offset + length == records[name][0]:
+                            if source.read(1) or hasher.hexdigest() != records[name][1]:
+                                raise ValueError("File changed while sealing GCS recovery")
+                            hasher = hashlib.sha256()
+            if path.stat().st_size > 2 * shard_size:
                 raise ValueError("Oversized sealed shard")
             digest = sha256_hex(path)
             key = prefix + digest + ".gz"
@@ -115,11 +125,20 @@ def restore(store, entries, seal, limit):
         if type(step) is not int or step < 0 or store.marker not in records:
             raise ValueError("Invalid sealed inventory")
         folder = Path(temp) / "run"
-        groups = _groups(records, min(_SHARD_BYTES, limit // 2))
-        for digest, group in zip(record["shards"], groups, strict=True):
+        shard_size = min(_SHARD_BYTES, limit // 2)
+        parts = []
+        for digest in record["shards"]:
             part = by_name.get(f"{store.recovery}parts/{digest}.gz")
-            if not part or int(part["size"]) > limit or part.get("metadata", {}).get("sha256") != digest:
+            if not part or int(part["size"]) > 2 * shard_size or part.get("metadata", {}).get("sha256") != digest:
                 raise ValueError("Missing or invalid sealed shard")
+            parts.append(part)
+        if any(type(size) is not int or size < 0 for size, _ in records.values()):
+            raise ValueError("Invalid sealed file length")
+        required = sum(size for size, _ in records.values()) + max((int(p["size"]) for p in parts), default=0)
+        if required > shutil.disk_usage(store.run.parent).free:
+            raise OSError("Insufficient disk space to restore sealed GCS recovery")
+        for part, group in zip(parts, _groups(records, shard_size), strict=True):
+            path.unlink()  # Free the inventory or the last part before staging its successor.
             store.client.download(part, path)
             with gzip.open(path, "rb") as stream:
                 for name, offset, length in group:
