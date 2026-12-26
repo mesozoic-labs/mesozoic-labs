@@ -86,3 +86,19 @@ def test_mixed_campaign_and_altered_provenance_rejected(monkeypatch, frozen):
     monkeypatch.setenv("IMAGE_DIGEST", "sha256:" + "b" * 64)
     with pytest.raises(SystemExit):
         campaign.main()
+
+
+def test_pack_binds_each_requested_seed_and_rejects_unlisted_seed(frozen):
+    deploy = launch.Deployment("test-project", "us-central1", IMAGE, bucket="test-bucket")
+    species = "allosaurus_fragilis"
+    job = launch.job(deploy, species, [42, 80], "certify", "meso-" + "c" * 20, checkpoint_every=50000, eval_freq=50000)
+    campaign.bind(frozen, job, IMAGE, [42, 80])
+    variables = job["taskGroups"][0]["taskSpec"]["runnables"][0]["environment"]["variables"]
+    binding = json.loads(variables[campaign.KEY])
+    assert set(binding["recipes"]) == {"42", "80"}
+    for seed in (42, 80):
+        digest = campaign.recipe(species, seed, COMMIT, IMAGE)["recipe_sha256"]
+        assert digest == binding["recipes"][str(seed)]
+        assert campaign.matches(dict(binding, recipe_sha256=digest, seed=seed), binding["cohort"], species, seed)
+    with pytest.raises(ValueError, match="Seed missing"):
+        campaign.bind(frozen, job, IMAGE, [42, 81])
