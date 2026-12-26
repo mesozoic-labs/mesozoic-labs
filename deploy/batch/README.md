@@ -233,6 +233,43 @@ cores, so each seed can run slower than it would alone. The time limit is
 packed `--quick-test` with a single one before starting full runs. Swimmer
 screens have no pass or fail and cannot be packed.
 
+### Benchmark two land seeds
+
+Use a fresh output directory in a Linux source checkout with the training
+and Batch dependencies. The optional local benchmark runs four Hold quick tests.
+It runs each seed alone, then both concurrently, using separate log trees
+and in-memory storage. It never connects to Google Cloud.
+
+```sh
+python -m deploy.batch.benchmark --local ./trial --species allosaurus_fragilis --seeds 42 60
+python -m deploy.batch.benchmark --compare ./trial/measurements.json
+```
+
+The local timings approximate VM hours using process elapsed time. They omit VM
+startup, deletion and network transfers. CPU seconds include descendants. Peak
+memory samples the sum of resident memory every 100 ms, which can double-count
+shared pages and miss short spikes. For cloud measurements use the same JSON
+shape with observed VM and task durations, resource peaks and per-seed outcomes.
+Use each seed's recipe digest and compare matching budgets on the same VM type.
+A verified failed gate is a measured result. A missing publication, changed
+outcome, timeout risk, memory overrun or lack of savings raises an alarm and
+returns a nonzero exit code. Compare repeated trials before adopting packing.
+
+The measurements file contains `singles` (two VM records) and `packed`
+(one VM record). Each record supplies `species`, `budget`, `machine`,
+`vm_seconds`, `task_seconds`, `cpu_seconds`, `peak_mib`, `memory_mib`,
+`timeout_seconds` and a `workers` list. Each worker supplies `seed`,
+`recipe_sha256`, `steps`, `elapsed_seconds`, `execution`, `publication`
+and `science`, plus `clean_resets` when measured. Local runs compare
+against the quick-test time and memory limits. These limits are advisory.
+
+For each approved cloud comparison, run one arm at a time. Check the current
+job inventory with `python -m deploy.batch.benchmark --plan jobs.json`.
+Use a private JSON list such as `[{"state":"QUEUED","seeds":[42,60]}]`.
+Each submitted, allocated, scheduled, queued or running seed consumes one of
+nine slots. Held and terminal jobs consume none. This offline check requires
+two free slots. It neither reserves live capacity nor submits work.
+
 ## Run a swimmer
 
 Both swimmers use the [same session as the notebook and CLI](../../examples/shared/SWIMMING.md).
