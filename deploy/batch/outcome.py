@@ -11,8 +11,7 @@ class Outcome:
     science: str = "unmeasured"
     recount: str = "not_requested"
 
-    def published(self, status):
-        self.publication = "verified"
+    def measured(self, status):
         self.science = {
             "complete": "passed",
             "partial": "partial",
@@ -20,6 +19,12 @@ class Outcome:
             "screen": "screen_only",
         }[status]
 
+    def published(self, status):
+        self.measured(status)
+        self.publication = "verified"
+
     def log(self, execution, *, source="worker"):
         record = dict(event="batch_outcome", source=source, execution=execution, **asdict(self))
+        if source == "pack":
+            del record["recount"]  # Only the worker knows whether its recount succeeded.
         print(json.dumps(record, sort_keys=True), flush=True)

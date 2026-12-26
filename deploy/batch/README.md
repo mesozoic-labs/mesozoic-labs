@@ -221,15 +221,17 @@ python -m deploy.batch.launch velociraptor_mongoliensis --seeds 42 43 44 --submi
 Every seed is a separate worker process with the same recipe as its own job.
 It has its own logs, recovery points, gate and run ID: the job's run ID plus
 `-s<seed>`. The preview lists them. Use these IDs for `--trunk-from`.
-Log lines start with `[seed N]`. A failed or crashed seed leaves the others
+Worker JSON events retain their seed and remain machine-readable. Other
+log lines start with `[seed N]`. A failed or crashed seed leaves the others
 running. The pack summarizes every seed and succeeds when all workers exit
 cleanly and each has a published terminal result. Read worker records for
 recount details and pack records for the final status of each process.
 
 `--resume` works on the whole job. Seeds with a published result are kept,
-including failed gates. Unfinished seeds continue from their last verified
-save, or start over if they had none. If every remaining seed failed its gate,
-there is nothing to resume.
+including failed gates. A marker that fails validation against its provenance
+blocks restart of that seed and requires inspection. Unfinished seeds continue
+from their last verified save, or start over if they had none. If every
+remaining seed failed its gate, there is nothing to resume.
 
 The three seeds count as replicates in the same way as separate jobs. See
 [Count seeds after parallel runs](#count-seeds-after-parallel-runs).

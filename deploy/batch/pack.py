@@ -5,6 +5,7 @@ points and gate. One seed's failure never stops the others.
 """
 
 import argparse
+import json
 import os
 import subprocess
 import sys
@@ -14,6 +15,7 @@ from threading import Thread
 
 from environments.shared.file_io import read_json_object
 from environments.shared.paths import training_logs_root
+from environments.shared.result_bundle import DEFAULT_PROVENANCE_NAME, load_provenance, verify_report_layout
 
 from . import gcs
 from .bucket import Bucket
@@ -21,20 +23,53 @@ from .outcome import Outcome
 from .recipe import destination, pack_runs, validate_bucket
 
 
-def _published(client, tree, run_id):
-    """The archived training outcome, or None while the run is unfinished."""
-    key = f"{gcs.ROOT}/logs/{tree}/{run_id}/{gcs.MANIFEST}"
-    for entry in client.list(key):
-        if entry["name"] == key:
-            with TemporaryDirectory() as tmp:
-                path = Path(tmp) / "manifest.json"
+def _published(client, tree, run_id, seed):
+    """Check the last-written marker and its hashed provenance without restaging the run."""
+    prefix = f"{gcs.ROOT}/logs/{tree}/{run_id}/"
+    with TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        for name in (gcs.MANIFEST, DEFAULT_PROVENANCE_NAME):
+            key = prefix + name
+            entry = next((item for item in client.list(key) if item["name"] == key), None)
+            if not entry:
+                return None if name == gcs.MANIFEST else "unreadable"
+            path = root / name
+            path.parent.mkdir(exist_ok=True)
+            try:
                 client.download(entry, path)
-                return (read_json_object(path) or {}).get("status", "unreadable")
-    return None
+            except ValueError:
+                return "unreadable"
+        try:
+            verify_report_layout(root)
+        except (ValueError, TypeError):
+            return "unreadable"
+        manifest = read_json_object(root / gcs.MANIFEST)
+        provenance = load_provenance(root)
+        if not manifest or manifest.get("run_id") != run_id or provenance.get("run_id") != run_id:
+            return "unreadable"
+        if provenance.get("training_seed") != seed or provenance.get("species") != tree.split("/")[0]:
+            return "unreadable"
+        return manifest["status"]
 
 
 def _has_progress(client, tree, run_id):
     return any(client.list(f"{gcs.ROOT}/{area}/{tree}/{run_id}/") for area in ("recovery", "logs"))
+
+
+def _worker_line(seed, line):
+    """Keep the worker's own JSON events parseable in the combined log."""
+    if line.startswith("{"):
+        try:
+            event = json.loads(line)
+        except ValueError:
+            event = None
+        if (
+            isinstance(event, dict)
+            and event.get("seed") == seed
+            and event.get("event") in ("batch_outcome", "batch_timing")
+        ):
+            return line
+    return f"[seed {seed}] {line}"
 
 
 def _start(seed, run_id, args):
@@ -51,7 +86,7 @@ def _start(seed, run_id, args):
 
     def relay():
         for line in process.stdout:
-            sys.stdout.write(f"[seed {seed}] {line}")
+            sys.stdout.write(_worker_line(seed, line))
             sys.stdout.flush()
 
     thread = Thread(target=relay, daemon=True)
@@ -66,8 +101,11 @@ def run(connect, runs, tree, args, *, resume=False):
     for seed, run_id in runs.items():
         flags = []
         if resume:
-            if status := _published(client, tree, run_id):
-                print(f"Seed {seed} already finished ({status}). Not training it again.", flush=True)
+            if status := _published(client, tree, run_id, seed):
+                if status == "unreadable":
+                    print(f"Seed {seed} has an invalid publication marker. Refusing to restart.", flush=True)
+                else:
+                    print(f"Seed {seed} already finished ({status}). Not training it again.", flush=True)
                 continue
             if _has_progress(client, tree, run_id):
                 flags = ["--resume"]
@@ -84,13 +122,16 @@ def run(connect, runs, tree, args, *, resume=False):
     passed = 0
     finished = True
     for seed, run_id in runs.items():
-        status = _published(client, tree, run_id)
+        status = _published(client, tree, run_id, seed)
         code = codes.get(seed, 0)
         result = Outcome(seed)
         known = status in ("complete", "failed", "partial")
         if known:
             result.published(status)
-        result.log("preserved" if seed not in codes else "failed" if code else "completed", source="pack")
+        execution = "failed" if code else "completed"
+        if seed not in codes:
+            execution = "preserved" if known else "blocked"
+        result.log(execution, source="pack")
         finished &= known and code == 0
         if status == "complete":
             passed += 1

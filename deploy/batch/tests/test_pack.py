@@ -9,6 +9,8 @@ import pytest
 from deploy.batch import gcs, pack
 from deploy.batch.recipe import destination, pack_runs
 from deploy.batch.tests.fake_bucket import FakeBucket
+from environments.shared.result_bundle import DEFAULT_PROVENANCE_NAME, build_artifact_manifest, initialize_result_bundle
+from environments.shared.species_names import require_model_id
 
 SPECIES = "velociraptor_mongoliensis"
 TREE = destination(SPECIES, "certify")
@@ -19,6 +21,18 @@ def put(bucket, area, run_id, name, payload, tmp_path):
     path = tmp_path / "object"
     path.write_text(json.dumps(payload))
     bucket.upload(f"{gcs.ROOT}/{area}/{TREE}/{run_id}/{name}", path)
+
+
+def publish(bucket, tmp_path, run_id, seed, status, changes=None):
+    run = tmp_path / run_id
+    initialize_result_bundle(
+        run, model_id=require_model_id(SPECIES, "anatomical"), algorithm="ppo", seed=seed, run_id=run_id
+    )
+    manifest = build_artifact_manifest(run, status="complete")
+    for entry in manifest["files"]:
+        name = entry["path"]
+        bucket.upload(f"{gcs.ROOT}/logs/{TREE}/{run_id}/{name}", run / name)
+    put(bucket, "logs", run_id, gcs.MANIFEST, {**manifest, "status": status, **(changes or {})}, tmp_path)
 
 
 class Finished:
@@ -40,7 +54,7 @@ def test_one_failure_leaves_the_other_seeds_running_in_their_own_trees(monkeypat
     stub = tmp_path / "worker.py"
     # Seed 42 dies at once. The others only finish after they have seen it stop.
     stub.write_text(
-        "import os, sys, time\n"
+        "import json, os, sys, time\n"
         "from pathlib import Path\n"
         "seed = sys.argv[sys.argv.index('--seed') + 1]\n"
         "root = Path(os.environ['MESOZOIC_LOGS_ROOT'])\n"
@@ -52,6 +66,9 @@ def test_one_failure_leaves_the_other_seeds_running_in_their_own_trees(monkeypat
         "while not died.exists():\n"
         "    time.sleep(0.01)\n"
         "print(' '.join(sys.argv[1:]))\n"
+        "print(json.dumps(dict(event='batch_timing',seed=int(seed))))\n"
+        "print(json.dumps(dict(event='batch_outcome',seed=int(seed),source='worker',recount='failed')))\n"
+        "print(json.dumps(dict(event='batch_timing',seed=999)))\n"
     )
     popen = subprocess.Popen
 
@@ -64,19 +81,23 @@ def test_one_failure_leaves_the_other_seeds_running_in_their_own_trees(monkeypat
     assert not pack.run(lambda: bucket, RUNS, TREE, ["--species", SPECIES, "--trunk-from", ""])
     output = capsys.readouterr().out
     assert "[seed 42] broken worker" in output and "Seed 42 · trial-s42 · unfinished (exit code 1)" in output
+    events = [json.loads(line) for line in output.splitlines() if line.startswith("{")]
+    assert {e["seed"] for e in events if e["event"] == "batch_timing"} == {43, 44}
+    assert {e["seed"] for e in events if e.get("recount") == "failed"} == {43, 44}
+    assert all("recount" not in e for e in events if e.get("source") == "pack")
     for seed in (43, 44):
         assert f"[seed {seed}] --species {SPECIES} --trunk-from  --seed {seed} --run-id trial-s{seed}\n" in output
     assert {path.name for path in (tmp_path / "logs").iterdir()} == {"died", *RUNS.values()}
 
 
 def test_resume_continues_only_unfinished_seeds(monkeypatch, tmp_path, capsys, bucket):
-    put(bucket, "logs", "trial-s42", gcs.MANIFEST, {"status": "failed"}, tmp_path)
+    publish(bucket, tmp_path, "trial-s42", 42, "failed")
     put(bucket, "recovery", "trial-s43", "1-100000.zip", {}, tmp_path)
     started = {}
 
     def start(seed, run_id, args):
         started[seed] = args
-        put(bucket, "logs", run_id, gcs.MANIFEST, {"status": "complete"}, tmp_path)
+        publish(bucket, tmp_path, run_id, seed, "complete")
         return Finished(0), Finished(0)
 
     monkeypatch.setattr(pack, "_start", start)
@@ -107,7 +128,7 @@ def test_success_requires_every_seed(monkeypatch, tmp_path, capsys, bucket, stat
     def start(seed, run_id, args):
         status, code = outcomes[seed]
         if status:
-            put(bucket, "logs", run_id, gcs.MANIFEST, {"status": status}, tmp_path)
+            publish(bucket, tmp_path, run_id, seed, status)
         return Finished(code), Finished(code)
 
     monkeypatch.setattr(pack, "_start", start)
@@ -132,3 +153,25 @@ def test_command_line_forwards_the_recipe(monkeypatch, success):
     ((runs, tree, args, kwargs),) = calls
     assert runs == {42: "trial-s42", 43: "trial-s43"} and tree == destination(SPECIES, "quick_test")
     assert args == ["--species", SPECIES, "--kind", "quick_test", *options] and kwargs == {"resume": True}
+
+
+@pytest.mark.parametrize(
+    "seed,changes",
+    [
+        (42, {"run_id": "other"}),
+        (42, {"schema_version": 0}),
+        (42, {"files": []}),
+        (42, {"files": [{"path": DEFAULT_PROVENANCE_NAME, "sha256": "wrong", "size_bytes": 0}]}),
+        (42, {"status": None}),
+        (43, {}),
+    ],
+)
+def test_invalid_marker_neither_restarts_nor_confirms_a_seed(monkeypatch, bucket, tmp_path, capsys, seed, changes):
+    publish(bucket, tmp_path, "trial-s42", seed, "complete", changes)
+    monkeypatch.setattr(pack, "_start", lambda *_: pytest.fail("must not overwrite a marker"))
+    assert not pack.run(lambda: bucket, {42: "trial-s42"}, TREE, [], resume=True)
+    output = capsys.readouterr().out
+    record = next(json.loads(line) for line in output.splitlines() if line.startswith("{"))
+    assert record["execution"] == "blocked"
+    assert record["publication"] == "unconfirmed" and record["science"] == "unmeasured"
+    assert "invalid publication marker" in output and "already finished" not in output

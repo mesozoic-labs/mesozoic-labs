@@ -220,6 +220,7 @@ def _execute(storage, targets, config, kind, resume, outcome):
 
     def publish(status, step):
         verify_artifact_manifest(run_dir)
+        outcome.measured(status)
         if status == "complete":
             verify_reports(run_dir, config, sealed=sealed)
         print(f"Training outcome: {status}", flush=True)
@@ -228,7 +229,7 @@ def _execute(storage, targets, config, kind, resume, outcome):
             # resume can still judge the last saved policy pair and retry reporting.
             storage.snapshot(step, final=True)
         storage.publish()
-        outcome.published(status)
+        outcome.publication = "verified"
         if kind == "certify":
             try:
                 publish_counts(storage, species)

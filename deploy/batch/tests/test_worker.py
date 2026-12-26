@@ -1,4 +1,5 @@
 import json
+from contextlib import nullcontext
 from unittest.mock import Mock
 
 import pytest
@@ -186,29 +187,38 @@ def test_non_gate_exception_still_exits_unsuccessfully(tmp_path, monkeypatch, ca
     assert record["execution"] == "failed" and record["science"] == "unmeasured"
 
 
-def test_sealed_recount_failure_is_independent_of_science(tmp_path, monkeypatch, capsys):
+@pytest.mark.parametrize("status,science", [("complete", "passed"), ("failed", "failed")])
+@pytest.mark.parametrize("published", [True, False])
+def test_sealed_publication_and_recount_are_independent_of_science(
+    tmp_path, monkeypatch, capsys, status, science, published
+):
     storage = Mock(run=tmp_path)
     storage.restore.return_value = (1000, True)
     monkeypatch.setattr(worker, "Storage", Mock(return_value=storage))
-    monkeypatch.setattr(worker, "read_bundle_status", lambda _: "complete")
+    if not published:
+        storage.publish.side_effect = OSError("private")
+    monkeypatch.setattr(worker, "read_bundle_status", lambda _: status)
     monkeypatch.setattr(worker, "verify_artifact_manifest", Mock())
     monkeypatch.setattr(worker, "verify_reports", Mock())
     monkeypatch.setattr(worker, "publish_counts", Mock(side_effect=OSError("private")))
     species = "velociraptor_mongoliensis"
     tree = worker.destination(species, "certify")
-    worker.run(
-        FakeDrive(),
-        {"recovery": "backup", tree: "target"},
-        species=species,
-        seed=42,
-        run_id="trial",
-        kind="certify",
-        image="unit",
-        resume=True,
-    )
+    with nullcontext() if published else pytest.raises(OSError):
+        worker.run(
+            FakeDrive(),
+            {"recovery": "backup", tree: "target"},
+            species=species,
+            seed=42,
+            run_id="trial",
+            kind="certify",
+            image="unit",
+            resume=True,
+        )
     output = capsys.readouterr().out
     assert "private" not in output
     record = json.loads(output.splitlines()[-1])
-    assert record["publication"] == "verified" and record["science"] == "passed"
-    assert record["recount"] == "failed" and record["execution"] == "completed"
+    assert record["science"] == science
+    assert record["publication"] == ("verified" if published else "unconfirmed")
+    assert record["recount"] == ("failed" if published else "not_requested")
+    assert record["execution"] == ("completed" if published else "failed")
     storage.publish.assert_called_once()
