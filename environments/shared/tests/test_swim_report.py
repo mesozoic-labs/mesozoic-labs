@@ -358,3 +358,50 @@ def test_changed_control_fingerprint_does_not_reinterpret_the_saved_commands(tmp
     assert result["force_commands_unavailable"] in (tmp_path / "reports/summary.md").read_text()
     assert "jet_budget_saturated_share" not in result["saturation"]
     assert "jet_forward_saturated_share" in result["saturation"]
+
+
+@pytest.mark.parametrize("fin", [False, True], ids=["keuppia", "nanaimoteuthis"])
+def test_live_reports_reuse_validated_trials_until_final_rebuild(tmp_path, monkeypatch, fin):
+    from pathlib import Path
+
+    from examples.nanaimoteuthis_haggarti import report_plot
+    from examples.shared.train_marine import FIN, Task
+
+    from .test_swimmer_report import _screen as fin_screen
+
+    task = Task(FIN) if fin else Task("keuppia_levante", "locomote")
+    monkeypatch.setattr(report_plot, "plot_report", lambda *args: None)
+    monkeypatch.setattr(swim_report, "_motion", lambda *args: None)
+    monkeypatch.setattr(swim_report, "_overview", lambda *args: None)
+    reads = []
+    original = Path.read_text
+
+    def count(path, *args, **kwargs):
+        if path.parent.name == "evaluation" and path.suffix == ".json":
+            reads.append(path)
+        return original(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", count)
+    cache = {}
+    for step in (512, 1024):
+        directory = tmp_path / "checkpoints" / str(step)
+        if fin:
+            fin_screen(directory, step, [(0.2, 0.1 if step == 512 else 0.3)])
+        else:
+            _screen(directory, step)
+        task.report(tmp_path, intermediate=directory, cache=cache)
+    assert len(reads) == len(set(reads)) == 8
+    assert all(path.parent.parent == directory for path in reads[-4:])
+    reports = tmp_path / "reports"
+    live = {path: path.read_bytes() for path in reports.iterdir()}
+
+    # The final report deliberately ignores the live cache and validates every trace.
+    summary = task.report(tmp_path, cache=cache)
+    assert len(reads) == 16
+    assert summary["selected"]["total_decisions"] == 1024
+    assert all(path.read_bytes() == contents for path, contents in live.items())
+
+    # A stale trial must be detected even in a later live refresh.
+    reads[0].write_text("{}")
+    with pytest.raises(ValueError, match="Expected a swimmer Hold|mismatched swimmer"):
+        task.report(tmp_path, intermediate=directory, cache=cache)
