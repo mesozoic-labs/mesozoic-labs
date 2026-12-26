@@ -37,11 +37,14 @@ from itertools import combinations
 import mujoco
 import numpy as np
 import pytest
+from scipy.integrate import trapezoid
+from scipy.interpolate import CubicSpline
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 
 from examples.keuppia_levante.build import MODEL_PATH
+from examples.keuppia_levante.proportions import FUNNEL as FUNNEL_LINE
 from examples.keuppia_levante.swim import JET_N, apply_action, load_swimmer, trim_command
 from examples.keuppia_levante.validate import run_trial, tension_command
 from examples.shared.hydrodynamics import AddedMass
@@ -142,7 +145,8 @@ LARGEST_SUCKER, SUCKERS_PER_ROW = (4.94, 3.5, 6.4), (98, 66, 141)
 #: From one sucker to the next in its row, in diameters, and how far the second row lags behind the first, as a share of
 #: this distance. Distance between the stalks of the two rows, in diameters. Estimated.
 SUCKER_SPACING, SUCKER_LAG, STALKS_APART = (1.2, 1.0, 1.8), (0.33, 0.08, 0.5), (0.87, 0.55, 1.4)
-#: Distance of the first sucker from the mouth, and height of the rims over the skin in diameters. Chosen.
+#: Distance of the first sucker from the mouth, and height of the rims over the skin in diameters. Chosen. The evidence
+#: prefers a height of 0.65. proportions.py says why the model stays lower.
 FIRST_SUCKER, SUCKER_HEIGHT = (8.0, 6, 14), (0.5, 0.4, 1.0)
 
 
@@ -188,6 +192,23 @@ def from_the_mouth(points):
     return np.cumsum(np.linalg.norm(np.diff([MOUTH, *points], axis=0), axis=1))
 
 
+def along_the_arm(data, arm, points):
+    """Distance from the mouth along the middle of an arm to the place next to each point.
+
+    The drawn arms are smooth and touch the line through the joints halfway between two of them.
+    """
+
+    def halfway(row):
+        """Both ends, and between them the middles of all neighbors."""
+        return np.concatenate([row[:1], (row[1:] + row[:-1]) / 2, row[-1:]])
+
+    joints = arm_joints(data, arm)
+    along = np.concatenate([[0], from_the_mouth(joints)])
+    line = CubicSpline(halfway(along), halfway(np.array([MOUTH, *joints])))
+    places = np.linspace(0, along[-1], 20000)
+    return places[cKDTree(line(places)).query(points)[1]]
+
+
 def arm_parts(model, arm):
     """The ten capsules of an arm, its ten bodies and its twenty joints."""
     capsules = [model.geom(f"arm{arm}_{i}_skin").id for i in LINKS]
@@ -229,8 +250,8 @@ def test_one_ellipsoid_stands_for_the_mantle_and_head(tabletop, rest):
     volume = 4 / 3 * np.pi * np.prod(halves) / 1000
     assert within(volume, BODY_VOLUME, 1.5)
     slabs = np.pi * np.prod(outline, axis=0)
-    assert volume == pytest.approx(np.trapezoid(slabs, x) / 1000, rel=0.01)
-    assert center[0] == pytest.approx(np.trapezoid(slabs * x, x) / np.trapezoid(slabs, x), abs=3)
+    assert volume == pytest.approx(trapezoid(slabs, x) / 1000, rel=0.01)
+    assert center[0] == pytest.approx(trapezoid(slabs * x, x) / trapezoid(slabs, x), abs=3)
     sections = np.sqrt(1 - ((x - center[0]) / halves[0]) ** 2) * halves[1:, None]
     behind_the_eyes = x < -15
     assert np.abs(sections - outline)[:, behind_the_eyes].max() < HULL_TOLERANCE_MM
@@ -299,6 +320,13 @@ def test_all_eight_arms_are_alike_and_have_the_estimated_thickness(tabletop, res
 def test_the_arms_have_room_beside_each_other(tabletop, rest):
     assert not rest.ncon
     assert min(gap(tabletop, rest, arm, other) for arm, other in combinations(ARMS, 2)) > 3
+    # The belly lies on the bases of the hind arms, pair IV. Everything else stays outside the body.
+    body = tabletop.geom("mantle").id
+    for arm in ARMS:
+        links = arm_parts(tabletop, arm)[0]
+        outside = [1000 * mujoco.mj_geomDistance(tabletop, rest, link, body, 0.2, None) for link in links]
+        base = 3 if arm in PAIRS["IV"] else 0
+        assert min(outside) > -6.5 and min(outside[base:]) > 2, arm
     # The pulled arm passes no neighbor closely either.
     room = []
     run_trial(tabletop, on_frame=lambda model, data: room.extend(gap(model, data, 0, arm) for arm in ARMS[1:]))
@@ -363,7 +391,7 @@ def test_the_jet_can_push_the_animal_faster_than_the_fastest_command(swimmer):
 
 
 BODY, FUNNEL, LIPS = "mantle_head_and_crown_mantle", "funnel_mantle", "lips_cup"
-IRISES, PUPILS = "irises_iris", "horizontal_pupils_eye"
+IRISES, PUPILS, HIGHLIGHTS = "irises_iris", "horizontal_pupils_eye", "eye_highlights_glint"
 
 
 @pytest.fixture(scope="module")
@@ -423,7 +451,7 @@ def cups(skin):
 def test_neither_fins_nor_a_web_are_drawn(skins):
     """No known Keuppia preserves the outline of a fin or any web."""
     arms = {f"arm{arm}_{part}" for arm in ARMS for part in ("mantle", "suckers_cup")}
-    assert set(skins) == {BODY, FUNNEL, LIPS, IRISES, PUPILS} | arms
+    assert set(skins) == {BODY, FUNNEL, LIPS, IRISES, PUPILS, HIGHLIGHTS} | arms
     # Between two arms the skin of the body ends close to the ring on which they stand.
     points = skins[BODY][0] - MOUTH
     points = points[points[:, 2] < 5]
@@ -449,13 +477,14 @@ def test_the_drawn_body_follows_the_outline_without_a_neck(skins):
         elif x < -20:
             # The bases of the hind arms hang below, the funnel lies on the right, and the eyes begin to rise.
             left, _, back, _ = reach(x) - outline
-            assert -0.1 < left < 1.6 and abs(back) < 0.1, x
+            assert -0.1 < left < 0.5 and abs(back) < 0.1, x
     places = np.linspace(-120, -25, 191)
     left = np.array([reach(x)[0] for x in places])
     widest, narrowest = left.argmax(), left[places > -88].argmin() + np.sum(places <= -88)
     assert within(places[widest] - OUTLINE[0, 0], REAR_TO_WIDEST, 1)
     assert within(2 * left[widest], WIDTH, 0.1)
-    assert within(left[narrowest] / left[widest], NARROWEST, 0.05)
+    assert within(left[narrowest] / left[widest], NARROWEST, 0.02)
+    assert places[narrowest] == pytest.approx(-24, abs=3)  # just behind the eyes
     # The width falls to the narrowest place and rises to the eyes, with no fold on the way.
     assert np.diff(left[widest : narrowest + 1]).max() < 0.01
     assert np.diff(left[narrowest:]).min() > -0.01
@@ -476,7 +505,7 @@ def test_the_ellipsoid_stays_close_to_the_drawn_body(tabletop, skins):
 def test_the_drawn_body_has_the_volume_of_the_outline(skins):
     whole, head = cubic_centimeters(skins[BODY]), cubic_centimeters(skins[BODY], beyond=-40)
     x, half_width, half_height = OUTLINE[OUTLINE[:, 0] <= -40].T
-    assert whole - head == pytest.approx(np.trapezoid(np.pi * half_width * half_height, x) / 1000, rel=0.01)
+    assert whole - head == pytest.approx(trapezoid(np.pi * half_width * half_height, x) / 1000, rel=0.01)
     # The bases of the arms and the root of the funnel belong to this skin.
     assert BODY_VOLUME[1] < whole < BODY_VOLUME[2]
 
@@ -484,10 +513,13 @@ def test_the_drawn_body_has_the_volume_of_the_outline(skins):
 @pytest.mark.parametrize("side", [1, -1])
 def test_the_eyes_sit_in_the_head(skins, side):
     center, body = EYE * [1, side, 1], skins[BODY]
-    iris, pupil = (skins[name][0][side * skins[name][0][:, 1] > 0] - center for name in (IRISES, PUPILS))
-    # The iris is a cap of the eyeball. The pupil lies right on it.
+    iris, pupil, highlight = (
+        skins[name][0][side * skins[name][0][:, 1] > 0] - center for name in (IRISES, PUPILS, HIGHLIGHTS)
+    )
+    # The iris is a cap of the eyeball. The pupil lies right on it, and so does the light on the wet eye.
     np.testing.assert_allclose(2 * np.linalg.norm(iris, axis=1), EYEBALL[0], atol=0.01)
-    assert EYEBALL[1] <= 2 * np.linalg.norm(pupil, axis=1).max() <= EYEBALL[2]
+    for marks in (pupil, highlight):
+        assert EYEBALL[1] <= 2 * np.linalg.norm(marks, axis=1).max() <= EYEBALL[2]
     look = iris.mean(axis=0) / np.linalg.norm(iris.mean(axis=0))
     assert abs(look[0]) < 0.01 and side * look[1] > 0.9
     assert within(np.degrees(np.arcsin(look[2])), GAZE, 0.5)
@@ -612,12 +644,18 @@ def test_two_rows_of_suckers_shrink_toward_the_tip(rest, skins):
     assert within(np.median(lag), SUCKER_LAG, 0.01) and lag.min() > SUCKER_LAG[1]
 
 
-def test_the_suckers_stand_on_all_arms_alike(tabletop, skins):
+def test_the_suckers_stand_on_all_arms_alike(tabletop, rest, skins):
     resting = bent(tabletop, mujoco.MjData(tabletop))
     found = [cups(skins[f"arm{arm}_suckers_cup"]) for arm in ARMS]
+    places = []
     for arm, suckers in zip(ARMS, found):
         foot, rim, diameter, _ = zip(*suckers)
         np.testing.assert_allclose(np.sort(diameter), np.sort([sucker[2] for sucker in found[0]]), atol=0.005)
+        # They stand as far out as on arm0, which the test above holds to the evidence. So the second row lags behind
+        # the first one on every arm. Millimeters on an arm of 188 mm.
+        length = from_the_mouth(arm_joints(rest, arm))[-1]
+        places.append(np.sort(along_the_arm(rest, arm, rim)) * MOUTH_TO_ARM_TIP[0] / length)
+        np.testing.assert_allclose(places[arm], places[0], atol=0.4, err_msg=str(arm))
         # Near the mouth they stand on the skin of the body and farther out on that of the arm. None floats and none
         # sinks in.
         under = [resting[BODY], resting[f"arm{arm}_mantle"]]
@@ -635,7 +673,7 @@ def test_the_suckers_stand_on_all_arms_alike(tabletop, skins):
     assert np.all(apart > (diameters + diameters[neighbor]) / 2)
 
 
-def test_the_arms_grow_out_of_the_head_in_every_pose(tabletop, rest):
+def test_the_arms_stay_joined_to_the_head_when_they_bend(tabletop, rest):
     """Body and arms are skins of their own. Near the base of each arm both lie on each other and bend together."""
     resting = bent(tabletop, mujoco.MjData(tabletop))
     points, out = resting[BODY]
@@ -660,7 +698,8 @@ def test_the_arms_grow_out_of_the_head_in_every_pose(tabletop, rest):
             assert abs(step).max() < 0.3, (arm, data.time)
             assert above(skin[free[arm]], skins[BODY]).min() > 0, (arm, data.time)
 
-    # At rest, while the tendons pull the straight arm, and with every arm curled away from the body, up or down.
+    # At rest, while the tendons pull the straight arm, and with every arm curled away from the body or down. The arms do
+    # not collide with the body, so when the hind arms bend up they go into the belly.
     seen = []
     run_trial(tabletop, on_frame=lambda model, data: seen.append(data.qpos.copy()))
     poses = [np.zeros(tabletop.nq), *seen[:: len(seen) // 6]]
@@ -676,6 +715,39 @@ def test_the_arms_grow_out_of_the_head_in_every_pose(tabletop, rest):
         data = mujoco.MjData(tabletop)
         data.qpos[:] = pose
         check(tabletop, data)
+
+
+def test_the_bore_of_the_funnel_shows_no_skin_of_the_head(tabletop):
+    """The skin of the head behind the funnel moves a little when the arm beside it bends."""
+    opening, before = (np.array(row[:3]) for row in FUNNEL_LINE[:-3:-1])
+    ahead = (opening - before) / np.linalg.norm(opening - before)
+    for angle in (0, 0.2, 0.8):
+        data = mujoco.MjData(tabletop)
+        for arm in ARMS:
+            data.joint(f"arm{arm}_0_pitch").qpos[0] = angle
+        away = {name: points - opening for name, (points, _) in bent(tabletop, data).items()}
+        # Distance from the middle line of the bore. The point nearest to it closes the bore.
+        aside = {name: np.linalg.norm(np.cross(away[name], ahead), axis=1) for name in (FUNNEL, BODY)}
+        end = away[FUNNEL][aside[FUNNEL].argmin()] @ ahead
+        within_the_bore = aside[BODY] < FUNNEL_WIDTH[1] / 2 - FUNNEL_WALL
+        assert end < -4 and (away[BODY][within_the_bore] @ ahead).max() < end - 1, angle
+
+
+def test_body_and_arms_have_one_color_where_their_skins_cross(tabletop):
+    """Also along the crease where the belly lies on the bases of the hind arms."""
+    resting = bent(tabletop, mujoco.MjData(tabletop))
+
+    def tone(name):
+        skin = tabletop.skin(name)
+        return tabletop.skin_texcoord[skin.vertadr[0] :][: skin.vertnum[0], 1]
+
+    body = cKDTree(resting[BODY][0])
+    for arm in ARMS:
+        name = f"arm{arm}_mantle"
+        distance, nearest = body.query(resting[name][0])
+        crossing = (distance < 1) & (abs(above(resting[name][0], resting[BODY])) < 0.15)
+        assert np.sum(crossing) > 25, arm
+        assert abs(tone(name)[crossing] - tone(BODY)[nearest[crossing]]).max() < 0.05, arm
 
 
 def test_the_drawn_skins_are_closed(skins):

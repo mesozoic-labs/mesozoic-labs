@@ -24,9 +24,7 @@ from scipy.interpolate import PchipInterpolator
 
 from environments.shared.paths import REPOSITORY_ROOT
 from environments.shared.review_media import add_site_option, keep_ramps, site_checkout
-
-# Both octopuses share one design of their pages.
-from examples.nanaimoteuthis_haggarti.render_review import (
+from examples.shared.review_page import (
     ACCENT,
     EVIDENCE,
     INK,

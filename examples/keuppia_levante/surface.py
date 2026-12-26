@@ -1,17 +1,20 @@
 """The drawn skins of the octopus: mantle, head, eyes, funnel, arms and suckers.
 
-The simulated links carry the mass and stay hidden. These skins have no mass and bend with the links. Their sizes stand
-in proportions.py. Colors, lids, lips and the small roundings in this file are chosen.
+The simulated links carry the mass and stay hidden. These skins have no mass and bend with the links. The proportions of
+the animal stand in proportions.py. The shapes in this file, such as the lids, the lips, the fillets and the profile of a
+sucker, and all colors are chosen after living octopuses.
 
 Mantle, head and the bases of the arms are one closed surface, so that the arms grow out of the head and melt into each
 other. A little way out each arm goes on as a skin of its own. Over the few millimeters that they share, both surfaces
-have the same shape, color and bones. So no seam shows, also when the arm bends.
+have the same shape, color and bones, so that the change does not show. The belly lies on the bases of the two hind arms.
+Both surfaces take one darker tone along that crease. When these two arms bend down much farther than in the tabletop
+trial or in the swimmer, a small flap of stretched skin shows between them and the belly.
 
 Millimeters in the frame of the arm crown. Everything is drawn on the resting animal, with the curl of its arms.
 """
 
 from itertools import product
-from math import cos, pi, radians, sin
+from math import cos, pi, sin
 from xml.etree import ElementTree as ET
 
 import numpy as np
@@ -20,20 +23,27 @@ from environments.shared.skin_builder import SkinBuilder, format_vector
 
 from .mesh import circle, cut, onto, polygonize, rings, settle, sew, slope, triangles
 from .proportions import (
+    ARM_ABOVE,
     ARM_ANGLES,
+    ARM_BELOW,
     ARM_LENGTH_MM,
     BODY_SECTIONS,
     EYE_BALL_MM,
     EYE_CENTER,
     EYE_OPENING,
+    FIRST_SUCKERS,
     FUNNEL,
     FUNNEL_WALL_MM,
+    GAZE,
     MOUTH,
     PUPIL,
     SUCKER_ARM_MM,
+    SUCKER_ASIDE,
+    SUCKER_HEIGHT,
+    SUCKER_LEAN,
+    SUCKER_ROWS_START,
     SUCKER_SHIFT,
     SUCKER_SPACING,
-    SUCKER_STARTS,
     SUCKERS,
     SUCKERS_PER_ROW,
     arm_radius_mm,
@@ -46,12 +56,13 @@ PALETTE = {
     "cup": ((0.29, 0.115, 0.095), (0.96, 0.78, 0.67)),
     "iris": ((0.12, 0.076, 0.057), (0.76, 0.56, 0.30)),
     "eye": ((0.018, 0.015, 0.012), (0.14, 0.10, 0.087)),
+    "glint": ((0.56, 0.41, 0.20), (1.0, 1.0, 0.98)),
 }
 
 CROWN = "arm_crown"
 EYE = np.array(EYE_CENTER)
-#: Axes of the left eye: level toward the arms, up, and the way it looks, sideways and 10 degrees above the level.
-EYE_AXES = np.array([[1, 0, 0], [0, -sin(radians(10)), cos(radians(10))], [0, cos(radians(10)), sin(radians(10))]])
+#: Axes of the left eye: level toward the arms, up, and the way it looks.
+EYE_AXES = np.array([[1, 0, 0], [0, -sin(GAZE), cos(GAZE)], [0, cos(GAZE), sin(GAZE)]])
 #: Half a millimeter of skin covers the eyeball.
 EYE_DOME_MM = EYE_BALL_MM / 2 + 0.5
 #: The lids are a soft fold round the opening, from the skin of the head down to the eyeball: millimeters beyond the
@@ -71,6 +82,8 @@ LIDS = (
     (0, -1.3, 0.38),
 )
 LID_POINTS = 40
+#: The light on the wet eye is one small bright spot over the pupil. Its middle toward the arms and up, and its radius.
+HIGHLIGHT = (1.7, 1.75, 0.62)
 #: Distance between the points of the body's skin.
 GRID_MM = 1.2
 #: The body's skin ends inside the free skin of each arm. Distance from the first joint to the place where the two cross,
@@ -79,20 +92,18 @@ GRID_MM = 1.2
 SEAM_MM, STUB_MM, STUB_CAP_MM, DIP_MM = 8.0, 10.5, 2.5, 0.12
 #: The same three places on the funnel, counted in stretches of its table.
 FUNNEL_SEAM, FUNNEL_STUB, FUNNEL_CAP = 2.3, 2.8, 0.5
-#: Height of an arm's section below and above its center line, as a share of its half width.
-BELOW, ABOVE = 0.90, 1.03
 #: Width of the fillets between neighboring arms, between the arms and the head, and round the eyes.
 ARM_FILLET_MM, HEAD_FILLET_MM, EYE_FILLET_MM = 1.2, 8.0, 6.0
-#: The muscle on which the arms stand: height of its middle over the mouth and semi-axes.
-CROWN_DISC = (5.0, 17.0, 18.5, 9.5)
+#: The muscle on which the arms stand: height of its middle over the mouth and semi-axes. The fillet between it and the
+#: head stays narrow. A wide one makes the head broader behind the eyes, where the fossil has its narrowest place.
+CROWN_DISC, DISC_FILLET_MM = (5.0, 17.0, 18.5, 9.5), 5.0
+#: Where the belly lies on an arm, both skins run into one darker tone: the distances from the crease between which the
+#: shade fades, and its tone. More than 45 mm from the first joint the belly comes near no arm.
+CREASE_MM, CREASE_TONE, CREASE_END_MM = (0.5, 3.5), 0.38, 45.0
 #: Height of the flat floor round the mouth.
 FLOOR_MM = -4.7
 #: Two corners of a box round mantle, head and arm bases.
 BODY_BOX = np.array([(-131.0, -37.2, -9.0), (17.0, 37.2, 39.0)])
-#: Height of a sucker's rim over the arm and distance of its stalk from the middle line of the arm, both in diameters,
-#: and how far the stalk leans outward. The evidence allows heights from 0.4 to 1.0 and prefers 0.65. A lower one is
-#: chosen, because the suckers of an arm that lies on the deck sink into it, the high ones deeper.
-SUCKER_HEIGHT, SUCKER_ASIDE, SUCKER_LEAN = 0.50, 0.435, radians(12)
 #: Half sections of a sucker, simpler the smaller it is: smallest diameter in millimeters, points round it, then rows of
 #: radius, depth below the rim, both in diameters, and tone. The first row is the foot of the stalk, the last one the
 #: dark hole in the middle.
@@ -211,6 +222,8 @@ class RestingSkin(SkinBuilder):
     def assets(self):
         """The skins as elements of the MJCF."""
         assets = ET.fromstring("<assets>" + self.xml(PALETTE) + "</assets>")
+        glint = next(material for material in assets.iter("material") if material.attrib["name"] == "skin_glint")
+        glint.attrib.update(specular="0", emission=".3")
         for bone in assets.iter("bone"):
             half = self.headings[bone.attrib["body"]] / 2
             bone.set("bindquat", format_vector([cos(half), 0, 0, sin(half)]))
@@ -279,6 +292,17 @@ class Arm(Stem):
         turn = self.twist * np.sin(pi * np.clip(distance / ARM_LENGTH_MM, 0, 1))
         return self.frame(distance / self.link + 1, turn)
 
+    def beside(self, points, end):
+        """The next distance along the arm to each point, up to an end, and where the point lies there: how far from the
+        middle line, in the measure of the radius, and its coordinates across and up."""
+        place = self.nearest(points, 1 + self.mouth / self.link, 1 + end / self.link)
+        distance = (place - 1) * self.link
+        line, forward, left, up = self.section(distance)
+        away = points - line
+        across, above, beyond = ((away * axis).sum(axis=1) for axis in (left, up, forward))
+        height = above / np.where(above < 0, ARM_BELOW, ARM_ABOVE)
+        return distance, np.sqrt(across**2 + height**2 + beyond**2), across, above
+
     def bones(self, distance):
         """Shares of the crown and of the links. They change smoothly from one link to the next."""
         count = len(distance)
@@ -292,7 +316,7 @@ class Arm(Stem):
 
     def tone(self, distance, across, up):
         """Pigment of the arm: a dark back and a pale side for the suckers, under broad patches."""
-        height = up / np.where(up < 0, BELOW, ABOVE)
+        height = up / np.where(up < 0, ARM_BELOW, ARM_ABOVE)
         rise = height / np.maximum(np.hypot(across, height), 1e-9)
         return 0.49 - 0.20 * rise + 0.70 * mottling(distance, 2.2 * across, 2.2 * up, self.number * 0.41)
 
@@ -343,16 +367,11 @@ class Body:
         """For every arm: distance along it, distance from its skin, and the coordinates across it and up."""
         rows = []
         for arm in self.arms:
-            place = arm.nearest(points, 1 + arm.mouth / arm.link, 1 + (STUB_MM + STUB_CAP_MM) / arm.link)
-            distance = (place - 1) * arm.link
-            line, forward, left, up = arm.section(distance)
-            away = points - line
-            across, above, beyond = ((away * axis).sum(axis=1) for axis in (left, up, forward))
+            distance, away, across, above = arm.beside(points, STUB_MM + STUB_CAP_MM)
             # Beyond the seam the stub dips under the skin of the arm and closes there.
             radius = arm_radius_mm(distance) - DIP_MM * smooth(0, 1.7, distance - SEAM_MM)
             radius = radius * np.sqrt(1 - np.clip((distance - STUB_MM) / STUB_CAP_MM, 0, 1) ** 2)
-            height = above / np.where(above < 0, BELOW, ABOVE)
-            rows.append((distance, np.sqrt(across**2 + height**2 + beyond**2) - radius, across, above))
+            rows.append((distance, away - radius, across, above))
         return np.array(rows).transpose(1, 0, 2)
 
     def around_funnel(self, points):
@@ -384,7 +403,7 @@ class Body:
         rest = self.trunk(points)
         x, y, z = (points - MOUTH - [0, 0, CROWN_DISC[0]]).T
         disc = np.sqrt((x / CROWN_DISC[1]) ** 2 + (y / CROWN_DISC[2]) ** 2 + (z / CROWN_DISC[3]) ** 2)
-        rest = join(rest, (disc - 1) * CROWN_DISC[3], 10.0)
+        rest = join(rest, (disc - 1) * CROWN_DISC[3], DISC_FILLET_MM)
         eye = np.linalg.norm(points * [1, 0, 1] + abs(points) * [0, 1, 0] - EYE, axis=1) - EYE_DOME_MM
         rest = join(rest, eye, EYE_FILLET_MM)
         beside = np.flatnonzero(np.linalg.norm(points - FUNNEL[2][:3], axis=1) < 30)
@@ -449,6 +468,17 @@ class Body:
             bones |= {link: links[link] * share for link in (f"arm{arm.number}_0", f"arm{arm.number}_1")}
         return {CROWN: 1 - sum(bones.values()), **bones}
 
+    def crease(self, points):
+        """How deep points lie in the crease between an arm and the belly or the head beside it, from 0 to 1."""
+        rows = []
+        for arm in self.arms:
+            distance, away, *_ = arm.beside(points, CREASE_END_MM)
+            rows.append((distance, away - arm_radius_mm(distance)))
+        along, skin = np.array(rows).transpose(1, 0, 2)
+        nearest = skin.argmin(axis=0), np.arange(len(points))
+        apart = np.maximum(skin[nearest], self.parts(points)[1])
+        return (1 - smooth(*CREASE_MM, apart)) * smooth(2, 8, along[nearest])
+
     def tones(self, points, normals):
         """Pigment of the body, with small spots on mantle and head, and that of the arms."""
         nearest, rest, width, (along, _, across, up), shares = self.parts(points)
@@ -456,14 +486,14 @@ class Body:
         for middle, size, tone in self.spots:
             near = np.flatnonzero(abs(points[:, 0] - middle[0]) < 2 * size[0])
             spots[near] += tone * np.exp(-1.4 * (((points[near] - middle) / size) ** 2).sum(axis=1))
-        # Where the belly lies on an arm it is a little darker. The funnel stays plain.
-        shade = 0.22 * np.exp(-np.maximum(nearest, 0) / 1.5) * smooth(2, 8, (shares * along).sum(axis=0))
+        # The funnel stays plain.
         tube, place = self.around_funnel(points)
         beside = 1 - (1 - smooth(0.5, 3, tube)) * smooth(0.5, 1.5, place)
-        tones = pigment(points, normals[:, 2], spots * beside) - shade * beside
+        tones = pigment(points, normals[:, 2], spots * beside)
         shares = shares * np.clip(0.5 + (rest - nearest) / (2 * width), 0, 1) * smooth(-6, 6, along)
         arms = np.array([arm.tone(*rows) for arm, *rows in zip(self.arms, along, across, up)])
-        return tones * (1 - shares.sum(axis=0)) + (arms * shares).sum(axis=0)
+        tones = tones * (1 - shares.sum(axis=0)) + (arms * shares).sum(axis=0)
+        return tones + (CREASE_TONE - tones) * self.crease(points) * beside
 
     def draw(self, builder):
         """Add the skin with its lids, bones and pigment."""
@@ -472,7 +502,7 @@ class Body:
         builder.add("mantle_head_and_crown", "mantle", points, self.faces, bones, tones)
 
 
-def add_arm(builder, arm):
+def add_arm(builder, body, arm):
     """The free part of an arm, from inside the body's skin to the tip."""
     tip = ARM_LENGTH_MM
     distance = np.r_[SEAM_MM - 2.0, np.linspace(SEAM_MM - 1.0, tip - 0.6, 98), tip - 0.25, tip - 0.06]
@@ -483,19 +513,20 @@ def add_arm(builder, arm):
     spokes = 18
     c, s = circle(spokes)
     line, _, left, up = arm.section(distance)
-    across, above = radius[:, None] * c, radius[:, None] * s * np.where(s < 0, BELOW, ABOVE)
+    across, above = radius[:, None] * c, radius[:, None] * s * np.where(s < 0, ARM_BELOW, ARM_ABOVE)
     points = (line[:, None] + across[..., None] * left[:, None] + above[..., None] * up[:, None]).reshape(-1, 3)
-    ends = arm.section(np.array([distance[0] - 0.3, tip]))[0]
+    points = np.vstack([points, arm.section(np.array([distance[0] - 0.3, tip]))[0]])
     along = np.r_[np.repeat(distance, spokes), distance[0], tip]
     tones = arm.tone(along, np.r_[across.ravel(), 0, 0], np.r_[above.ravel(), 0, 0])
+    tones += (CREASE_TONE - tones) * body.crease(points)
     faces = rings(len(distance), spokes, start=True, end=True)
-    builder.add(f"arm{arm.number}", "mantle", np.vstack([points, ends]), faces, arm.bones(along), tones)
+    builder.add(f"arm{arm.number}", "mantle", points, faces, arm.bones(along), tones)
 
 
 def sucker_row(second):
     """Distances of the suckers of one row from the mouth and their diameters, on the arm of the table."""
     places, sizes = np.array(SUCKERS, dtype=float).T
-    row = [SUCKER_STARTS[0][1]]
+    row = [SUCKER_ROWS_START]
     while len(row) < SUCKERS_PER_ROW:
         # The spacing goes with the mean diameter of two neighbors.
         size = np.interp(row[-1], places, sizes)
@@ -504,7 +535,7 @@ def sucker_row(second):
     row = np.array(row)
     if second:
         row = row[:-1] + SUCKER_SHIFT * np.diff(row)
-    row = np.r_[SUCKER_STARTS[second][0], row][:SUCKERS_PER_ROW]
+    row = np.r_[FIRST_SUCKERS[second], row][:SUCKERS_PER_ROW]
     return row, np.interp(row, places, sizes)
 
 
@@ -523,7 +554,7 @@ def add_suckers(builder, body, arm):
         np.where(side, side * sin(SUCKER_LEAN), 0)[:, None] * left - np.where(side, cos(SUCKER_LEAN), 1)[:, None] * up
     )
     radius, aside = arm_radius_mm(distance), side * SUCKER_ASIDE * size
-    foot = line + aside[:, None] * left - (BELOW * np.sqrt(radius**2 - aside**2))[:, None] * up
+    foot = line + aside[:, None] * left - (ARM_BELOW * np.sqrt(radius**2 - aside**2))[:, None] * up
     # Near the mouth the suckers stand on the skin of the body.
     near = distance < SEAM_MM
     foot[near] = onto(body.solid, foot[near], axis[near])
@@ -547,7 +578,7 @@ def add_suckers(builder, body, arm):
         else:
             # The section of the arm is an ellipse. In shares of its axes it is a circle.
             section = np.stack([left[chosen], up[chosen]], axis=2)
-            shares = 1 / np.stack([radius[chosen], BELOW * radius[chosen]], axis=1)[:, None]
+            shares = 1 / np.stack([radius[chosen], ARM_BELOW * radius[chosen]], axis=1)[:, None]
             start, way = (circles[0] - line[chosen][:, None]) @ section * shares, out @ section * shares
             half, square = (start * way).sum(axis=2), (way**2).sum(axis=2)
             root = np.sqrt(np.maximum(half**2 - square * ((start**2).sum(axis=2) - 1), 0))
@@ -564,7 +595,7 @@ def add_suckers(builder, body, arm):
 
 
 def add_eyes(builder):
-    """Irises and pupils on the eyeballs. Both are drawn on the left eye and mirrored for the right one."""
+    """Irises, pupils and highlights on the eyeballs, drawn on the left eye and mirrored for the right one."""
     wide, high = EYE_OPENING[0] / 2, EYE_OPENING[1] / 2
     spokes = 40
     c, s = eye_ring(spokes).T
@@ -592,8 +623,16 @@ def add_eyes(builder):
     a = row * columns + column
     bar = np.stack([a, a + columns + 1, a + 1, a, a + columns, a + columns + 1], axis=1).reshape(-1, 3)
 
+    # The highlight fades at its edge into the color of the iris.
+    x, y, radius = HIGHLIGHT
+    ring = radius * eye_ring(12)
+    x, y = (np.vstack([ring, 0.5 * ring, [(0, 0)]]) + [x, y]).T
+    highlight, bright = dome(x, y, EYE_BALL_MM / 2 + 0.18), np.r_[np.zeros(12), np.ones(13)]
+
     for side in (1, -1):
         mirror = np.array([1, side, 1])
+        faces = rings(2, 12, end=True)[:, ::side]
+        builder.add("eye_highlights", "glint", highlight * mirror, faces, {CROWN: 1}, bright)
         faces = rings(len(shares), spokes, end=True)[:, ::side]
         builder.add("irises", "iris", iris * mirror, faces, {CROWN: 1}, np.r_[gold.ravel(), 0.4])
         builder.add("horizontal_pupils", "eye", pupil * mirror, bar[:, ::side], {CROWN: 1}, 0.12)
@@ -603,12 +642,14 @@ def add_funnel(builder, body):
     """The free part of the funnel: a tapering tube with a soft lip. Its bore runs back into the dark."""
     spokes = 28
     c, s = circle(spokes)
-    outside = np.r_[FUNNEL_SEAM - 0.5, np.linspace(FUNNEL_SEAM - 0.3, 4.9, 14)]
+    tip = len(FUNNEL) - 1
+    outside = np.r_[FUNNEL_SEAM - 0.5, np.linspace(FUNNEL_SEAM - 0.3, tip - 0.1, 14)]
     dip = DIP_MM * (1 - smooth(-0.15, 0.2, outside - FUNNEL_SEAM)) + 0.8 * (outside < FUNNEL_SEAM - 0.4)
-    # Round the lip and down the bore: place along the funnel, depth under its outer skin in walls, and tone.
-    lip = ((4.97, 0.11, 0.60), (5.02, 0.39, 0.68), (5.02, 0.69, 0.66), (4.95, 0.96, 0.50), (4.8, 1.06, 0.30))
-    lip = np.array(lip + ((4.4, 1.17, 0.12), (3.8, 2.2, 0.05)))
-    place = np.r_[outside, lip[:, 0]]
+    # Round the lip and down the bore: place from the tip, depth under the outer skin in walls, and tone. The bore ends
+    # before it comes close to the skin of the head, which moves a little when the arm beside it bends.
+    lip = ((-0.03, 0.11, 0.60), (0.02, 0.39, 0.68), (0.02, 0.69, 0.66), (-0.05, 0.96, 0.50), (-0.2, 1.06, 0.30))
+    lip = np.array(lip + ((-0.5, 1.17, 0.12), (-0.88, 2.2, 0.05)))
+    place = np.r_[outside, tip + lip[:, 0]]
     line, forward, left, up = body.funnel.frame(place)
     width, height = (line[:, 3:] - np.r_[dip, FUNNEL_WALL_MM * lip[:, 1]][:, None]).T
     points = line[:, None, :3] + (width[:, None] * c)[..., None] * left[:, None]
@@ -653,7 +694,7 @@ def add_integument(root, links):
     add_funnel(builder, body)
     add_lips(builder, body)
     for arm in arms:
-        add_arm(builder, arm)
+        add_arm(builder, body, arm)
         add_suckers(builder, body, arm)
     asset = root.find("asset")
     assert asset is not None

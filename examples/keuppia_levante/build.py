@@ -1,4 +1,7 @@
-"""Generate the life-size, fixed-base octopus and its three-tendon arm. Its lengths stand in proportions.py."""
+"""Generate the life-size, fixed-base octopus and its three-tendon arm. Its lengths stand in proportions.py.
+
+Run python -m examples.keuppia_levante.build with the test extras.
+"""
 
 from math import cos, pi, radians, sin
 from pathlib import Path

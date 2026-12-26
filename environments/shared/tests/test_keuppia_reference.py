@@ -15,7 +15,8 @@ def test_tabletop_model_matches_builder_and_specimen_dimensions(tmp_path):
     data = mujoco.MjData(model)
     mujoco.mj_forward(model, data)
     # The published mantle of 112 x 63 mm ends between the eyes and is as wide as the flattened fossil. The ellipsoid
-    # stands for the mantle and the head, 128 mm from the rear end to the mouth, with the living width of 50 mm.
+    # stands for the mantle and the head, 128 mm from the rear end to the mouth. It is as wide as the living body is
+    # estimated to have been, 50 mm.
     np.testing.assert_allclose(2 * model.geom("mantle").size[:2], [0.128, 0.050])
     # Stretched out, the animal measures 316 mm (test_keuppia_proportions.py). Here its head bends down to the mouth and
     # the straight arm starts from its place on the ring, so the two ends lie closer together.

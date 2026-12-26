@@ -46,7 +46,8 @@ def polygonize(field, lower, upper, step):
 
     Every cell of a grid gets one point for each sheet of the surface that runs through it. The four cells round an edge
     of the grid that the surface crosses make one quad. So every edge of the mesh belongs to exactly two quads, also
-    where two sheets come close to each other.
+    where two sheets come close to each other. surface_net in the hide_surface.py of the Velociraptor sets one point into
+    each cell and cannot keep such sheets apart.
     """
     axes = [low + step * np.arange(np.ceil((high - low) / step) + 1) for low, high in zip(lower, upper)]
     shape = tuple(len(axis) for axis in axes)

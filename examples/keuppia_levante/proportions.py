@@ -1,8 +1,9 @@
 """The proportions of the animal in one table, read by the simulated body (build.py) and the drawn one (surface.py).
 
-One flattened fossil, the holotype, gives the lengths of the body and of the arms and shows four pairs of arms. How
-thick the living body was, how far apart its eyes stood and how it held its funnel is estimated from living octopuses
-or chosen. test_keuppia_proportions.py names the sources and holds the model to their ranges.
+One flattened fossil, the holotype, gives the lengths of the body and of the arms and shows four pairs of arms. The
+width of the living body is estimated from its width on the stone, the size and the place of the eyes from the pressed
+eye capsules and the width of the head. The height of the body is chosen after living octopuses, and so is the way it
+holds its funnel. test_keuppia_proportions.py names the sources and holds the model to their ranges.
 
 Millimeters in the frame of the arm crown: +x points away from the mantle, +y to the animal's left and +z up. The animal
 sits with its mouth down and its arms spread flat. Stretched out, it measures 316 mm: 112 from the rear end to the eyes,
@@ -16,7 +17,8 @@ from math import cos, radians, sin
 MOUTH = (-14.0, 0.0, 0.0)
 
 #: Mantle and head together, as one ellipsoid. Its rear end lies 112 mm behind the eyes. In the stretched animal the
-#: mouth lies 16 mm in front of the eyes. With the head bent down, the axis of the body runs about as far above it.
+#: mouth lies 16 mm in front of the eyes. With the head bent down, the axis of the body runs about as far above it. The
+#: belly lies on the two hind arms: the first three links of arm3 and arm4 reach up to 6.2 mm into the ellipsoid.
 BODY_CENTER = (-64.0, 0.0, 15.0)
 BODY_SEMI_AXES = (64.0, 25.0, 21.0)
 
@@ -51,17 +53,18 @@ BODY_SECTIONS = (
     (1.4, 0.3, 10.8, 11.2),
 )
 
-#: Center of the left eyeball, 8 mm above the axis of the body, and its diameter. The right eye mirrors it.
+#: Center of the left eyeball, 8 mm above the axis of the body, and its diameter. The right eye mirrors it. Estimated.
 EYE_CENTER = (-15.6, 13.0, 23.0)
 EYE_BALL_MM = 15.0
-#: Width and height of the opening in the skin.
+#: The eyes look sideways and a little upward. Chosen.
+GAZE = radians(10)
+#: Width and height of the opening in the skin. Estimated.
 EYE_OPENING = (10.5, 8.0)
-
-#: The pupil is a level bar with wider ends: its width, its height in the middle and at the ends.
+#: The pupil is a level bar with wider ends: its width, its height in the middle and at the ends. Estimated.
 PUPIL = (7.2, 1.2, 2.3)
 
 #: The funnel lies beside the head on the animal's right, as a sitting octopus may hold it. x, y and z of its middle,
-#: half width and half height, from the mantle to the tip. The skin round it is 0.9 mm thick.
+#: half width and half height, from the mantle to the tip. The skin round it is 0.9 mm thick. Chosen.
 FUNNEL = (
     (-38, -9.0, 9.0, 7.6, 4.8),
     (-32.5, -14.2, 9.6, 7.5, 4.8),
@@ -79,13 +82,17 @@ ARM_RING = (14.0, 18.0)
 ARM_ANGLES = (22.5, 67.5, 112.5, 157.5, -157.5, -112.5, -67.5, -22.5)
 
 #: All eight arms are alike. From the first joint to the tip they measure 172 mm, from the mouth 187 (pairs I and IV)
-#: or 189 mm (II and III). They taper evenly from the root to a tenth of its radius at the tip.
+#: or 189 mm (II and III).
 ARM_LENGTH_MM = 172.0
+#: They taper evenly from the root to a tenth of its radius at the tip. Their thickness is estimated.
 ROOT_RADIUS_MM = 5.0
 TAPER = 0.90
+#: The drawn arms are a little flatter on the side of the suckers: height of the section below and above the middle
+#: line, as shares of the radius. Estimated from living octopuses.
+ARM_BELOW, ARM_ABOVE = 0.90, 1.03
 
 #: Two rows of suckers line the lower side of each arm. Distance from the mouth and diameter, for an arm that measures
-#: 188 mm from there.
+#: 188 mm from there. Estimated, sizes 30% either way.
 SUCKERS = (
     (8, 3.75),
     (18.6, 4.94),
@@ -104,12 +111,19 @@ SUCKERS = (
     (184, 0.35),
 )
 SUCKER_ARM_MM = 188.0
-#: The first sucker of each row stands on the middle line of the arm. The rows part at the second one.
-SUCKER_STARTS = ((8.0, 17.3), (12.34, 19.23))
+#: The first sucker of each row stands on the middle line of the arm, this far from the mouth. Chosen.
+FIRST_SUCKERS = (8.0, 12.34)
+#: From here on the rows stand side by side. This is the place of the second sucker in the first row.
+SUCKER_ROWS_START = 17.3
 #: From the middle of one sucker to the next in its row, in diameters, and how far the second row lags behind the
-#: first, as a share of this distance.
+#: first, as a share of this distance. Estimated. So is the number of suckers, which follows from sizes and spacing.
 SUCKER_SPACING, SUCKER_SHIFT = 1.2, 0.33
 SUCKERS_PER_ROW = 98
+#: Distance of a stalk from the middle line of the arm, in diameters, and how far it leans outward. Estimated.
+SUCKER_ASIDE, SUCKER_LEAN = 0.435, radians(12)
+#: Height of the rim over the arm, in diameters. Chosen. The evidence allows 0.4 to 1.0 and prefers 0.65. The model stays
+#: lower, because the suckers of an arm that lies on the deck sink into it, the high ones deeper.
+SUCKER_HEIGHT = 0.50
 
 
 def arm_root(arm: int) -> tuple[float, float, float]:
