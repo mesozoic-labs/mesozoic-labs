@@ -12,6 +12,7 @@ from google.auth.exceptions import GoogleAuthError
 from googleapiclient.errors import HttpError
 
 from environments.shared.curriculum.checkpoints import checkpoint_pair_problem, newest_intact_periodic_pair
+from environments.shared.file_io import atomic_write_json
 from environments.shared.paths import REPOSITORY_ROOT, training_logs_root
 from environments.shared.result_bundle import (
     read_bundle_status,
@@ -27,7 +28,7 @@ from notebook_support.sb3 import marine_training
 from notebook_support.sb3.cli import add_behavior_argument, add_interval_arguments
 from notebook_support.sb3.session import Runtime, TrainingConfig, TrainingSession
 
-from . import swimmers
+from . import campaign, swimmers
 from .authorize import check_folder, connect
 from .bucket import Bucket
 from .drive import Drive
@@ -56,10 +57,19 @@ class WorkerSession(TrainingSession):
         if self.species_config is None:
             self.swimmer_output = self.storage.run
         elif self.config.quick_test or self.config.trunk_from != "auto":
-            stage_replicates(self.storage.client, self.storage.target, self.storage.run.parent)
+            stage_replicates(
+                self.storage.client,
+                self.storage.target,
+                self.storage.run.parent,
+                cohort=self.storage.identity.get("cohort"),
+            )
         directory = super().open_run()
         if directory != self.storage.run:
             raise RuntimeError("Training and storage run directories differ")
+        if self.species_config is not None and "cohort" in self.storage.identity:
+            atomic_write_json(
+                directory / campaign.RECORD, {k: self.storage.identity[k] for k in ("cohort", "recipe_sha256", "seed")}
+            )
         return directory
 
     def prepare(self, **kwargs):
@@ -186,6 +196,14 @@ def run(
         behavior=behavior,
         trunk_from=trunk_from,
     )
+    if campaign.KEY in os.environ:
+        record = campaign.recipe(species, seed, campaign.revision(), image, config=config)
+        digest = record["recipe_sha256"]
+        binding = json.loads(os.environ[campaign.KEY])
+        if binding["recipes"].get(str(seed)) != digest or not re.fullmatch("sha256:[a-f0-9]{64}", binding["cohort"]):
+            raise ValueError("Campaign digest does not match the worker recipe")
+        identity.update(recipe_sha256=digest, cohort=binding["cohort"])
+        print(f"Verified campaign recipe {digest}", flush=True)
     if config.eval_freq is not None:
         identity["eval_freq"] = config.eval_freq
     if kind == "screen":

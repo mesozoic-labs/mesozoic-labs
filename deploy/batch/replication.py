@@ -51,13 +51,13 @@ def _certified_records(root, eligible, model):
         yield run, provenance, stages
 
 
-def recount(client, target, species, *, run_ids=None):
+def recount(client, target, species, *, run_ids=None, cohort=None):
     """Take one fresh listing. Requested cohorts must be present and unambiguous."""
     model = require_model_id(species, "anatomical")
     tree = destination(species, "certify")
     with TemporaryDirectory() as tmp:
         root = Path(tmp) / "records" / tree
-        stage_replicates(client, target, root, run_ids=run_ids)
+        stage_replicates(client, target, root, run_ids=run_ids, cohort=cohort)
         runs = list(_certified_records(root, Path(tmp) / "eligible" / tree, model))
         if run_ids and set(run_ids) != {run.name for run, _, _ in runs}:
             raise ValueError("Missing, invalid or ambiguous run in the requested group")
@@ -86,7 +86,7 @@ def recount(client, target, species, *, run_ids=None):
                     "required": scope["certification_seeds"],
                     **replication,
                 }
-        return {"species": species, "runs": result}
+        return {"species": species, "runs": result, **({"cohort": cohort} if cohort else {})}
 
 
 def _save(client, target, report):
@@ -106,7 +106,7 @@ def _save(client, target, report):
 
 
 def publish_counts(storage, species):
-    report = recount(storage.client, storage.target, species)
+    report = recount(storage.client, storage.target, species, cohort=storage.identity.get("cohort"))
     if storage.run.name not in report["runs"]:
         raise ValueError("Published run missing from the replication scan")
     _save(storage.client, storage.target, report)
@@ -116,6 +116,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("species", choices=species_ids())
     parser.add_argument("run_ids", nargs="*", help="Restrict the count to these published run IDs")
+    parser.add_argument("--cohort", help="Restrict the recount to one archived hold_campaign.json cohort hash")
     parser.add_argument("--save", action="store_true", help="Save the full species recount to Cloud Storage")
     args = parser.parse_args()
     if args.save and args.run_ids:
@@ -125,7 +126,7 @@ def main():
     target = destination(args.species, "certify")
     client = Bucket.connect(name)
     with redirect_stdout(sys.stderr):
-        report = recount(client, target, args.species, run_ids=args.run_ids or None)
+        report = recount(client, target, args.species, run_ids=args.run_ids or None, cohort=args.cohort)
     if args.save and report["runs"]:
         _save(client, target, report)
     print(json.dumps(report, indent=2, sort_keys=True))

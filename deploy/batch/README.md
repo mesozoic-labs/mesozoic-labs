@@ -415,3 +415,33 @@ For a live pilot, use one species and the default recovery settings.
    actual charges before running two jobs together or packing seeds. Seven
    concurrent workers require at least 28 regional vCPUs. Budget alerts do
    not stop jobs.
+
+## Freeze an anatomical Hold comparison
+
+For a planned comparison, publish from a clean copy of the official main
+branch. The publisher checks main again after the smoke test. Set
+`BATCH_RELEASE_FILE` to a fresh absolute path outside the checkout to
+record the tested revision and image digest. Keep the receipt and manifest
+outside Git. The operator needs the matching training dependencies.
+
+```sh
+export BATCH_RELEASE_FILE="$HOME/hold-release.json"
+IMAGE_DIGEST=$(deploy/batch/publish.sh)
+export IMAGE_DIGEST
+python -m deploy.batch.campaign "$HOME/hold.json" --receipt "$BATCH_RELEASE_FILE"
+python -m deploy.batch.launch allosaurus_fragilis --seed 42 --campaign "$HOME/hold.json"
+```
+
+The final command previews one seed. Creating the manifest does not
+schedule any work. The default matrix uses all nine species at seeds
+42, 60 and 80. Use `--seeds` on the manifest command to choose another set.
+The comparison fixes both save and evaluation frequency at 50,000.
+Standalone launches retain the CLI and notebook defaults.
+
+The launcher checks all recipes, including reset panels, budgets and model
+fingerprints. Each worker checks its own recipe before opening storage.
+Replacements inherit the original recipe. Land results carry a sealed
+`hold_campaign.json` and swimmers carry their cohort in `batch.json`.
+Land worker recounts include only matching cohort records. For a manual
+recount pass `--cohort` with the archived cohort hash. An unrestricted
+species recount still shows compatible historical results across releases.

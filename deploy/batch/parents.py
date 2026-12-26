@@ -25,7 +25,7 @@ from environments.shared.run_layout import (
 )
 from environments.shared.stage_manifest import is_positioned_stage, stage_ref_from_dirname
 
-from . import gcs
+from . import campaign, gcs
 from .archives import check_identity, relative_path, unpack_run
 from .authorize import FOLDER
 from .bucket import Bucket
@@ -53,7 +53,7 @@ def _record_path(path):
         return all(
             name in ANCESTOR_COPIED_FILES or name in _RECORD_DIRS or is_positioned_stage(name) for name in path.parts
         )
-    return path.as_posix() == DEFAULT_PROVENANCE_NAME
+    return path.as_posix() in (DEFAULT_PROVENANCE_NAME, campaign.RECORD)
 
 
 def _download(drive, folder, local, *, root, records_only=False):
@@ -156,7 +156,7 @@ def _stage(client, source, run, target, *, records_only=False):
             raise ValueError("Colab export must contain only the manifest and its declared evidence")
 
 
-def stage_replicates(drive, parent_id, root, *, run_ids=None):
+def stage_replicates(drive, parent_id, root, *, run_ids=None, cohort=None):
     """Provide the shared seed counter with sibling records without loading unrelated policies."""
     root.mkdir(parents=True, exist_ok=True)
     for name, ids in _archives(drive, parent_id).items():
@@ -172,6 +172,10 @@ def stage_replicates(drive, parent_id, root, *, run_ids=None):
             except ValueError as exc:
                 print(f"Skipping invalid replication records for {name!r}: {exc}", flush=True)
                 continue
+            if cohort is not None:
+                receipt = read_json_object(run / campaign.RECORD)
+                if not receipt or receipt.get("cohort") != cohort:
+                    continue
             run.rename(root / name)
 
 

@@ -15,6 +15,7 @@ from notebook_support.sb3 import marine_training
 from notebook_support.sb3.cli import add_behavior_argument, add_interval_arguments, add_swimmer_arguments
 from notebook_support.sb3.session import TrainingConfig
 
+from . import campaign
 from .recipe import SWIMMER_OPTIONS, batch_species, normalize, pack_runs, screen_config, staged_config, validate_bucket
 
 
@@ -241,6 +242,9 @@ def replacement(deploy, previous):
         eval_freq=_option(old, "--eval-freq"),
         resume=True,
     )
+    variables = task["runnables"][0].get("environment", {}).get("variables", {})
+    if campaign.KEY in variables:
+        campaign.install(spec, variables[campaign.KEY])
     expected = _commands(spec)
     if container["entrypoint"] != "python" or container["commands"] not in (expected, expected[:-1]):
         raise ValueError("Previous worker command does not match its recipe")
@@ -257,6 +261,7 @@ def main():
     seeds.add_argument(
         "--seeds", type=int, nargs="+", help="Train two or three land seeds side by side on one VM (Cloud Storage only)"
     )
+    parser.add_argument("--campaign", help="Require a matching frozen Hold campaign manifest")
     parser.add_argument("--quick-test", action="store_true", help="Short land curriculum")
     parser.add_argument("--total-timesteps", help="Swimmer training budget or zero to screen a checkpoint")
     add_interval_arguments(parser)
@@ -271,6 +276,19 @@ def main():
     parser.add_argument("--submit", action="store_true", help="Submit to Batch. Otherwise only print the plan.")
     args = parser.parse_args()
     options = {k: v for k, v in vars(args).items() if k in SWIMMER_OPTIONS and v is not None}
+    if args.campaign:
+        if (
+            args.resume
+            or args.quick_test
+            or args.final_only
+            or args.behavior not in (None, "hold")
+            or args.trunk_from is not None
+            or set(options) - {"checkpoint_every", "eval_freq"}
+        ):
+            parser.error("--campaign requires a fresh full Hold recipe. Resume inherits its original recipe.")
+        for flag in ("checkpoint_every", "eval_freq"):
+            if str(options.setdefault(flag, campaign.CADENCE)) != str(campaign.CADENCE):
+                parser.error("Campaign saves and evaluations must both use 50,000 steps")
     controls = (args.species, args.seed, args.seeds, args.behavior, args.trunk_from, options or None)
     if args.resume and (args.quick_test or args.final_only or any(value is not None for value in controls)):
         parser.error("Resume uses the settings of the original job")
@@ -305,7 +323,9 @@ def main():
                 checkpoint_every=checkpoint_every,
                 eval_freq=eval_freq,
             )
-    except (IndexError, KeyError, ValueError) as exc:
+            if args.campaign:
+                campaign.bind(args.campaign, spec, deploy.digest, args.seeds or [seed])
+    except (IndexError, KeyError, ValueError, OSError) as exc:
         parser.error(f"Missing or invalid deployment setting or job metadata: {exc}")
     labels = spec["labels"]
     seed = _seed(labels)

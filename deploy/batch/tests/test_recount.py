@@ -30,7 +30,7 @@ pytestmark = pytest.mark.usefixtures("stable_provenance")
 TREE = destination(MODEL.species, "certify")
 
 
-def publish(client, base, name, seed, *, failed=False):
+def publish(client, base, name, seed, *, failed=False, cohort=None):
     run = base / name / TREE / name
     common = dict(
         model_id=MODEL,
@@ -42,6 +42,9 @@ def publish(client, base, name, seed, *, failed=False):
         plant_identity=_plant(MODEL).to_dict(),
     )
     initialize_result_bundle(run, **common, **FIXTURE_PROTOCOL)
+
+    if cohort:
+        (run / "hold_campaign.json").write_text(json.dumps({"cohort": cohort}))
 
     def dirname(ref):
         return stage_dirname(MODEL, ref)
@@ -119,3 +122,16 @@ def test_cli_recounts_after_publication_without_retraining(tmp_path, monkeypatch
     replication.main()
     (key,) = set(bucket.data) - set(original)
     assert key.startswith(f"mesozoic-labs/replication/{TREE}/")
+
+
+@pytest.mark.parametrize("backend", [FakeBucket, FakeDrive])
+def test_campaign_counts_exclude_other_releases_and_unbound_runs(tmp_path, backend):
+    client = backend()
+    publish(client, tmp_path, "first", 42, cohort="one")
+    publish(client, tmp_path, "other", 60, cohort="two")
+    storage = publish(client, tmp_path, "plain", 80)
+    report = replication.recount(client, storage.target, MODEL.species, cohort="one")
+    assert list(report["runs"]) == ["first"]
+    assert report["runs"]["first"]["certified_stages"]["hold"]["count"] == 1
+    with pytest.raises(ValueError, match="Missing"):
+        replication.recount(client, storage.target, MODEL.species, cohort="one", run_ids=["first", "other"])
