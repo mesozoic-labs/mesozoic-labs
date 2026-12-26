@@ -5,6 +5,7 @@ from xml.etree import ElementTree as ET
 
 from .axial import add_axial
 from .limbs import LEGS, ROOT_HEIGHT, add_limbs
+from .masses import body_parts, springs
 
 MODEL_PATH = Path(__file__).with_name("model.xml")
 
@@ -13,7 +14,7 @@ def build_model() -> ET.ElementTree:
     root = ET.Element("mujoco", model="Stegosaurus stenops")
     ET.SubElement(root, "compiler", angle="radian", autolimits="true")
     ET.SubElement(root, "option", timestep=".002", integrator="implicitfast", cone="elliptic")
-    ET.SubElement(root, "statistic", center="-.8 0 1.14", extent="3.8")
+    ET.SubElement(root, "statistic", center="-.65 0 1.05", extent="3.8")
     defaults = ET.SubElement(root, "default")
     ET.SubElement(defaults, "geom", friction="1 .008 .001", condim="3", solref=".012 1", solimp=".9 .98 .002")
     visual = ET.SubElement(root, "visual")
@@ -83,8 +84,9 @@ def build_model() -> ET.ElementTree:
     torso = ET.SubElement(world, "body", name="torso", pos=f"0 0 {ROOT_HEIGHT}")
     ET.SubElement(torso, "freejoint", name="root")
     actuator = ET.SubElement(root, "actuator")
-    add_axial(asset, torso, actuator)
-    add_limbs(torso, actuator, asset)
+    parts = body_parts()
+    add_axial(asset, torso, parts, springs(parts))
+    add_limbs(torso, actuator, asset, parts)
     ET.indent(root)
     return ET.ElementTree(root)
 

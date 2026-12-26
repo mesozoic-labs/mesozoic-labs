@@ -33,7 +33,9 @@ def test_specimen_geometry_and_distinct_footprints():
         fore = leg.endswith("f")
         proximal = np.linalg.norm(data.body(f"{leg}_upper").xpos - data.body(f"{leg}_lower").xpos)
         distal = np.linalg.norm(data.body(f"{leg}_lower").xpos - data.body(f"{leg}_foot").xpos)
-        np.testing.assert_allclose((proximal, distal), (0.450, 0.312) if fore else (0.868, 0.498), atol=0.001)
+        # Distances between the joint centers on the scan of the skeleton. The first version of this body used the whole
+        # length of the bones instead: 0.450 and 0.312 in the foreleg, 0.868 and 0.498 in the hind leg.
+        np.testing.assert_allclose((proximal, distal), (0.355, 0.3845) if fore else (0.767, 0.520), atol=0.001)
         # Exact plan-view bounding rectangle of the oriented sole ellipsoids in the neutral pose.
         assert np.all(model.geom_type[geom_ids] == mujoco.mjtGeom.mjGEOM_ELLIPSOID)
         axis = data.geom_xmat[geom_ids].reshape(-1, 3, 3)[:, :2, :]
@@ -55,3 +57,5 @@ def test_reloading_a_planted_foot_does_not_count_a_second_step():
 def test_stegosaurus_can_stand_and_repeat_a_four_beat_walk():
     result = run_validation(walk_seconds=14)
     assert result["passed"], [label for label, ok in result["checks"].items() if not ok]
+    # The checks ask for two feet on the ground. Three carry the animal at every moment of the steady walk.
+    assert result["walk"]["min_loaded_feet"] >= 3

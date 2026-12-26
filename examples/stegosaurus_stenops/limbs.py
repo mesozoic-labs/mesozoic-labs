@@ -1,4 +1,4 @@
-"""Paired manus/pes and specimen-scaled limb segments, in metres and kilograms."""
+"""Paired manus/pes and specimen-scaled limb segments, in meters and kilograms."""
 
 from __future__ import annotations
 
@@ -14,6 +14,56 @@ JOINTS = ("roll", "pitch", "flex", "ankle")
 # forward from the hip joints: add HIPS_X to compare them with the numbers of this example. Heights are the same.
 ROOT_HEIGHT = 1.20
 HIPS_X = -0.62
+# Least and greatest inside angle of elbow and knee in degrees. Both ends of the elbow and the bent end of the knee are
+# those of the relative Kentrosaurus (Mallison 2010, doi.org/10.1007/s00015-010-0024-2).
+INSIDE_ANGLES = {"f": (60, 170), "h": (60, 175)}
+# Level cuts through the left legs at rest, from the uppermost one inside the trunk to the sole: height, half length from
+# front to back, half width, and how far the middle lies ahead of the line from joint to joint and beside it. Each cut is a
+# superellipse of the exponent RING_EXPONENT. The bones are scanned, the flesh round them is an estimate.
+RING_EXPONENT = 2.4
+HIND_RINGS = [
+    (1.380, 0.255, 0.172, -0.007, 0.053),
+    (1.300, 0.248, 0.168, -0.004, 0.050),
+    (1.200, 0.240, 0.156, -0.001, 0.039),
+    (1.100, 0.223, 0.145, 0.001, 0.031),
+    (1.020, 0.205, 0.137, 0.003, 0.025),
+    (0.940, 0.182, 0.131, 0.004, 0.018),
+    (0.860, 0.160, 0.132, 0.005, 0.009),
+    (0.790, 0.139, 0.139, 0.003, 0.002),
+    (0.720, 0.114, 0.146, -0.015, -0.004),
+    (0.660, 0.105, 0.149, -0.020, -0.012),
+    (0.600, 0.102, 0.145, -0.023, -0.006),
+    (0.530, 0.101, 0.120, -0.020, 0.007),
+    (0.460, 0.102, 0.099, -0.011, 0.017),
+    (0.400, 0.095, 0.096, -0.009, 0.018),
+    (0.330, 0.089, 0.096, -0.007, 0.017),
+    (0.270, 0.089, 0.102, -0.006, 0.013),
+    (0.220, 0.088, 0.110, -0.003, 0.007),
+    (0.170, 0.091, 0.113, -0.006, -0.002),
+    (0.120, 0.107, 0.124, -0.008, -0.013),
+    (0.070, 0.145, 0.149, 0.005, -0.031),
+    (0.030, 0.166, 0.155, 0.007, -0.035),
+    (0.000, 0.165, 0.144, 0.005, -0.029),
+]
+FORE_RINGS = [
+    (0.900, 0.169, 0.123, -0.033, 0.033),
+    (0.840, 0.165, 0.125, -0.009, 0.035),
+    (0.770, 0.172, 0.132, 0.019, 0.042),
+    (0.720, 0.188, 0.131, 0.036, 0.047),
+    (0.660, 0.199, 0.124, 0.054, 0.043),
+    (0.600, 0.168, 0.110, 0.032, 0.020),
+    (0.555, 0.120, 0.103, 0.001, 0.002),
+    (0.500, 0.119, 0.099, -0.020, -0.008),
+    (0.440, 0.110, 0.089, -0.022, -0.004),
+    (0.380, 0.101, 0.080, -0.020, -0.001),
+    (0.310, 0.085, 0.081, -0.015, 0.000),
+    (0.250, 0.077, 0.096, -0.010, 0.002),
+    (0.190, 0.076, 0.106, -0.009, 0.013),
+    (0.150, 0.080, 0.113, -0.002, 0.025),
+    (0.100, 0.096, 0.138, 0.017, 0.031),
+    (0.050, 0.098, 0.145, 0.045, 0.000),
+    (0.000, 0.098, 0.145, 0.045, 0.000),
+]
 HOOF = ".255 .24 .19 1"
 VISUAL = {"contype": "0", "conaffinity": "0", "mass": "0", "group": "2"}
 SOLE = {
@@ -32,11 +82,17 @@ def _vector(values):
 
 
 def morphology(leg):
-    fore = leg.endswith("f")
+    """Upper joint, lengths of the two segments, height of the wrist or ankle, its x from the upper joint at rest, bend.
+
+    The spacings between the joint centers were measured on the scan of the skeleton. They are shorter than the bones,
+    because each joint center lies inside the rounded ends. The places of the joints in the standing pose are estimates.
+    The model leaves two things out: its legs bend in upright planes that point forward, but in the skeleton the knee
+    stands 41 mm farther out than the hip joint, and hands and feet turned about 20 degrees outward.
+    """
     sign = 1 if leg.startswith("l") else -1
-    if fore:
-        return (0.80, sign * 0.255, 0.95), (0.450, 0.312), 0.216, -1
-    return (HIPS_X, sign * 0.30, 1.49), (0.868, 0.498), 0.228, 1
+    if leg.endswith("f"):
+        return (HIPS_X + 1.340, sign * 0.280, 0.842), (0.355, 0.3845), 0.175, -0.150, -1
+    return (HIPS_X, sign * 0.259, 1.480), (0.767, 0.520), 0.205, -0.045, 1
 
 
 def link_angles(x, down, lengths, bend):
@@ -47,6 +103,48 @@ def link_angles(x, down, lengths, bend):
     proximal = math.atan2(x, down) + bend * math.acos(cosine)
     distal = math.atan2(x - a * math.sin(proximal), down - a * math.cos(proximal))
     return proximal, distal
+
+
+def resting_angles(leg):
+    """The inclinations of link_angles in the standing pose, where the angles of all leg joints are zero."""
+    (_, _, z), lengths, height, offset, bend = morphology(leg)
+    return link_angles(offset, z - height, lengths, bend)
+
+
+def segments(leg):
+    """Vectors from the upper joint to elbow or knee and from there to wrist or ankle, at rest."""
+    lengths = morphology(leg)[1]
+    return [
+        np.array((math.sin(angle), 0.0, -math.cos(angle))) * length
+        for angle, length in zip(resting_angles(leg), lengths, strict=True)
+    ]
+
+
+def flesh_sides(leg, x, z):
+    """Inner and outer side (y) of a left leg at rest over a grid of x and z. Both are zero where there is no leg."""
+    rings = np.array(FORE_RINGS if leg.endswith("f") else HIND_RINGS)[::-1]
+    joint = np.array(morphology(leg)[0])
+    upper, lower = segments(leg)
+    wrist = joint + upper + lower
+    # The line of the joints runs on above the shoulder and straight down below wrist or ankle.
+    line = np.array((wrist * (1, 1, 0), wrist, joint + upper, joint - upper))
+    level = rings[:, 0]
+    middle_x = np.interp(level, line[:, 2], line[:, 0]) + rings[:, 3]
+    ring_x, ring_y, length, width = (
+        np.interp(z, level, column) for column in (middle_x, joint[1] + rings[:, 4], rings[:, 1], rings[:, 2])
+    )
+    share = np.minimum(np.abs(x[:, None] - ring_x) / length, 1) ** RING_EXPONENT
+    half = width * (1 - share) ** (1 / RING_EXPONENT)
+    leg_here = (half > 0) & (z <= level[-1])
+    return np.where(leg_here, ring_y - half, 0.0), np.where(leg_here, ring_y + half, 0.0)
+
+
+def _guard_radius(leg, start, end):
+    """Least distance from the line of the joints to the skin between two heights: this capsule stays inside the leg."""
+    rings = np.array(FORE_RINGS if leg.endswith("f") else HIND_RINGS)[::-1]
+    levels = np.linspace(start, end, 50)
+    length, width, ahead, beside = (np.interp(levels, rings[:, 0], column) for column in rings.T[1:])
+    return min(np.min(length - abs(ahead)), np.min(width - abs(beside)))
 
 
 def _outline(leg, vectors, height):
@@ -232,12 +330,15 @@ def _nail_mesh(asset, name, length, width, height):
     ET.SubElement(asset, "mesh", name=name, vertex=_vector(points), face=" ".join(map(str, faces)))
 
 
-def _inertia(body, mass, pos, length, radius):
-    # Longitudinal axes are close to vertical in the reference pose.
-    transverse = mass * (length**2 / 12 + radius**2 / 4)
-    axial = mass * radius**2 / 2
+def _inertial(body, part, joint):
+    """Mass, center and inertia of one part. Joint is the place of the body in the neutral pose."""
+    inertia = part.mass * (np.trace(part.spread) * np.eye(3) - part.spread)
     ET.SubElement(
-        body, "inertial", pos=_vector(pos), mass=str(mass), diaginertia=_vector((transverse, transverse, axial))
+        body,
+        "inertial",
+        pos=_vector(part.center - joint),
+        mass=f"{part.mass:.7g}",
+        fullinertia=_vector((*np.diag(inertia), inertia[0, 1], inertia[0, 2], inertia[1, 2])),
     )
 
 
@@ -285,18 +386,16 @@ def _foot(asset, body, leg, height):
     ET.SubElement(body, "site", name=leg + "_sole", pos=_vector((0, 0, -height)), size=".005", group="4")
 
 
-def add_limbs(torso, actuator, asset):
-    """Append the four serial leg chains and torque motors to an MJCF tree."""
+def add_limbs(torso, actuator, asset, parts):
+    """Append the four serial leg chains and torque motors to an MJCF tree. Parts: see masses.body_parts."""
     for leg in LEGS:
         fore = leg.endswith("f")
-        (x, y, z), lengths, height, bend = morphology(leg)
-        angles = link_angles(0, z - height, lengths, bend)
-        vectors = [np.array((math.sin(a), 0, -math.cos(a))) * length for a, length in zip(angles, lengths, strict=True)]
-        upper = ET.SubElement(torso, "body", name=leg + "_upper", pos=_vector((x, y, z - ROOT_HEIGHT)))
+        origin, _, height, _, bend = morphology(leg)
+        vectors = segments(leg)
+        places = np.cumsum([origin, *vectors], axis=0)
+        upper = ET.SubElement(torso, "body", name=leg + "_upper", pos=_vector(places[0] - (0, 0, ROOT_HEIGHT)))
         lower = ET.SubElement(upper, "body", name=leg + "_lower", pos=_vector(vectors[0]))
         foot = ET.SubElement(lower, "body", name=leg + "_foot", pos=_vector(vectors[1]))
-        masses = (16, 6, 3) if fore else (54, 17, 6)
-        radii = (0.098, 0.068) if fore else (0.175, 0.102)
         for i, body in enumerate((upper, lower)):
             a, b = 0.08 * vectors[i], 0.94 * vectors[i]
             ET.SubElement(
@@ -306,15 +405,17 @@ def add_limbs(torso, actuator, asset):
                 name=body.get("name") + "_guard",
                 type="capsule",
                 fromto=_vector((*a, *b)),
-                size=str(0.66 * radii[i]),
+                size=f"{_guard_radius(leg, places[i][2] + a[2], places[i][2] + b[2]):.3f}",
             )
-            _inertia(body, masses[i], 0.44 * vectors[i], lengths[i], radii[i])
-        _limb_skin(asset, leg, (x, y, z), vectors, height)
-        _inertia(foot, masses[2], (0.01, 0, -0.12), 0.21, 0.11)
+        for body, place in zip((upper, lower, foot), places, strict=True):
+            _inertial(body, parts[body.get("name")], place)
+        _limb_skin(asset, leg, origin, vectors, height)
         _foot(asset, foot, leg, height)
         # Flexion is measured relative to the bent resting limb. Positive motor
         # rotation around +y carries a downward-pointing bone toward the tail.
-        limit = (-1.5, 0.50) if fore else (-0.50, 1.6)
+        proximal, distal = resting_angles(leg)
+        rest = 180 - math.degrees(abs(proximal - distal))
+        limit = sorted(math.radians(bend * (rest - inside)) for inside in INSIDE_ANGLES[leg[1]])
         rotations = (
             (upper, "roll", "1 0 0", (-0.55, 0.55)),
             (upper, "pitch", "0 1 0", (-0.95, 0.95)),
