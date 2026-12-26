@@ -1,4 +1,8 @@
-"""A marine recovery point is a single policy until the final report is ready."""
+"""A marine recovery point preserves the scored panel and every candidate."""
+
+import json
+from io import BytesIO
+from zipfile import ZipFile
 
 import pytest
 
@@ -12,7 +16,7 @@ SUMMARY = "reports/summary.json"
 
 
 @pytest.mark.parametrize("backend", [FakeBucket, FakeDrive])
-def test_periodic_swimmer_recovery_only_copies_latest_policy(tmp_path, backend):
+def test_periodic_swimmer_recovery_preserves_every_screen(tmp_path, backend):
     client = backend()
 
     def store(vm):
@@ -29,11 +33,32 @@ def test_periodic_swimmer_recovery_only_copies_latest_policy(tmp_path, backend):
     for step in (16384, 32768):
         policy = f"checkpoints/hold-{step}.zip"
         (first.run / policy).write_text(policy)
+        trial = (first.run / policy).with_suffix("")
+        (trial / "evaluation").mkdir(parents=True)
+        (trial / "evaluation/policy-123-2ms.json").write_text(f"trial-{step}")
+        (trial / "screen.json").write_text(f"screen-{step}")
+        (first.run / "batch.json").write_text(json.dumps({"steps": step}))
         first.snapshot(step, checkpoint=policy)
+    if isinstance(client, FakeBucket):
+        # A screen's raw evidence is transferred once, independent of run length.
+        assert len(client.data) == 2
+        with ZipFile(BytesIO(list(client.data.values())[-1])) as archive:
+            assert all("16384" not in name for name in archive.namelist())
     fresh = store("fresh")
     fresh.open(True)
     assert fresh.restore() == (32768, False)
-    assert {name: file.read_text() for name, file in run_files(fresh.run)} == {policy: policy}
+    assert {name: file.read_text() for name, file in run_files(fresh.run)} == {
+        name: file.read_text() for name, file in run_files(first.run) if name != "learning.csv"
+    }
+
+    if isinstance(client, FakeBucket):
+        # A surviving latest policy alone would silently erase prior candidates.
+        first_key = next(iter(client.data))
+        client.checksums[first_key] = "bad"
+        broken = store("broken")
+        with pytest.raises(ValueError, match="mismatched swimmer evidence"):
+            broken.restore()
+        assert not broken.run.exists()
 
     with pytest.raises(ValueError):
         first.snapshot(32768, final=True, checkpoint=policy)

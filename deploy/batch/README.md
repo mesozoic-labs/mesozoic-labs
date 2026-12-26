@@ -264,12 +264,16 @@ python -m deploy.batch.launch keuppia_levante --behavior recover \
   --checkpoint-path "hold/$RUN_ID/checkpoints/hold-20480.zip"
 ```
 
-During training each observed periodic backup contains just the latest
-completed PPO archive. `--resume` continues from it with the remaining
-budget. As in the notebook, the new segment reports its own training and
-screens. `batch.json` records the original settings and completed steps
-before recovery. `--checkpoint-every 0` disables intermediate saves and
-screens. A sealed retry republishes the finished run without training.
+Batch protects each completed screen together with its policy and raw
+evaluation traces. GCS links each incremental ZIP to the previous verified
+one, so retain the chain until publication. Drive reuses verified files.
+On `--resume`, the remaining decision budget and next evaluation boundary
+are measured from the original start, excluding any external warm start.
+The final report ranks every recovered and new screen together. Training
+and learning logs cover the latest segment. `batch.json` records the original
+settings, parent policy hash and each continuation. A sealed retry only
+finishes publication. `--checkpoint-every 0` disables intermediate saves
+and screens.
 
 Results go to `mesozoic-labs/logs/marine/<species>/<behavior>/<run_id>/`.
 Read `reports/summary.md` for the leading policy and `screen.json` for

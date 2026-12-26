@@ -106,6 +106,17 @@ def test_hold_progress_counts_new_decisions_from_resume(tmp_path):
         SwimProgress(tmp_path, checkpoint_every=-1)
 
 
+def test_recovered_swimmer_observes_original_cadence_after_rounded_rollout(tmp_path):
+    # Eight warm-start decisions precede the job. The first 10-decision save
+    # rounded up to 16 decisions, leaving 4 until the next scheduled boundary.
+    model = _ppo(_FourFins()).learn(24)
+    seen = []
+    cb = SwimProgress(tmp_path, checkpoint_every=10, resume_steps=16, on_checkpoint=lambda _, step: seen.append(step))
+    model.learn(24, reset_num_timesteps=False, callback=cb)
+    assert seen == [32, 40]  # job-relative steps 24 and 32, followed by final 40
+    assert cb.target == 48
+
+
 def test_follow_velocity_errors_use_only_complete_scored_decisions_in_each_rollout(tmp_path):
     class DivingFins(_FourFins):
         def step(self, action):

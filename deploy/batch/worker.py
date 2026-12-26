@@ -55,6 +55,7 @@ class WorkerSession(TrainingSession):
         # tests count other quick tests, never the certification parents.
         if self.species_config is None:
             self.swimmer_output = self.storage.run
+            self.swimmer_resume_steps = self.saved
         elif self.config.quick_test or self.config.trunk_from != "auto":
             stage_replicates(self.storage.client, self.storage.target, self.storage.run.parent)
         directory = super().open_run()

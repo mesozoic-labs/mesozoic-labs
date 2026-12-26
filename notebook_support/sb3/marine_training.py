@@ -264,6 +264,7 @@ def train(
     in_colab: bool,
     on_progress: ProgressObserver | None = None,
     output: Path | None = None,
+    resume_steps: int = 0,
 ) -> Path:
     """Start a new run or evaluate a checkpoint into a fresh output directory."""
     validate(config)
@@ -290,6 +291,8 @@ def train(
     if checkpoint := config.checkpoint_path.strip():
         args.extend(["--checkpoint", checkpoint])
     args.append("--record-forces" if config.record_forces else "--no-record-forces")
+    if resume_steps:
+        args.extend(["--resume-steps", str(resume_steps)])
     if config.allow_plant_change:
         args.append("--allow-plant-change")
     if on_progress is None:
