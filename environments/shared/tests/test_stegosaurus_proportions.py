@@ -2,14 +2,17 @@
 
 Meters, kilograms and degrees. x points forward from the hip joints, y to the left and z up from the ground. Each
 proportion has its best value and the lowest and highest one that the evidence allows. The distances between two joints
-of a leg are measured on the bones. The standing pose, the flesh and the places that depend on them are estimates. How
-high the head and the tail are held and how deep the belly hangs is chosen.
+of a leg and the size of plates and spikes are measured on the bones. The standing pose, the flesh and the places that
+depend on them are estimates. How high the head and the tail are held, how deep the belly hangs, and on which side and how
+far outward each plate leans is chosen. Plates and spikes are drawn without their horn.
 
 Sources:
 
 - Bones, surface scan of the mounted skeleton, and all places taken from it: Maidment, Brassey and Barrett 2015,
   doi:10.1371/journal.pone.0138352. The left foreleg, the left hip blade and tail vertebrae 4 to 19 of the mount are
-  replicas. Each cut through trunk, neck and tail is drawn round these bones.
+  replicas. Each cut through trunk, neck, tail and legs is drawn round these bones, and so are the soles. The outlines of
+  plates and spikes come from the photographs of the same paper.
+- Plate 14, which was never found: that of the skeleton USNM 4934 in Gilmore 1914, doi:10.5479/si.03629236.89.i.
 - Flesh of the tail: Mallison 2011, Palaeontologia Electronica 14 (2) 10A, for the relative Kentrosaurus.
 - Head: Lautenschlager et al. 2016, doi:10.1038/srep26495.
 - Stops of elbow and knee: Kentrosaurus in Mallison 2010, doi:10.1007/s00015-010-0024-2. The knee stops at 175
@@ -18,13 +21,14 @@ Sources:
 - Densities, center of mass and load on the hind feet: Dempsey et al. 2025, doi:10.1111/brv.70026.
 """
 
+from itertools import combinations, product
 from xml.etree import ElementTree as ET
 
 import mujoco
 import numpy as np
 import pytest
 
-from environments.shared.surface_bounds import edge_crossings, transverse_section
+from environments.shared.surface_bounds import edge_crossings, mesh_points, skin_bounds, transverse_section
 from examples.stegosaurus_stenops.build import MODEL_PATH
 from examples.stegosaurus_stenops.validate import FEET, summarize, trial
 from examples.stegosaurus_stenops.walk import PERIOD, START, WalkController
@@ -99,6 +103,64 @@ SHAPES = {
     1.10: (0.3128, 0.4311, 0.4608, 0.4139, 0.4093, 0.3428),
     1.25: (0.2853, 0.3962, 0.4318, 0.3897, 0.3506, 0.3076),
 }
+#: Cuts through the head with its beak and closed mouth: lowest and highest point, greatest width.
+HEAD = {
+    2.50: (1.085, 1.312, 0.184),
+    2.56: (1.086, 1.277, 0.174),
+    2.62: (1.086, 1.248, 0.148),
+    2.68: (1.077, 1.207, 0.112),
+    2.74: (1.061, 1.176, 0.092),
+    2.79: (1.056, 1.128, 0.068),
+    2.815: (1.074, 1.092, 0.024),
+}
+#: Middle of the eye and of the nostril: x and z.
+FACE = {"orbit": (2.597, 1.192), "iris": (2.597, 1.192), "pupil": (2.597, 1.192), "naris": (2.764, 1.116)}
+#: Level cuts through the legs at a height: from front to back and from side to side. The evidence allows 12 percent more or
+#: less.
+LIMBS = {
+    ("lh", 0.72): (0.228, 0.291),
+    ("lh", 0.40): (0.190, 0.192),
+    ("lh", 0.22): (0.176, 0.219),
+    ("lf", 0.72): (0.376, 0.262),
+    ("lf", 0.38): (0.202, 0.159),
+    ("lf", 0.19): (0.153, 0.212),
+}
+#: Length and width of the soles with their hooves, and the number of hooves.
+SOLES = {"lh": (0.330, 0.297, 3), "lf": (0.195, 0.290, 2)}
+#: The plates, counted from the head: middle of the lower edge, by how many degrees this edge rises to the front and the
+#: blade leans outward, the rear end, front end and height of the blade from there, its area from the side, how deep the
+#: middle of the lower edge lies in the hide, and the median thickness at 15, 50 and 90 percent of the height.
+PLATES = [
+    ((2.399, -0.012, 1.297), 14.4, 5, -0.021, 0.024, 0.099, 0.0037, 0.032, (0.0082, 0.0060, 0.0019)),
+    ((2.351, 0.012, 1.280), 16.7, 5, -0.025, 0.022, 0.109, 0.0043, 0.037, (0.0087, 0.0082, 0.0039)),
+    ((2.299, -0.014, 1.266), 17.1, 5, -0.024, 0.030, 0.109, 0.0046, 0.036, (0.0105, 0.0078, 0.0018)),
+    ((2.242, 0.013, 1.247), 17.2, 6, -0.030, 0.027, 0.121, 0.0056, 0.039, (0.0094, 0.0069, 0.0033)),
+    ((2.158, -0.020, 1.226), 16.3, 8, -0.113, 0.049, 0.118, 0.0135, 0.034, (0.0281, 0.0173, 0.0044)),
+    ((2.034, 0.019, 1.191), 13.2, 15, -0.102, 0.083, 0.125, 0.0184, 0.034, (0.0172, 0.0110, 0.0027)),
+    ((1.882, -0.017, 1.150), 3.9, 14, -0.100, 0.099, 0.262, 0.0366, 0.052, (0.0106, 0.0070, 0.0035)),
+    ((1.704, 0.018, 1.167), -15.9, 13, -0.145, 0.138, 0.353, 0.0694, 0.066, (0.0155, 0.0078, 0.0057)),
+    ((1.479, -0.010, 1.302), -35.3, 14, -0.192, 0.184, 0.461, 0.1158, 0.082, (0.0105, 0.0080, 0.0055)),
+    ((1.161, 0.012, 1.516), -24.4, 13, -0.216, 0.257, 0.496, 0.1433, 0.090, (0.0203, 0.0138, 0.0102)),
+    ((0.730, -0.012, 1.675), -12.6, 15, -0.219, 0.269, 0.469, 0.1520, 0.082, (0.0150, 0.0083, 0.0042)),
+    ((0.253, 0.014, 1.734), -6.0, 14, -0.276, 0.188, 0.487, 0.1658, 0.084, (0.0160, 0.0094, 0.0041)),
+    ((-0.257, -0.024, 1.783), 1.4, 11, -0.381, 0.203, 0.616, 0.2294, 0.092, (0.0109, 0.0119, 0.0064)),
+    ((-0.774, 0.020, 1.783), 3.7, 13, -0.303, 0.297, 0.580, 0.2456, 0.092, (0.0205, 0.0141, 0.0105)),
+    ((-1.260, -0.019, 1.733), 6.8, 13, -0.284, 0.162, 0.530, 0.1484, 0.084, (0.0201, 0.0087, 0.0049)),
+    ((-1.672, 0.023, 1.719), 6.8, 11, -0.253, 0.175, 0.373, 0.1173, 0.061, (0.0239, 0.0121, 0.0055)),
+    ((-1.988, -0.023, 1.689), 11.8, 12, -0.151, 0.121, 0.239, 0.0438, 0.037, (0.0134, 0.0085, 0.0050)),
+    ((-2.182, 0.023, 1.654), 13.2, 8, -0.127, 0.079, 0.169, 0.0248, 0.028, (0.0175, 0.0109, 0.0043)),
+    ((-2.324, -0.022, 1.632), 13.5, 6, -0.067, 0.048, 0.096, 0.0084, 0.018, (0.0070, 0.0079, 0.0040)),
+]
+#: The body that carries the vertebra below the middle of each plate, and the last link of the tail for all four spikes.
+CARRIERS = dict.fromkeys(range(1, 9), "neck") | dict.fromkeys(range(9, 14), "torso")
+CARRIERS |= {14: "tail_1", 15: "tail_2", 16: "tail_2", 17: "tail_3", 18: "tail_3", 19: "tail_4"}
+#: The front and the rear pair of tail spikes: tip of the left one, length of the bone, how much of it stands out of the
+#: hide, by how many degrees it rises and points outward from the tail, and its width from front to back and from side to
+#: side at 15, 50 and 90 percent of its length from the foot.
+SPIKES = {
+    1: ((-2.599, 0.315, 1.756), 0.378, 0.365, 25, 57, ((0.090, 0.061), (0.056, 0.047), (0.029, 0.025))),
+    2: ((-2.829, 0.226, 1.730), 0.348, 0.337, 28, 41, ((0.047, 0.052), (0.038, 0.038), (0.025, 0.022))),
+}
 #: Centers (x, z) of the two vertebrae before and behind each joint of neck and tail in the standing pose.
 VERTEBRAE = {
     "neck": ((1.506, 1.139), (1.404, 1.198)),  # last of the neck, first of the back
@@ -137,8 +199,9 @@ DAMPING_SHARE = {
     "tail_3_pitch": 0.20,
     "tail_4_yaw": 0.42,
 }
-#: A row of ellipsoids cannot follow the hide more closely where two of them meet.
-HULL_TOLERANCE_M = 0.20
+#: How far the hidden bodies may lie inside the hide and stand out of it. A row of ellipsoids cannot follow the hide more
+#: closely where two of them meet.
+HIDDEN_WITHIN_M, HIDDEN_BEYOND_M = 0.20, 0.10
 MIRROR = np.array([1, -1, 1])
 
 
@@ -160,13 +223,102 @@ def place(data, body):
     return data.body(body).xpos - [data.body("lh_upper").xpos[0], 0, 0]
 
 
+def skin_triangles(model, name, vertices):
+    """Corners of the triangles of one skin, out of the vertices of all skins."""
+    skin = model.skin(name)
+    points = np.array(vertices, float).reshape(-1, 3)[skin.vertadr[0] :][: skin.vertnum[0]]
+    return points[model.skin_face[skin.faceadr[0] :][: skin.facenum[0]]]
+
+
+def mesh_triangles(model, data, name):
+    """Corners of the triangles of one drawn mesh."""
+    geom = model.geom(name)
+    mesh = model.mesh(geom.dataid[0])
+    return mesh_points(model, data, geom.id)[model.mesh_face[mesh.faceadr[0] :][: mesh.facenum[0]]]
+
+
 @pytest.fixture(scope="module")
-def hide(model, standing):
-    """Corners of the triangles of the drawn trunk, neck and tail, forward from the hip joints."""
-    skin = model.skin("axial_hide")
-    points = model.skin_vert[skin.vertadr[0] :][: skin.vertnum[0]].astype(float)
-    triangles = model.skin_face[skin.faceadr[0] :][: skin.facenum[0]]
-    return points[triangles] - [standing.body("lh_upper").xpos[0], 0, 0]
+def drawn(model, standing):
+    """Triangles of each drawn mesh and skin in the standing pose, forward from the hip joints."""
+    hips = [standing.body("lh_upper").xpos[0], 0, 0]
+    meshes = np.flatnonzero(model.geom_type == mujoco.mjtGeom.mjGEOM_MESH)
+    surfaces = {name: mesh_triangles(model, standing, name) for name in (model.geom(i).name for i in meshes)}
+    for name in (model.skin(i).name for i in range(model.nskin)):
+        surfaces[name] = skin_triangles(model, name, model.skin_vert)
+    return {name: triangles - hips for name, triangles in surfaces.items()}
+
+
+@pytest.fixture(scope="module")
+def hide(drawn):
+    """The drawn trunk, neck and tail."""
+    return drawn["axial_hide"]
+
+
+def crossings(triangles, axis, value):
+    """Where the edges of triangles cross a plane."""
+    return edge_crossings(triangles.reshape(-1, 3), np.roll(triangles, -1, axis=1).reshape(-1, 3), axis, value)
+
+
+def inside(points, triangles):
+    """Which points a closed surface holds. Seen from such a point, its triangles cover the full sphere."""
+    turns = []
+    for point in points:
+        a, b, c = np.moveaxis(triangles - point, 1, 0)
+        x, y, z = (np.linalg.norm(side, axis=1) for side in (a, b, c))
+        volume = (a * np.cross(b, c)).sum(axis=1)
+        solid = np.arctan2(volume, x * y * z + (a * b).sum(1) * z + (b * c).sum(1) * x + (c * a).sum(1) * y)
+        turns.append(solid.sum() / (2 * np.pi))
+    return np.array(turns) > 0.5
+
+
+def cut_each_other(one, other):
+    """Whether an edge of one surface passes through a triangle of the other."""
+
+    def volume(a, b, c, d):
+        return (np.cross(b - a, c - a) * (d - a)).sum(axis=-1)
+
+    # Only triangles in the space that both surfaces share can meet.
+    low = np.maximum(one.min(axis=(0, 1)), other.min(axis=(0, 1)))
+    high = np.minimum(one.max(axis=(0, 1)), other.max(axis=(0, 1)))
+    one, other = (s[((s.min(axis=1) <= high) & (s.max(axis=1) >= low)).all(axis=1)] for s in (one, other))
+    for edges, faces in ((one, other), (other, one)):
+        start, end = edges.reshape(-1, 1, 3), np.roll(edges, -1, axis=1).reshape(-1, 1, 3)
+        a, b, c = np.moveaxis(faces, 1, 0)
+        # Both ends lie on different sides of the triangle, and all three of its sides turn the same way round the edge.
+        parted = volume(a, b, c, start) * volume(a, b, c, end) < 0
+        turns = sum(np.sign(volume(start, end, *side)) for side in ((a, b), (b, c), (c, a)))
+        if (parted & (np.abs(turns) == 3)).any():
+            return True
+    return False
+
+
+def flat(drawn, number):
+    """Triangles of one plate in its own axes, forward along its lower edge, up the blade and through it, and these axes."""
+    base, rise, *_ = PLATES[number - 1]
+    blade = drawn[f"plate_{number:02d}"] - base
+    # Through the blade its points spread least.
+    points = blade.reshape(-1, 3)
+    through = np.linalg.svd(points - points.mean(axis=0), full_matrices=False)[2][2]
+    along = np.array((np.cos(np.radians(rise)), 0, np.sin(np.radians(rise))))
+    up = np.cross(through, along)
+    axes = np.column_stack((along, up * np.sign(up[2]), through))
+    return blade @ axes, axes
+
+
+def side_area(blade):
+    """Area of a plate seen from the side. Its two faces cover it twice."""
+    return np.abs(np.linalg.det(blade[:, 1:, :2] - blade[:, :1, :2])).sum() / 4
+
+
+def spike(pair, side):
+    """Tip of a tail spike and its axes: from the foot to the tip, to its front edge and square to both."""
+    tip, _, _, rise, outward, _ = SPIKES[pair]
+    rise, outward = np.radians((rise, outward))
+    along = np.array((-np.cos(rise) * np.cos(outward), side * np.cos(rise) * np.sin(outward), np.sin(rise)))
+    # The front edge points as far forward as it can square to the spike.
+    front = (1, 0, 0) - along[0] * along
+    front /= np.linalg.norm(front)
+    return np.array(tip) * (1, side, 1), np.column_stack((along, front, np.cross(along, front)))
 
 
 def cut(hide, x):
@@ -260,6 +412,136 @@ def test_hips_and_shoulders_have_the_shape_of_the_bones_under_them(hide, x):
         assert across[:, 0].max() == pytest.approx(width, abs=0.012), share
 
 
+@pytest.mark.parametrize("x", HEAD)
+def test_the_head_has_the_size_of_the_skull_and_the_jaw_under_its_skin(drawn, x):
+    ends = np.vstack([crossings(drawn[part], 0, x) for part in ("axial_hide", "upper_beak", "dentary")])
+    found = ends[:, 2].min(), ends[:, 2].max(), np.ptp(ends[:, 1])
+    np.testing.assert_allclose(found, HEAD[x], atol=0.01)
+
+
+def test_eyes_and_nostrils_lie_over_the_openings_of_the_skull(standing):
+    for (mark, (x, z)), side in product(FACE.items(), "lr"):
+        found = standing.geom(f"{side}_{mark}").xpos[[0, 2]] - [standing.body("lh_upper").xpos[0], 0]
+        np.testing.assert_allclose(found, (x, z), atol=0.003, err_msg=mark)
+
+
+@pytest.mark.parametrize("leg, z", LIMBS)
+def test_the_legs_are_as_thick_as_the_flesh_round_their_bones(drawn, leg, z):
+    ends = crossings(drawn[f"{leg}_hide"], 2, z)
+    np.testing.assert_allclose(np.ptp(ends[:, :2], axis=0), LIMBS[leg, z], atol=0.004)
+
+
+@pytest.mark.parametrize("leg", SOLES)
+def test_the_drawn_feet_stand_on_broad_soles_with_hooves_in_front(drawn, hide, leg):
+    length, width, count = SOLES[leg]
+    skin = drawn[f"{leg}_hide"]
+    hooves = [surface for name, surface in drawn.items() if name.startswith((f"{leg}_nail", f"{leg}_ungual"))]
+    assert len(hooves) == count
+    points = np.vstack((skin, *hooves)).reshape(-1, 3)
+    assert 0 < points[:, 2].min() < 0.003
+    # The rim of the sole curves up a little, so the lowest three centimeters of the foot count.
+    np.testing.assert_allclose(np.ptp(points[points[:, 2] < 0.03][:, :2], axis=0), (length, width), atol=0.012)
+    for hoof in hooves:
+        ahead = hoof.reshape(-1, 3)[hoof[..., 0].reshape(-1).argsort()]
+        assert inside(ahead[[0, -1]], skin).tolist() == [True, False]
+    # The leg begins inside the trunk.
+    top = skin.reshape(-1, 3)[skin[..., 2].reshape(-1) > skin[..., 2].max() - 0.001]
+    assert len(top) > 40 and inside(top, hide).all()
+
+
+@pytest.mark.parametrize("number", range(1, len(PLATES) + 1))
+def test_each_plate_has_the_outline_the_thickness_and_the_place_of_its_bone(model, drawn, hide, number):
+    base, _, lean, rear, front, height, area, depth, thickness = PLATES[number - 1]
+    assert model.body(model.geom(f"plate_{number:02d}").bodyid[0]).name == CARRIERS[number]
+    blade, axes = flat(drawn, number)
+    up = axes[:, 1]
+    # Plates 8 and 9 lean out a little more, so that they pass each other when the neck is raised and turned.
+    assert np.degrees(np.arcsin(up[1])) == pytest.approx(np.sign(base[1]) * lean, abs=2.1 if number in (8, 9) else 0.2)
+    low, high = blade.min(axis=(0, 1)), blade.max(axis=(0, 1))
+    np.testing.assert_allclose((low[0], high[0], low[1], high[1]), (rear, front, 0, height), atol=0.002)
+    assert side_area(blade) == pytest.approx(area, rel=0.04)
+    for share, best, close in zip((0.15, 0.5, 0.9), thickness, (0.0025, 0.001, 0.001), strict=True):
+        ends = crossings(blade, 1, share * height)
+        faces = [ends[ends[:, 2] * face > 0] for face in (-1, 1)]
+        steps = np.linspace(ends[:, 0].min(), ends[:, 0].max(), 101)
+        sides = [np.interp(steps, *side[side[:, 0].argsort()][:, [0, 2]].T) for side in faces]
+        assert np.median(sides[1] - sides[0]) == pytest.approx(best, abs=close), share
+    assert inside(base + np.outer((depth - 0.01, depth + 0.01), up), hide).tolist() == [True, False]
+
+
+def test_no_two_plates_are_alike(drawn):
+    blades = [flat(drawn, number)[0] for number in range(1, len(PLATES) + 1)]
+    sizes = [(*np.ptp(blade, axis=(0, 1))[:2], side_area(blade)) for blade in blades]
+    for one, other in combinations(np.array(sizes), 2):
+        assert np.abs(one / other - 1).max() > 0.03
+
+
+@pytest.mark.parametrize("side", (1, -1))
+@pytest.mark.parametrize("pair", SPIKES)
+def test_each_tail_spike_has_the_size_the_direction_and_the_place_of_its_bone(model, drawn, hide, pair, side):
+    _, length, free, *_, widths = SPIKES[pair]
+    tip, axes = spike(pair, side)
+    name = f"caudal_spike_{pair}_{'l' if side > 0 else 'r'}"
+    assert model.body(model.geom(name).bodyid[0]).name == "tail_4"
+    upright = (drawn[name] - tip) @ axes
+    points = upright.reshape(-1, 3)
+    np.testing.assert_allclose(points[points[:, 0].argmax()], 0, atol=0.001)
+    for share, width in zip((0.15, 0.5, 0.9), widths, strict=True):
+        ends = crossings(upright, 0, (share - 1) * length)[:, 1:]
+        np.testing.assert_allclose(np.ptp(ends, axis=0), width, atol=0.002, err_msg=str(share))
+        np.testing.assert_allclose((ends.min(axis=0) + ends.max(axis=0)) / 2, 0, atol=0.004, err_msg=str(share))
+    assert inside(tip - np.outer((free - 0.006, free + 0.006), axes[:, 0]), hide).tolist() == [False, True]
+    # Left and right spike touch only inside the tail.
+    beyond = drawn[name][drawn[name][..., 1] * side <= 0]
+    assert len(beyond) and inside(beyond, hide).all()
+
+
+def test_plates_and_spikes_pass_each_other_and_stay_in_the_hide_up_to_every_stop(model, standing):
+    """The neck and all links of the tail bend together."""
+    hips = standing.body("lh_upper").xpos * (1, 0, 0)
+    roots = {f"plate_{number:02d}": base for number, (base, *_) in enumerate(PLATES, 1)}
+    for pair, side in product(SPIKES, (1, -1)):
+        tip, axes = spike(pair, side)
+        roots[f"caudal_spike_{pair}_{'l' if side > 0 else 'r'}"] = tip - SPIKES[pair][1] * axes[:, 0]
+    bodies = {name: model.geom(name).bodyid[0] for name in roots}
+    own = {
+        name: (roots[name] + hips - standing.xpos[body]) @ standing.xmat[body].reshape(3, 3)
+        for name, body in bodies.items()
+    }
+    data = mujoco.MjData(model)
+    scene = mujoco.MjvScene(model, maxgeom=model.ngeom + model.nskin)
+    view = mujoco.MjvOption(), None, mujoco.MjvCamera(), mujoco.mjtCatBit.mjCAT_DYNAMIC
+    for yaw, pitch in product((-1, 0, 1), repeat=2):
+        for name in DAMPING_SHARE:
+            data.joint(name).qpos[0] = model.joint(name).range[1] * (yaw if name.endswith("yaw") else pitch)
+        mujoco.mj_forward(model, data)
+        mujoco.mjv_updateScene(model, data, *view, scene)
+        moved = [data.xpos[body] + data.xmat[body].reshape(3, 3) @ own[name] for name, body in bodies.items()]
+        assert inside(moved, skin_triangles(model, "axial_hide", scene.skinvert)).all(), (yaw, pitch)
+        parts = {name: mesh_triangles(model, data, name) for name in roots}
+        for one, other in combinations(parts, 2):
+            # The feet of a left and a right spike meet inside the tail.
+            if one.startswith("plate") or one[:-1] != other[:-1]:
+                assert not cut_each_other(parts[one], parts[other]), (one, other, yaw, pitch)
+
+
+def test_every_drawn_surface_is_closed_and_faces_outward(drawn):
+    for name, triangles in drawn.items():
+        assert np.linalg.det(triangles - triangles.mean(axis=(0, 1))).sum() > 0, name
+        # Every edge joins two triangles that run along it in opposite directions. Points may lie on each other where the
+        # pattern has a seam.
+        place = np.unique(triangles.reshape(-1, 3), axis=0, return_inverse=True)[1].reshape(-1, 3)
+        edges = np.concatenate([place[:, [0, 1]], place[:, [1, 2]], place[:, [2, 0]]])
+        there, back = (set(map(tuple, side)) for side in (edges, edges[:, ::-1]))
+        assert there == back and len(there) == len(edges), name
+
+
+def test_the_skins_are_bound_to_the_joints_where_they_stand(model, standing):
+    """The skins of the legs have their own file, so a changed skeleton needs new ones."""
+    np.testing.assert_allclose(model.skin_bonebindpos, standing.xpos[model.skin_bonebodyid], atol=1e-4)
+    np.testing.assert_allclose(model.skin_bonebindquat, standing.xquat[model.skin_bonebodyid], atol=1e-6)
+
+
 def test_neck_and_tail_bend_midway_between_two_vertebrae(model, standing, hide):
     hips = standing.body("lh_upper").xpos[0]
     for body, vertebrae in VERTEBRAE.items():
@@ -303,8 +585,20 @@ def test_the_hidden_bodies_stay_close_to_the_hide(model, standing, hide):
         middle = centers[here, 2] + shapes[here, 0, 2] / shapes[here, 0, 0] * ahead[here]
         height = np.sqrt(shapes[here, 2, 2] - shapes[here, 0, 2] ** 2 / shapes[here, 0, 0]) * share
         bottom, top, whole_width, _ = cut(hide, x)
-        found = (width.max(), (middle + height).max(), (middle - height).min())
-        np.testing.assert_allclose(found, (whole_width / 2, top, bottom), atol=HULL_TOLERANCE_M, err_msg=f"{x:.2f}")
+        out = width.max() - whole_width / 2, (middle + height).max() - top, bottom - (middle - height).min()
+        assert -HIDDEN_WITHIN_M < min(out) and max(out) < HIDDEN_BEYOND_M, f"{x:.2f}"
+
+
+@pytest.mark.parametrize("part", ("upper", "lower"))
+@pytest.mark.parametrize("leg", ("lh", "lf"))
+def test_the_hidden_shapes_of_the_legs_lie_inside_the_drawn_ones(model, standing, drawn, hide, leg, part):
+    """Capsules touch the ground in place of the skin. They stand out of it by less than 4 mm."""
+    guard = standing.geom(f"{leg}_{part}_guard")
+    size = model.geom(guard.id).size - [0.004, 0, 0]
+    turns = np.linspace(0, 2 * np.pi, 12, endpoint=False)
+    points = [(size[0] * np.cos(turn), size[0] * np.sin(turn), h * size[1]) for turn in turns for h in (-1, 0, 1)]
+    points = points @ guard.xmat.reshape(3, 3).T + guard.xpos - [standing.body("lh_upper").xpos[0], 0, 0]
+    assert (inside(points, drawn[f"{leg}_hide"]) | inside(points, hide)).all()
 
 
 def test_each_body_has_the_weight_of_its_flesh_bones_and_plates(model):
@@ -366,3 +660,20 @@ def test_the_left_and_the_right_side_are_mirror_images(model, standing):
         assert standing.body(name).xpos[1] == 0
     # The plates stand in turn left and right, and both rows weigh about the same.
     assert abs(standing.subtree_com[model.body("torso").id][1]) < 0.002
+
+
+def test_drawn_and_hidden_shapes_of_left_and_right_are_mirror_images(model, standing, drawn):
+    shapes = {name: triangles.reshape(-1, 3) for name, triangles in drawn.items()}
+    kinds = mujoco.mjtGeom.mjGEOM_ELLIPSOID, mujoco.mjtGeom.mjGEOM_CAPSULE
+    for geom in np.flatnonzero(np.isin(model.geom_type, kinds)):
+        shapes[model.geom(geom).name] = skin_bounds(model, standing, geom)
+    other = {"l": "r", "r": "l"}
+    for name, points in shapes.items():
+        if name.startswith("plate_") or name == "trunk_armour_inertia":  # The plates stand in turn left and right.
+            continue
+        if name[-2:] in ("_l", "_r"):
+            twin = name[:-1] + other[name[-1]]
+        else:
+            twin = other[name[0]] + name[1:] if name.split("_")[0] in ("l", "r", *FEET) else name
+        mirrored, points = np.sort(shapes[twin] * MIRROR, axis=0), np.sort(points, axis=0)
+        np.testing.assert_allclose(points, mirrored, atol=2e-5, err_msg=name)

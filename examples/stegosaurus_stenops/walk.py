@@ -7,7 +7,8 @@ import math
 import mujoco
 import numpy as np
 
-from .limbs import JOINTS, LEGS, ROOT_HEIGHT, link_angles, morphology, resting_angles
+from .axial import ROOT_HEIGHT
+from .limbs import JOINTS, LEGS, link_angles, morphology, resting_angles
 
 PERIOD = 1.85
 STRIDE = 0.46

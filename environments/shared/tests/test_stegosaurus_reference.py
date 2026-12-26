@@ -28,7 +28,7 @@ def test_specimen_geometry_and_distinct_footprints():
     assert sum(name.startswith("plate_") for name in names) == 19
     assert sum(name.startswith("caudal_spike_") for name in names) == 4
 
-    areas = {}
+    soles = {}
     for leg, geom_ids in zip(FEET, probe.soles, strict=True):
         fore = leg.endswith("f")
         proximal = np.linalg.norm(data.body(f"{leg}_upper").xpos - data.body(f"{leg}_lower").xpos)
@@ -41,11 +41,16 @@ def test_specimen_geometry_and_distinct_footprints():
         axis = data.geom_xmat[geom_ids].reshape(-1, 3, 3)[:, :2, :]
         radius = np.linalg.norm(axis * model.geom_size[geom_ids, None, :], axis=-1)
         centers = data.geom_xpos[geom_ids, :2]
-        toe_to_heel, width = (centers + radius).max(axis=0) - (centers - radius).min(axis=0)
-        assert (width > toe_to_heel) if fore else (toe_to_heel > width)
-        areas[leg] = toe_to_heel * width
+        soles[leg] = (centers + radius).max(axis=0) - (centers - radius).min(axis=0)
+        # Length and width of the soles, an estimate from the bones of the feet with flesh and horn round them.
+        np.testing.assert_allclose(soles[leg], (0.195, 0.290) if fore else (0.330, 0.297), atol=0.001)
     for side in ("l", "r"):
-        assert 0.25 < areas[side + "f"] / areas[side + "h"] < 0.50
+        fore, hind = soles[side + "f"], soles[side + "h"]
+        # The fore foot is broader than long and much shorter than the hind foot.
+        assert fore[1] > fore[0] and hind[0] > hind[1]
+        assert 0.50 < fore[0] / hind[0] < 0.65
+        # The first version of this body had 0.37, with soles of 0.161 by 0.252 in front and 0.393 by 0.278 behind.
+        assert 0.50 < np.prod(fore) / np.prod(hind) < 0.65
 
 
 def test_reloading_a_planted_foot_does_not_count_a_second_step():

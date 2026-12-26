@@ -3,8 +3,8 @@
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
-from .axial import add_axial
-from .limbs import LEGS, ROOT_HEIGHT, add_limbs
+from .axial import ROOT_HEIGHT, add_axial
+from .limbs import LEGS, add_limbs
 from .masses import body_parts, springs
 
 MODEL_PATH = Path(__file__).with_name("model.xml")

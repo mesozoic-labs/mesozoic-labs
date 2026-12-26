@@ -147,7 +147,7 @@ def body_parts():
         else:
             found[f"plate_{i:02d}"] = body, armor(vertices, faces, liters)
     found["trunk_armour_inertia"] = "torso", trunk_plates
-    for pair, (_, _, liters) in enumerate(SPIKES, 1):
+    for pair, (*_, liters) in enumerate(SPIKES, 1):
         for side, tag in ((-1, "r"), (1, "l")):
             found[f"caudal_spike_{pair}_{tag}"] = "tail_4", armor(*spike_surface(pair, side), liters)
 
