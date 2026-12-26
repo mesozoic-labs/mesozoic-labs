@@ -1,7 +1,6 @@
 """Freeze and verify an anatomical PPO Hold comparison without launching work."""
 
 import argparse
-import hashlib
 import io
 import json
 import os
@@ -14,6 +13,7 @@ from pathlib import Path
 from environments.shared.constants import PUBLICATION_PANEL_EPISODES
 from environments.shared.hold_timing import HOLD_CONTROL_HZ, HOLD_SECONDS, SWIM_TIMESTEPS_MS
 from environments.shared.paths import REPOSITORY_ROOT
+from environments.shared.result_bundle.hashing import canonical_json_sha256
 from environments.shared.seed_plan import paired_panel_seeds
 from notebook_support.sb3 import cli, marine_training
 from notebook_support.sb3.session import TrainingSession
@@ -32,11 +32,6 @@ def revision():
     if git("status", "--porcelain"):
         raise ValueError("Campaign requires a clean revision")
     return git("rev-parse", "HEAD")
-
-
-def _hash(fields):
-    data = json.dumps(fields, sort_keys=True, separators=(",", ":"), allow_nan=False)
-    return "sha256:" + hashlib.sha256(data.encode()).hexdigest()
 
 
 def _settings(species, seed):
@@ -124,7 +119,7 @@ def recipe(species, seed, commit, image, *, config=None):
         eval_freq=expected.eval_freq,
         **_model(species, expected),
     )
-    return {**record, "recipe_sha256": _hash(record)}
+    return {**record, "recipe_sha256": canonical_json_sha256(record)}
 
 
 def manifest(image, seeds):
@@ -161,7 +156,7 @@ def bind(path, spec, image, seeds):
     matrix = {}
     for row in record["recipes"]:
         matrix.setdefault(row["species"], {})[str(row["training_seed"])] = row["recipe_sha256"]
-    binding = dict(cohort=_hash(matrix), matrix=matrix, recipes=selected)
+    binding = dict(cohort=canonical_json_sha256(matrix), matrix=matrix, recipes=selected)
     install(spec, json.dumps(binding, sort_keys=True))
 
 
@@ -178,7 +173,7 @@ def matches(receipt, cohort, species, seed):
         and isinstance(digest, str)
         and re.fullmatch("sha256:[0-9a-f]{64}", digest) is not None
         and matrix[species].get(str(seed)) == digest
-        and receipt.get("cohort") == cohort == _hash(matrix)
+        and receipt.get("cohort") == cohort == canonical_json_sha256(matrix)
     )
 
 

@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from deploy.batch import campaign, replication
+from deploy.batch import replication
 from deploy.batch.gcs import GCSStorage
 from deploy.batch.recipe import destination
 from deploy.batch.storage import Storage
@@ -12,6 +12,7 @@ from deploy.batch.tests.fake_bucket import FakeBucket
 from deploy.batch.tests.fake_drive import FakeDrive
 from environments.shared.reporting import save_result_bundle
 from environments.shared.result_bundle import initialize_result_bundle
+from environments.shared.result_bundle.hashing import canonical_json_sha256
 from environments.shared.run_layout import RunLayout
 from environments.shared.stage_manifest import stage_dirname
 from environments.shared.tests.conftest import stable_provenance as stable_provenance
@@ -129,7 +130,7 @@ def test_campaign_counts_exclude_other_releases_and_unbound_runs(tmp_path, backe
     client = backend()
     digest = "sha256:" + "a" * 64
     matrix = {MODEL.species: {"42": digest, "60": "sha256:" + "b" * 64}}
-    cohort = campaign._hash(matrix)
+    cohort = canonical_json_sha256(matrix)
     receipt = dict(cohort=cohort, matrix=matrix, recipe_sha256=digest, seed=42)
     publish(client, tmp_path, "first", 42, cohort=receipt)
     publish(client, tmp_path, "copied", 60, cohort=receipt)
