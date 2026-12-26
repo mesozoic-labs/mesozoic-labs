@@ -24,7 +24,7 @@ import mujoco
 import numpy as np
 import pytest
 
-from environments.shared.surface_bounds import transverse_section
+from environments.shared.surface_bounds import edge_crossings, transverse_section
 from examples.stegosaurus_stenops.build import MODEL_PATH
 from examples.stegosaurus_stenops.validate import FEET, summarize, trial
 from examples.stegosaurus_stenops.walk import PERIOD, START, WalkController
@@ -89,6 +89,15 @@ CUTS = {
     1.50: (0.730, 1.392, 0.620, 0.3344),
     1.86: (0.884, 1.200, 0.316, 0.0790),
     2.15: (0.984, 1.262, 0.236, 0.0519),
+}
+#: Half widths of four of these cuts at shares of their height, from the belly to the back. They show the shelf of the hip
+#: blades under a back shaped like a roof, the narrower flank below it, and the upper edge of the shoulder blades.
+SHARES = (0.1, 0.25, 0.5, 0.7, 0.8, 0.9)
+SHAPES = {
+    -0.20: (0.2890, 0.4057, 0.5025, 0.3675, 0.2533, 0.1394),
+    0.50: (0.3966, 0.4773, 0.5438, 0.6596, 0.5869, 0.3110),
+    1.10: (0.3128, 0.4311, 0.4608, 0.4139, 0.4093, 0.3428),
+    1.25: (0.2853, 0.3962, 0.4318, 0.3897, 0.3506, 0.3076),
 }
 #: Centers (x, z) of the two vertebrae before and behind each joint of neck and tail in the standing pose.
 VERTEBRAE = {
@@ -240,6 +249,15 @@ def test_the_hide_follows_the_cuts_drawn_round_the_bones(hide, x):
     bottom, top, width, area = cut(hide, x)
     np.testing.assert_allclose((bottom, top, width), CUTS[x][:3], atol=0.01)
     assert area == pytest.approx(CUTS[x][3], rel=0.05)
+
+
+@pytest.mark.parametrize("x", SHAPES)
+def test_hips_and_shoulders_have_the_shape_of_the_bones_under_them(hide, x):
+    bottom, top, *_ = cut(hide, x)
+    ends = transverse_section(hide, x)[..., 1:]
+    for share, width in zip(SHARES, SHAPES[x], strict=True):
+        across = edge_crossings(ends[:, 0], ends[:, 1], 1, bottom + share * (top - bottom))
+        assert across[:, 0].max() == pytest.approx(width, abs=0.012), share
 
 
 def test_neck_and_tail_bend_midway_between_two_vertebrae(model, standing, hide):

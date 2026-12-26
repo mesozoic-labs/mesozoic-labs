@@ -1,4 +1,4 @@
-"""Weights of all parts from the volumes of the outline tables, and the springs that hold neck and tail.
+"""Weights of all parts from the volumes of the outlines, and the springs that hold neck and tail.
 
 Each part weighs its volume times the density of its tissue. One common factor then brings the whole animal to the
 published weight. The upper arm and the thigh reach up into the trunk: this muscle swings with the bone, so it counts with
@@ -96,7 +96,7 @@ def _enclosed(vertices, faces):
 
 def _stretch(start, end):
     """Tail, trunk, neck or closed head between two cuts, without the parts of the legs inside it."""
-    x, z = _cells(start, end), _cells(min(row[2] for row in CLOSED), max(row[3] for row in CLOSED))
+    x, z = _cells(start, end), _cells(CLOSED[:, 1].min(), CLOSED[:, 2].max())
     side = np.array([half_width(section(CLOSED, cut), z) for cut in x])
     result = _between(-side, side, x, z)
     for leg in ("lf", "lh"):

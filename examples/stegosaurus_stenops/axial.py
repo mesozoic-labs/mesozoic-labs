@@ -1,67 +1,34 @@
 """Axial anatomy of the Stegosaurus reference animal, in meters and kilograms.
 
-The tables describe one real skeleton, NHMUK PV R36730, in the neutral pose of the model: x points to the beak. Its bones
+The numbers describe one real skeleton, NHMUK PV R36730, in the neutral pose of the model: x points to the beak. Its bones
 were measured and scanned by Maidment, Brassey and Barrett 2015 (doi.org/10.1371/journal.pone.0138352). The flesh round
 them and the standing pose are estimates; how high the head and the end of the tail are held is chosen.
-Surface meshes follow the tables. Simpler internal shapes follow the same tables, carry the inertia and detect contact
-with the ground. The neck and tail respond to the walk through damped, sprung joints.
+Surface meshes follow the cuts of cross_sections.csv and the tables of the head. Simpler internal shapes follow the same
+cuts, carry the inertia and detect contact with the ground. The neck and tail respond to the walk through damped, sprung
+joints.
 """
 
+import csv
 from math import asin, atan, copysign, cos, exp, pi, radians, sin, sqrt
+from pathlib import Path
 from xml.etree.ElementTree import Element, SubElement
 
 import numpy as np
 
-from .limbs import ROOT_HEIGHT
+from .limbs import HIPS_X, ROOT_HEIGHT
 
-# Cross-sections: x, greatest half width, lowest and highest point, height of the widest place, and the exponents of the
-# halves of two superellipses that meet at the widest place, below and above it. The last three give the back its roof
-# and the hips the shelf of the hip blades, whose front corners make the animal widest half a meter ahead of the hip joints.
-TAIL = [
-    (-3.505, 0.006, 1.520, 1.538, 1.529, 1.98, 1.98),
-    (-3.450, 0.020, 1.507, 1.549, 1.529, 1.99, 1.98),
-    (-3.220, 0.036, 1.474, 1.594, 1.532, 2.31, 2.24),
-    (-3.020, 0.048, 1.456, 1.640, 1.548, 2.38, 2.18),
-    (-2.820, 0.058, 1.441, 1.688, 1.560, 2.37, 2.38),
-    (-2.620, 0.068, 1.428, 1.734, 1.569, 2.35, 2.40),
-    (-2.420, 0.082, 1.413, 1.772, 1.579, 2.36, 2.57),
-    (-2.220, 0.098, 1.405, 1.796, 1.593, 2.35, 2.31),
-    (-2.020, 0.115, 1.396, 1.812, 1.588, 2.20, 2.07),
-    (-1.820, 0.135, 1.386, 1.836, 1.585, 2.10, 1.78),
-    (-1.620, 0.159, 1.368, 1.860, 1.575, 1.98, 1.80),
-    (-1.420, 0.191, 1.338, 1.886, 1.559, 1.95, 1.71),
-    (-1.220, 0.238, 1.288, 1.892, 1.543, 1.95, 1.62),
-    (-1.070, 0.300, 1.215, 1.888, 1.499, 2.04, 1.27),
-]
-TRUNK = [
-    (-0.940, 0.415, 1.115, 1.892, 1.504, 1.97, 1.20),
-    (-0.820, 0.502, 1.055, 1.895, 1.475, 1.86, 1.21),
-    (-0.700, 0.532, 1.010, 1.890, 1.484, 2.35, 1.21),
-    (-0.570, 0.512, 0.965, 1.852, 1.478, 2.41, 1.43),
-    (-0.420, 0.478, 0.905, 1.828, 1.456, 3.05, 1.66),
-    (-0.300, 0.570, 0.862, 1.814, 1.525, 2.51, 1.34),
-    (-0.200, 0.645, 0.832, 1.807, 1.490, 2.01, 1.36),
-    (-0.120, 0.661, 0.812, 1.799, 1.491, 1.92, 1.37),
-    (-0.050, 0.585, 0.796, 1.791, 1.410, 2.37, 1.53),
-    (0.040, 0.523, 0.778, 1.777, 1.278, 2.62, 1.90),
-    (0.180, 0.508, 0.752, 1.744, 1.170, 2.08, 1.94),
-    (0.330, 0.488, 0.728, 1.706, 1.141, 2.11, 1.94),
-    (0.400, 0.478, 0.719, 1.678, 1.120, 2.09, 2.07),
-    (0.480, 0.466, 0.708, 1.646, 1.095, 2.06, 2.43),
-    (0.560, 0.449, 0.702, 1.605, 1.097, 2.10, 2.57),
-    (0.630, 0.434, 0.696, 1.570, 1.087, 2.11, 2.25),
-    (0.760, 0.386, 0.700, 1.480, 1.045, 3.05, 2.00),
-]
-NECK = [
-    (0.880, 0.310, 0.730, 1.392, 1.042, 3.25, 1.89),
-    (0.980, 0.242, 0.786, 1.306, 1.036, 2.07, 1.91),
-    (1.100, 0.190, 0.840, 1.232, 1.044, 2.11, 1.96),
-    (1.240, 0.158, 0.884, 1.200, 1.048, 2.10, 1.97),
-    (1.380, 0.135, 0.928, 1.218, 1.073, 2.08, 2.00),
-    (1.530, 0.118, 0.984, 1.262, 1.123, 2.08, 2.00),
-    (1.680, 0.106, 1.050, 1.306, 1.178, 2.10, 1.97),
-    (1.800, 0.098, 1.092, 1.338, 1.215, 2.11, 1.96),
-]
+
+def _read_cuts():
+    """The shares of the height of a cut where its half width is given, and one row for each cut of the data file."""
+    with Path(__file__).with_name("cross_sections.csv").open(encoding="utf-8", newline="") as file:
+        header, *rows = csv.reader(line for line in file if not line.startswith("#"))
+    cuts = np.array(rows, float)
+    cuts[:, 0] += HIPS_X
+    return np.array(header[3:], float), cuts
+
+
+# Cuts across tail, trunk and neck: x, lowest and highest point, and the half widths at the shares LEVELS of the height.
+LEVELS, CUTS = _read_cuts()
 # Upper part of the head down to the upper jaw, and the lower jaw below it with the mouth closed: x, greatest half width,
 # lowest and highest point. These sections are boxier: superellipses of HEAD_EXPONENT about the middle height. The skull
 # with its beak is 0.375 m long and hangs 20 degrees beak down.
@@ -238,35 +205,36 @@ def _profile(stations, x):
 
 
 def _head(stations):
-    """The cuts of the head in the form of the other tables."""
-    return [(x, width, low, high, (low + high) / 2, HEAD_EXPONENT, HEAD_EXPONENT) for x, width, low, high in stations]
+    """The cuts of the head in the form of CUTS."""
+    widths = (1 - np.abs(2 * LEVELS - 1) ** HEAD_EXPONENT) ** (1 / HEAD_EXPONENT)
+    return [(x, low, high, *(width * widths)) for x, width, low, high in stations]
 
 
 # One outline from tail to beak. The first cut of the skull lies above the throat and would leave a notch in the skin. The
 # closed outline also holds the lower jaw and the mouth: it gives the head its weight and its hidden body.
-HIDE = TAIL + TRUNK + NECK + _head(SKULL[1:])
-CLOSED = TAIL + TRUNK + NECK + _head([(x, w, min(low, _profile(DENTARY, x)[1]), high) for x, w, low, high in SKULL[1:]])
+HIDE = np.vstack((CUTS, _head(SKULL[1:])))
+CLOSED = np.vstack((CUTS, _head([(x, w, min(low, _profile(DENTARY, x)[1]), high) for x, w, low, high in SKULL[1:]])))
 
 
 def section(stations, x):
-    """One cut through an outline: width, bottom, top, height of the widest place and the two exponents.
+    """One cut through an outline: lowest and highest point, and the half widths at LEVELS.
 
-    It is the mean over 2 cm to both sides, as far as the table reaches. This rounds the front corner of the hip blades to
+    It is the mean over 15 mm to both sides, as far as the table reaches. This rounds the front corner of the hip blades to
     the soft shoulder that skin makes of it.
     """
-    reach = min(0.02, x - stations[0][0], stations[-1][0] - x)
+    reach = min(0.015, x - stations[0][0], stations[-1][0] - x)
     return (_profile(stations, x - reach) + 2 * _profile(stations, x) + _profile(stations, x + reach)) / 4
 
 
 def _slices(stations, start, end):
-    """Where a skin is cut. From slice to slice it runs straight, at most 60 mm far and 1.5 mm beside the outline."""
+    """Where a skin is cut. From slice to slice it runs straight, at most 60 mm far and 4 mm beside the outline."""
     cuts = [start, *(x for x, *_ in stations if start < x < end), end]
     i = 0
     while i < len(cuts) - 1:
         a, b = cuts[i : i + 2]
         middle = (a + b) / 2
         beside = section(stations, middle) - (section(stations, a) + section(stations, b)) / 2
-        if b - a > 0.06 or np.abs(beside[:4]).max() > 0.0015:
+        if b - a > 0.06 or np.abs(beside).max() > 0.004:
             cuts.insert(i + 1, middle)
         else:
             i += 1
@@ -275,38 +243,27 @@ def _slices(stations, start, end):
 
 def half_width(cut, z):
     """Half width of one cut at the heights z, zero above and below it."""
-    width, bottom, top, widest, below, above = cut
-    low = z < widest
-    share = np.where(low, (widest - z) / (widest - bottom), (z - widest) / (top - widest))
-    power = np.where(low, below, above)
-    return width * np.maximum(1 - share**power, 0) ** (1 / power)
+    bottom, top, *widths = cut
+    return np.interp((z - bottom) / (top - bottom), LEVELS, widths, left=0, right=0)
 
 
-def _ring(cut, angular):
-    """Points (y, z) round one cut at even distances, from the top over the left side.
-
-    A light smoothing rounds the edge of the shelf over the hip blades. The greatest width, the top and the bottom stay
-    exact.
-    """
-    width, bottom, top, widest, below, above = cut
-    angle = np.linspace(0, pi / 2, 200)
-    rise, out = np.cos(angle), np.sin(angle)
-    y = np.concatenate((out ** (2 / above), out[-2::-1] ** (2 / below)))
-    z = np.concatenate(((top - widest) * rise ** (2 / above), (bottom - widest) * rise[-2::-1] ** (2 / below)))
-    way = np.concatenate(([0], np.cumsum(np.hypot(width * np.diff(y), np.diff(z)))))
-    even = np.linspace(0, way[-1], angular // 2 + 1)
+def _ring(cut, points):
+    """Points (y, z) round one cut at even distances, from the top over the left side. The greatest width stays exact."""
+    bottom, top, *widths = cut
+    y = np.concatenate(([0], widths[::-1], [0]))
+    z = bottom + (top - bottom) * np.concatenate(([1], LEVELS[::-1], [0]))
+    way = np.concatenate(([0], np.cumsum(np.hypot(np.diff(y), np.diff(z)))))
+    even = np.linspace(0, way[-1], points // 2 + 1)
     y, z = np.interp(even, way, y), np.interp(even, way, z)
-    y, z = np.concatenate((y, -y[-2:0:-1])), np.concatenate((z, z[-2:0:-1]))
-    y, z = ((np.roll(v, 1) + 2 * v + np.roll(v, -1)) / 4 for v in (y, z))
-    return width * y / y.max(), bottom + (top - bottom) * (z - z.min()) / np.ptp(z)
+    return np.concatenate((y, -y[-2:0:-1])) * max(widths) / y.max(), np.concatenate((z, z[-2:0:-1]))
 
 
-def _loft_surface(stations, origin, *, span=None, angular=40):
+def _loft_surface(stations, origin, *, span=None, angular=56):
     xs = _slices(stations, *(span or (stations[0][0], stations[-1][0])))
     vertices, faces, uv = [], [], []
     for i, x in enumerate(xs):
         cut = section(stations, x)
-        _, bottom, top, *_ = cut
+        bottom, top, *_ = cut
         rz = (top - bottom) / 2
         for j, (y, z) in enumerate(zip(*_ring(cut, angular), strict=True)):
             d = min(1.0, max(-1.0, (z - bottom) / rz - 1))
@@ -326,7 +283,7 @@ def _loft_surface(stations, origin, *, span=None, angular=40):
     for ring, reverse in ((0, False), (len(xs) - 1, True)):
         idx = ring * angular
         center = len(vertices)
-        _, bottom, top, *_ = section(stations, xs[ring])
+        bottom, top, *_ = section(stations, xs[ring])
         vertices.append((xs[ring] - origin[0], 0, 0.5 * (bottom + top) - origin[2]))
         uv.append((0.5, 0.5))
         for j in range(angular):
@@ -401,7 +358,7 @@ def _proxy(body, name, part, origin):
     as an ellipsoid with the same spread of mass along the body, and as wide and high as the closed outline at its center.
     """
     slope = atan(part.spread[0, 2] / part.spread[0, 0])
-    width, bottom, top, *_ = section(CLOSED, part.center[0])
+    bottom, top, *widths = section(CLOSED, part.center[0])
     return SubElement(
         body,
         "geom",
@@ -409,7 +366,7 @@ def _proxy(body, name, part, origin):
         type="ellipsoid",
         pos=_vec(part.center - origin),
         euler=_vec((0, -slope, 0)),
-        size=_vec((sqrt(5 * part.spread[0, 0]) / cos(slope), width, (top - bottom) / 2 * cos(slope))),
+        size=_vec((sqrt(5 * part.spread[0, 0]) / cos(slope), max(widths), (top - bottom) / 2 * cos(slope))),
         mass=f"{part.mass:.7g}",
         group="3",
         rgba="0 0 0 0",
