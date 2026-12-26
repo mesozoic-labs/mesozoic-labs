@@ -80,7 +80,7 @@ def test_resume_continues_only_unfinished_seeds(monkeypatch, tmp_path, capsys, b
         return Finished(0), Finished(0)
 
     monkeypatch.setattr(pack, "_start", start)
-    assert not pack.run(lambda: bucket, RUNS, TREE, ["--image", "unit"], resume=True)
+    assert pack.run(lambda: bucket, RUNS, TREE, ["--image", "unit"], resume=True)
     # Seed 44 never saved anything, so it starts over instead of failing to restore.
     assert started == {43: ["--image", "unit", "--resume"], 44: ["--image", "unit"]}
     output = capsys.readouterr().out
@@ -95,7 +95,9 @@ def test_resume_continues_only_unfinished_seeds(monkeypatch, tmp_path, capsys, b
         (["complete"] * 3, [0, 0, 0], 3, True),
         (["complete", "failed", "partial"], [0, 1, 1], 1, False),
         (["complete", "complete", None], [0, 0, -9], 2, False),
-        # The run is published and certified, but its replication recount failed.
+        (["complete", "failed", "partial"], [0, 0, 0], 1, True),
+        (["complete", "unreadable", "failed"], [0, 0, 0], 1, False),
+        # A genuine process failure is still visible after publication.
         (["complete"] * 3, [0, 0, 1], 3, False),
     ],
 )

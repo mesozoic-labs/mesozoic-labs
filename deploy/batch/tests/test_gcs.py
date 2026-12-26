@@ -71,11 +71,10 @@ def test_final_only_mirrors_failed_run_once_with_manifest_last(tmp_path, monkeyp
             session.storage.snapshot(step)
             assert not bucket.data
         write_artifact_manifest(run, status="failed")
-        raise RuntimeError("failed gate")
+        raise worker.CurriculumHalt("failed gate")
 
     monkeypatch.setattr(worker.WorkerSession, "run", fail_gate)
-    with pytest.raises(RuntimeError, match="failed gate"):
-        worker.run(bucket, None, **OPTIONS, final_only=True)
+    worker.run(bucket, None, **OPTIONS, final_only=True)
     assert bucket.data == {PREFIX + name: file.read_bytes() for name, file in run_files(run)}
     assert list(bucket.data)[-1] == PREFIX + gcs.MANIFEST
     assert list(gcs.archives(bucket, TREE)) == ["trial"]

@@ -17,6 +17,7 @@ from environments.shared.paths import training_logs_root
 
 from . import gcs
 from .bucket import Bucket
+from .outcome import Outcome
 from .recipe import destination, pack_runs, validate_bucket
 
 
@@ -59,7 +60,7 @@ def _start(seed, run_id, args):
 
 
 def run(connect, runs, tree, args, *, resume=False):
-    """Wait for every seed, then return whether all of them passed and finished cleanly."""
+    """Wait for every seed, then return whether all of them finished publishing cleanly."""
     workers = {}
     client = connect() if resume else None
     for seed, run_id in runs.items():
@@ -81,19 +82,28 @@ def run(connect, runs, tree, args, *, resume=False):
 
     client = connect()
     passed = 0
+    finished = True
     for seed, run_id in runs.items():
         status = _published(client, tree, run_id)
         code = codes.get(seed, 0)
+        result = Outcome(seed)
+        known = status in ("complete", "failed", "partial")
+        if known:
+            result.published(status)
+        result.log("preserved" if seed not in codes else "failed" if code else "completed", source="pack")
+        finished &= known and code == 0
         if status == "complete":
             passed += 1
             outcome = "passed" if code == 0 else f"passed, then its worker failed (exit code {code}). Check its log."
         elif status is None:
             outcome = f"unfinished (exit code {code}). Check its log, then resume this job."
-        else:
+        elif known:
             outcome = f"did not pass ({status}). Its evidence is archived."
+        else:
+            outcome = "invalid publication marker. Inspect the archive."
         print(f"Seed {seed} · {run_id} · {outcome}", flush=True)
     print(f"{passed} of {len(runs)} seeds passed", flush=True)
-    return passed == len(runs) and not any(codes.values())
+    return finished
 
 
 def main():

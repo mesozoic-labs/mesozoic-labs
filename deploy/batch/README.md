@@ -137,7 +137,12 @@ all recovery uploads. A lost VM or interrupted transfer requires a fresh run.
 inventories. Publication moves the verified folder into the selected tree
 and trashes redundant recovery objects. Drive trash counts toward quota.
 
-On both backends a failed land gate preserves evidence and exits nonzero.
+Batch reports successful execution when the worker verifies and publishes
+the result, including a missed land gate. Read the published manifest for the
+scientific verdict. A missed gate still stops the chain and blocks handoff.
+The final `batch_outcome` JSON log records execution, publication, science
+and the separate replication recount. A swimmer screen makes no certification
+claim. A recount warning calls for a new recount only.
 Complete runs must pass a fresh check of the report page, index and expected
 media before publication, including on a sealed retry. A reporting failure
 or backup transfer error stops the task. Resume from the last verified save,
@@ -217,7 +222,9 @@ Every seed is a separate worker process with the same recipe as its own job.
 It has its own logs, recovery points, gate and run ID: the job's run ID plus
 `-s<seed>`. The preview lists them. Use these IDs for `--trunk-from`.
 Log lines start with `[seed N]`. A failed or crashed seed leaves the others
-running. The job ends with one line per seed and succeeds only if all pass.
+running. The pack summarizes every seed and succeeds when all workers exit
+cleanly and each has a published terminal result. Read worker records for
+recount details and pack records for the final status of each process.
 
 `--resume` works on the whole job. Seeds with a published result are kept,
 including failed gates. Unfinished seeds continue from their last verified
