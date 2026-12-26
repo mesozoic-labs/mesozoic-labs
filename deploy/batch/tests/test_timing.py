@@ -2,7 +2,8 @@ from unittest.mock import Mock
 
 import pytest
 
-from deploy.batch import timing
+from deploy.batch import timing, worker
+from environments.shared.live_progress import progress_sink
 
 
 @pytest.mark.parametrize("swimming,reserve", [(True, 8), (False, 4)])
@@ -30,3 +31,33 @@ def test_late_slowdown_and_stage_reset(monkeypatch, swimming, reserve):
 def test_invalid_prior_limits_fail_closed(value):
     with pytest.raises(ValueError):
         timing.inherited_hours(value)
+
+
+@pytest.mark.parametrize("state", ["complete", "stopped"])
+def test_final_land_policy_starts_post_training_before_report_review(monkeypatch, state):
+    row = dict(state=state, steps=1024, target=1024, latest_checkpoint="final.zip")
+    event = timing.Clock(42, False).sample("hold", row, saved=True)
+    assert event["phase"] == "post_training" and event["training_state"] == state
+    assert timing.Clock(42, True).sample("hold", row, saved=True)["phase"] == state
+    assert timing.Clock(42, False).sample("hold", dict(row, state="interrupted"))["phase"] == "interrupted"
+    session = worker.WorkerSession.__new__(worker.WorkerSession)
+    session.clock = Mock()
+    events = []
+    session.clock.event.side_effect = events.append
+    monkeypatch.setattr(worker.TrainingSession, "report", lambda _: events.append("review"))
+    session.report()
+    assert events == ["reviewing_report", "review", "report_reviewed"]
+
+
+def test_timing_failure_never_disables_future_checkpoints(caplog):
+    session = worker.WorkerSession.__new__(worker.WorkerSession)
+    session.saved = 0
+    session._save = Mock()
+    session.clock = Mock()
+    session.clock.sample.side_effect = OverflowError("private details")
+    callback = progress_sink(lambda row: session.observe("hold", row))
+    for step in (50_000, 100_000):
+        callback(dict(steps=step, target=150_000, state="training"))
+    assert session._save.call_count == 2
+    assert session.clock.sample.call_count == 1
+    assert "Backups continue" in caplog.text and "private" not in caplog.text

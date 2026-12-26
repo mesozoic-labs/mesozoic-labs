@@ -58,9 +58,9 @@ class WorkerSession(TrainingSession):
         self.clock.event("session_finished")
 
     def report(self, *, n_episodes=None):
-        self.clock.event("reporting")
+        self.clock.event("reviewing_report")
         result = super().report() if n_episodes is None else super().report(n_episodes=n_episodes)
-        self.clock.event("report_ready")
+        self.clock.event("report_reviewed")
         return result
 
     def open_run(self):
@@ -81,13 +81,19 @@ class WorkerSession(TrainingSession):
     def observe(self, stage, row):
         # Display observers normally disable themselves on exceptions. A failed
         # backup must stop the task instead of quietly training without recovery.
+        before = getattr(self, "saved", 0)
         try:
-            before = self.saved
             self._save(stage, row)
-            if "target" in row:
-                self.clock.sample(stage, row, saved=self.saved != before)
         except Exception as exc:  # noqa: BLE001 - any lost backup must escape the display error handler
             raise SystemExit(f"Cloud checkpoint failed ({type(exc).__name__}). Check the last verified step.") from None
+        if "target" in row and not getattr(self, "_timing_failed", False):
+            try:
+                self.clock.sample(stage, row, saved=self.saved != before)
+            except Exception as exc:  # noqa: BLE001 - telemetry must never disable future backups
+                self._timing_failed = True
+                logging.getLogger(__name__).warning(
+                    "Disabled progress timing (%s). Backups continue.", type(exc).__name__
+                )
 
     def _save(self, stage, row):
         if self.swimmer_output is not None:

@@ -192,7 +192,10 @@ resume preview, `--saved-steps N` estimates remaining work from a known
 job-relative checkpoint. Only the restored evidence determines actual work.
 
 Each worker writes `batch_timing` JSON events at stage transitions and progress
-samples. The forecast uses the slower of the recent five intervals and the
+samples. For land runs, `post_training` marks the final policy save before
+selection, evaluation and report generation. The later `reviewing_report`
+event marks inspection of those outputs.
+The forecast uses the slower of the recent five intervals and the
 whole observed stage, plus four hours for land or eight for swimmers.
 `at_risk` flags a margin below four hours. Use the Batch start time to account
 for container startup before the worker clock began. Estimates cover this

@@ -46,6 +46,7 @@ class Clock:
 
     def __init__(self, seed, swimmer):
         self.seed = seed
+        self.swimmer = swimmer
         self.reserve = 8 if swimmer else 4
         self.limit = int(os.environ.get("MESO_TIMEOUT_HOURS", "0"))
         self.recent = deque(maxlen=6)
@@ -79,6 +80,8 @@ class Clock:
         self.previous = phase
         remaining = max(0, target - steps)
         fields = dict(stage=stage, steps=steps, target=target, remaining_steps=remaining)
+        if not self.swimmer and row.get("latest_checkpoint") and phase in ("complete", "stopped"):
+            return self.event("post_training", training_state=phase, **fields)
         if not self.recent or self.recent[-1][0] != steps:
             self.recent.append((steps, now))
         if len(self.recent) > 1 and phase in ("training", "checkpoint") and remaining:
