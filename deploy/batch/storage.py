@@ -13,6 +13,7 @@ from environments.shared.file_io import sha256_hex
 from .archives import relative_path
 from .authorize import FOLDER
 from .drive import is_owned
+from .timing import timed_publication
 
 
 def run_files(root):
@@ -186,6 +187,7 @@ class Storage:
             raise ValueError("Unexpected files in archive")
         return folder
 
+    @timed_publication
     def publish(self):
         """Move a fully uploaded folder into the model tree in a single Drive operation."""
         self._check_target()

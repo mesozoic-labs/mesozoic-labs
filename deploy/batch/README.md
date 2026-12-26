@@ -183,9 +183,22 @@ python -m deploy.batch.launch velociraptor_mongoliensis --quick-test
 Add `--submit` to start a billable task. Record the job ID printed by that
 invocation. New previews generate their own IDs. Each job uses one standard
 `e2-standard-4` in the default network with zero automatic retries. The task
-limit is 36 hours, extended to 72 hours for
-[packed seeds](#train-several-seeds-on-one-vm) and 96 hours for full swimmer
-training. It needs outbound internet access. Check the Batch job's **Logs**
+limits are 48 hours for land certification, 72 hours for
+[packed seeds](#train-several-seeds-on-one-vm), 144 hours for swimmer training
+above 5,120 steps and 36 hours for smaller screens or single land quick tests.
+Use `--timeout-hours N` (1–168) to change the limit for a new attempt. A
+replacement inherits the old limit unless explicitly overridden. For a swimmer
+resume preview, `--saved-steps N` estimates remaining work from a known
+job-relative checkpoint. Only the restored evidence determines actual work.
+
+Each worker writes `batch_timing` JSON events at stage transitions and progress
+samples. The forecast uses the slower of the recent five intervals and the
+whole observed stage, plus four hours for land or eight for swimmers.
+`at_risk` flags a margin below four hours. Use the Batch start time to account
+for container startup before the worker clock began. Estimates cover this
+stage only. Use verified storage messages to identify recoverable progress.
+
+The worker needs outbound internet access. Check the Batch job's **Logs**
 for the run ID, digest, verified steps, training outcome and publication
 confirmation.
 
@@ -280,8 +293,8 @@ job means the experiment and publication finished. Swimmer screens do
 not certify land stages or enter certification counts.
 
 At the default interval of 16,384 steps, full Hold produces 671 intermediate
-screens plus the final one. Jobs at or above the full Hold budget request a
-100 GiB balanced boot disk and a 96-hour limit. Check throughput, storage
+screens plus the final one. Jobs above 5,120 steps request a
+100 GiB balanced boot disk and default to 144 hours. Check throughput, storage
 growth and reporting time in a short run before committing to the full
 budget. The 8 GiB GCS recovery limit also applies to finished swimmer runs.
 

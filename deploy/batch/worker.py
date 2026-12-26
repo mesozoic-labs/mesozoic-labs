@@ -37,6 +37,7 @@ from .recipe import checkpoint_source, destination, normalize, screen_config, st
 from .replication import publish_counts
 from .reports import verify_reports
 from .storage import Storage
+from .timing import Clock
 
 
 class WorkerSession(TrainingSession):
@@ -49,6 +50,18 @@ class WorkerSession(TrainingSession):
         self.saved = saved
         self.configure(config)
         self.saved_stage = self.config.stage_override
+        self.clock = Clock(config.seed, config.species in marine_training.SPECIES)
+        self.clock.event("start", restored_steps=saved)
+
+    def run(self):
+        super().run()
+        self.clock.event("session_finished")
+
+    def report(self, *, n_episodes=None):
+        self.clock.event("reporting")
+        result = super().report() if n_episodes is None else super().report(n_episodes=n_episodes)
+        self.clock.event("report_ready")
+        return result
 
     def open_run(self):
         # Auto selection already staged every certification sibling. Quick
@@ -69,7 +82,10 @@ class WorkerSession(TrainingSession):
         # Display observers normally disable themselves on exceptions. A failed
         # backup must stop the task instead of quietly training without recovery.
         try:
+            before = self.saved
             self._save(stage, row)
+            if "target" in row:
+                self.clock.sample(stage, row, saved=self.saved != before)
         except Exception as exc:  # noqa: BLE001 - any lost backup must escape the display error handler
             raise SystemExit(f"Cloud checkpoint failed ({type(exc).__name__}). Check the last verified step.") from None
 
