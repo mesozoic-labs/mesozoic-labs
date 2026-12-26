@@ -9,7 +9,6 @@ from zipfile import ZIP_DEFLATED, ZipFile
 from environments.shared.file_io import read_json_object
 from environments.shared.run_layout import DEFAULT_MANIFEST_NAME, PUBLICATION_DIRNAME, REPORTS_DIRNAME
 
-from . import sealed
 from .archives import unpack_run
 from .recipe import MAX_ARCHIVE_BYTES, valid_run_name
 from .storage import checkpoint_file, run_files
@@ -73,6 +72,8 @@ class GCSStorage:
 
     def _oversized(self, files, step, final):
         if final:
+            from . import sealed
+
             self.sealed_files = sealed.save(self, files, step, MAX_ARCHIVE_BYTES)
         else:
             print(
@@ -114,6 +115,8 @@ class GCSStorage:
         entries = self.client.list(self.recovery)
         seals = [entry for entry in entries if entry["name"].startswith(self.recovery + "sealed-")]
         if seals:
+            from . import sealed
+
             if len(seals) != 1:
                 raise RuntimeError("Conflicting sealed inventories")
             step, self.sealed_files = sealed.restore(self, entries, seals[0], MAX_ARCHIVE_BYTES)
@@ -152,6 +155,8 @@ class GCSStorage:
         raise RuntimeError("No verified recovery snapshot available. Start with a fresh run ID.")
 
     def publish(self):
+        from . import sealed
+
         files = dict(run_files(self.run))
         if self.marker not in files:
             raise ValueError("Cannot publish an unsealed run")
