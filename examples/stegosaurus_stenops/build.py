@@ -4,7 +4,7 @@ from pathlib import Path
 from xml.etree import ElementTree as ET
 
 from .axial import add_axial
-from .limbs import LEGS, add_limbs
+from .limbs import LEGS, ROOT_HEIGHT, add_limbs
 
 MODEL_PATH = Path(__file__).with_name("model.xml")
 
@@ -80,7 +80,7 @@ def build_model() -> ET.ElementTree:
     ET.SubElement(
         world, "geom", name="ground", type="plane", size="0 0 .1", contype="1", conaffinity="2", material="floor_mat"
     )
-    torso = ET.SubElement(world, "body", name="torso", pos="0 0 1.2")
+    torso = ET.SubElement(world, "body", name="torso", pos=f"0 0 {ROOT_HEIGHT}")
     ET.SubElement(torso, "freejoint", name="root")
     actuator = ET.SubElement(root, "actuator")
     add_axial(asset, torso, actuator)

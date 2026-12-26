@@ -11,6 +11,8 @@ from xml.etree.ElementTree import Element, SubElement
 
 import numpy as np
 
+from .limbs import ROOT_HEIGHT
+
 # The pelvis is at x=-0.62, the shoulder at x=0.80. The long elevated tail
 # drops slightly and rises towards the tip. Skull length, including beak, .375 m.
 TRUNK = [
@@ -238,7 +240,7 @@ def _skin(asset, tail, neck_origin):
         texcoord=_vec(np.ravel(uv)),
     )
     bones = [(f"tail_{i + 1}", pivot) for i, (_, _, pivot) in enumerate(tail)][::-1]
-    bones += [("torso", (0.0, 0.0, 1.20)), ("neck", neck_origin)]
+    bones += [("torso", (0.0, 0.0, ROOT_HEIGHT)), ("neck", neck_origin)]
     # Neighbour pairs share each joint across a short band. The weights form
     # a partition of unity, including through yaw and pitch in a walking pose.
     pivots = [tail[i][0] for i in (3, 2, 1, 0)] + [neck_origin[0]]
@@ -434,8 +436,8 @@ def _spike(asset, body, name, base, tip):
 
 
 def add_axial(asset: Element, torso: Element, actuator: Element) -> None:
-    """Populate the free torso at (0,0,1.2); the axial joints are passive."""
-    root = np.array((0.0, 0.0, 1.20))
+    """Populate the free torso at (0, 0, ROOT_HEIGHT); the axial joints are passive."""
+    root = np.array((0.0, 0.0, ROOT_HEIGHT))
     _materials(asset)
     _proxy(torso, "pelvis", (-0.66, 0, 0.18), (0.52, 0.407, 0.50), 395)
     _proxy(torso, "ribs", (-0.11, 0, 0.087), (0.66, 0.46, 0.603), 490)

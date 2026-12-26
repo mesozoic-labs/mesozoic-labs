@@ -10,7 +10,10 @@ import numpy as np
 # Hip pitch, knee and ankle angles are zero at the built-in standing pose.
 LEGS = ("lf", "rf", "lh", "rh")
 JOINTS = ("roll", "pitch", "flex", "ankle")
+# The free torso rests at this height, and the hip joints stand at this x of the neutral pose. Fossil places are measured
+# forward from the hip joints: add HIPS_X to compare them with the numbers of this example. Heights are the same.
 ROOT_HEIGHT = 1.20
+HIPS_X = -0.62
 HOOF = ".255 .24 .19 1"
 VISUAL = {"contype": "0", "conaffinity": "0", "mass": "0", "group": "2"}
 SOLE = {
@@ -33,7 +36,7 @@ def morphology(leg):
     sign = 1 if leg.startswith("l") else -1
     if fore:
         return (0.80, sign * 0.255, 0.95), (0.450, 0.312), 0.216, -1
-    return (-0.62, sign * 0.30, 1.49), (0.868, 0.498), 0.228, 1
+    return (HIPS_X, sign * 0.30, 1.49), (0.868, 0.498), 0.228, 1
 
 
 def link_angles(x, down, lengths, bend):
