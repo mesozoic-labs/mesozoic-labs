@@ -68,7 +68,8 @@ class WorkerSession(TrainingSession):
             raise RuntimeError("Training and storage run directories differ")
         if self.species_config is not None and "cohort" in self.storage.identity:
             atomic_write_json(
-                directory / campaign.RECORD, {k: self.storage.identity[k] for k in ("cohort", "recipe_sha256", "seed")}
+                directory / campaign.RECORD,
+                {k: self.storage.identity[k] for k in ("cohort", "matrix", "recipe_sha256", "seed")},
             )
         return directory
 
@@ -200,9 +201,11 @@ def run(
         record = campaign.recipe(species, seed, campaign.revision(), image, config=config)
         digest = record["recipe_sha256"]
         binding = json.loads(os.environ[campaign.KEY])
-        if binding["recipes"].get(str(seed)) != digest or not re.fullmatch("sha256:[a-f0-9]{64}", binding["cohort"]):
+        identity.update(recipe_sha256=digest, cohort=binding["cohort"], matrix=binding["matrix"])
+        if binding["recipes"].get(str(seed)) != digest or not campaign.matches(
+            identity, binding["cohort"], species, seed
+        ):
             raise ValueError("Campaign digest does not match the worker recipe")
-        identity.update(recipe_sha256=digest, cohort=binding["cohort"])
         print(f"Verified campaign recipe {digest}", flush=True)
     if config.eval_freq is not None:
         identity["eval_freq"] = config.eval_freq

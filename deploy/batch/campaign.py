@@ -158,7 +158,28 @@ def bind(path, spec, image, seeds):
     }
     if set(selected) != set(seeds):
         raise ValueError("Seed missing from campaign")
-    install(spec, json.dumps(dict(cohort=_hash(record), recipes=selected), sort_keys=True))
+    matrix = {}
+    for row in record["recipes"]:
+        matrix.setdefault(row["species"], {})[str(row["training_seed"])] = row["recipe_sha256"]
+    binding = dict(cohort=_hash(matrix), matrix=matrix, recipes=selected)
+    install(spec, json.dumps(binding, sort_keys=True))
+
+
+def matches(receipt, cohort, species, seed):
+    """Each recipe digest commits to the release, species, seed and resolved settings."""
+    matrix = receipt.get("matrix")
+    digest = receipt.get("recipe_sha256")
+    return (
+        isinstance(matrix, dict)
+        and isinstance(matrix.get(species), dict)
+        and type(seed) is int
+        and type(receipt.get("seed")) is int
+        and receipt["seed"] == seed
+        and isinstance(digest, str)
+        and re.fullmatch("sha256:[0-9a-f]{64}", digest) is not None
+        and matrix[species].get(str(seed)) == digest
+        and receipt.get("cohort") == cohort == _hash(matrix)
+    )
 
 
 def install(spec, hashes):

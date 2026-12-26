@@ -172,9 +172,13 @@ def stage_replicates(drive, parent_id, root, *, run_ids=None, cohort=None):
             except ValueError as exc:
                 print(f"Skipping invalid replication records for {name!r}: {exc}", flush=True)
                 continue
-            if cohort is not None:
-                receipt = read_json_object(run / campaign.RECORD)
-                if not receipt or receipt.get("cohort") != cohort:
+            if cohort is None:
+                if (run / campaign.RECORD).exists():
+                    continue
+            else:
+                receipt = read_json_object(run / campaign.RECORD) or {}
+                provenance = read_json_object(run / DEFAULT_PROVENANCE_NAME) or {}
+                if not campaign.matches(receipt, cohort, provenance.get("species"), provenance.get("training_seed")):
                     continue
             run.rename(root / name)
 

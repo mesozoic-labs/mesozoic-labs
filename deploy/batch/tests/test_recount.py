@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from deploy.batch import replication
+from deploy.batch import campaign, replication
 from deploy.batch.gcs import GCSStorage
 from deploy.batch.recipe import destination
 from deploy.batch.storage import Storage
@@ -44,7 +44,7 @@ def publish(client, base, name, seed, *, failed=False, cohort=None):
     initialize_result_bundle(run, **common, **FIXTURE_PROTOCOL)
 
     if cohort:
-        (run / "hold_campaign.json").write_text(json.dumps({"cohort": cohort}))
+        (run / "hold_campaign.json").write_text(json.dumps(cohort))
 
     def dirname(ref):
         return stage_dirname(MODEL, ref)
@@ -127,11 +127,19 @@ def test_cli_recounts_after_publication_without_retraining(tmp_path, monkeypatch
 @pytest.mark.parametrize("backend", [FakeBucket, FakeDrive])
 def test_campaign_counts_exclude_other_releases_and_unbound_runs(tmp_path, backend):
     client = backend()
-    publish(client, tmp_path, "first", 42, cohort="one")
-    publish(client, tmp_path, "other", 60, cohort="two")
+    digest = "sha256:" + "a" * 64
+    matrix = {MODEL.species: {"42": digest, "60": "sha256:" + "b" * 64}}
+    cohort = campaign._hash(matrix)
+    receipt = dict(cohort=cohort, matrix=matrix, recipe_sha256=digest, seed=42)
+    publish(client, tmp_path, "first", 42, cohort=receipt)
+    publish(client, tmp_path, "copied", 60, cohort=receipt)
+    publish(client, tmp_path, "wrong", 60, cohort={**receipt, "seed": 60})
+    publish(client, tmp_path, "missing", 60, cohort={"cohort": cohort})
+    publish(client, tmp_path, "other", 60, cohort={**receipt, "cohort": "other"})
     storage = publish(client, tmp_path, "plain", 80)
-    report = replication.recount(client, storage.target, MODEL.species, cohort="one")
+    report = replication.recount(client, storage.target, MODEL.species, cohort=cohort)
     assert list(report["runs"]) == ["first"]
     assert report["runs"]["first"]["certified_stages"]["hold"]["count"] == 1
+    assert list(replication.recount(client, storage.target, MODEL.species)["runs"]) == ["plain"]
     with pytest.raises(ValueError, match="Missing"):
-        replication.recount(client, storage.target, MODEL.species, cohort="one", run_ids=["first", "other"])
+        replication.recount(client, storage.target, MODEL.species, cohort=cohort, run_ids=["first", "other"])

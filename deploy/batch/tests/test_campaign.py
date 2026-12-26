@@ -64,6 +64,12 @@ def test_locked_job_and_worker_verify_the_same_recipe(tmp_path, monkeypatch, fro
         launch.Deployment("test-project", "us-central1", IMAGE, bucket="test-bucket"), job["labels"]["run"] + "-0"
     )
     assert replacement["taskGroups"][0]["taskSpec"]["runnables"][0]["environment"] == runnable["environment"]
+    swapped = dict(json.loads(hashes), cohort="sha256:" + "0" * 64)
+    monkeypatch.setenv(campaign.KEY, json.dumps(swapped))
+    monkeypatch.setenv("GCS_BUCKET", "test-bucket")
+    with pytest.raises(ValueError, match="digest"):
+        worker.main()
+    monkeypatch.setenv(campaign.KEY, hashes)
     monkeypatch.setattr(campaign, "revision", lambda: "d" * 40)
     monkeypatch.setenv("GCS_BUCKET", "test-bucket")
     with pytest.raises(ValueError, match="digest"):

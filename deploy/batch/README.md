@@ -443,5 +443,6 @@ fingerprints. Each worker checks its own recipe before opening storage.
 Replacements inherit the original recipe. Land results carry a sealed
 `hold_campaign.json` and swimmers carry their cohort in `batch.json`.
 Land worker recounts include only matching cohort records. For a manual
-recount pass `--cohort` with the archived cohort hash. An unrestricted
-species recount still shows compatible historical results across releases.
+recount pass `--cohort` with the archived cohort hash. Without this flag,
+only standalone results are included. The archived seed and recipe hash must
+match their entry in the sealed campaign matrix.
