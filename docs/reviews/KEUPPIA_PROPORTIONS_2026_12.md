@@ -83,7 +83,7 @@ The sources disagree on two points. The original description is said to call the
 | Rear end to the tip of the straight arm at rest, along x | 316 mm | 299 mm |
 | Left arms on the ring around the mouth, from the front | 0, 58, 86, 116, 150° | 22.5, 67.5, 112.5, 157.5° |
 | Right arms on the ring around the mouth, from the front | 31, 65, 105° | 22.5, 67.5, 112.5, 157.5° |
-| Arm links that overlap at rest | Six pairs, by up to 1.9 mm | None, 3.4 mm apart or more |
+| Arm links that overlap at rest | Six pairs, by up to 1.9 mm | None, 3.36 mm apart or more |
 | Suckers on an arm | 102 | 196 |
 | Largest sucker | 4.9 mm wide | 4.9 mm wide |
 | Sucker 90 mm from the mouth | 3.3 mm wide | 2.0 mm wide |

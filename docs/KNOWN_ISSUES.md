@@ -3551,7 +3551,7 @@ the earlier body, that of commit `e9f6c797`.
   (2026-12 cephalopod physics review: K1-K3)
   *Update (2026-12-26):* apart from the 0.3–1 mm/s, the numbers are those of the new body. The earlier one
   had a second fault: six pairs of links of its passive arms overlapped by up to 1.9 mm, so it never came to
-  rest (review K4). The arms of the new body stand at least 3.4 mm apart, and the untouched model comes to
+  rest (review K4). The arms of the new body stand 3.36 mm apart or more, and the untouched model comes to
   rest.
 - **MEDIUM** — ***Keuppia*'s tabletop trial depends on the friction of the deck (2026-12-26).** At the
   deck's coefficient of 0.5 the tip ends 1.73 mm from its start, and 10 mm are allowed. Of the coefficients
