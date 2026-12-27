@@ -174,7 +174,7 @@ See [aquatic modeling](https://mesozoiclabs.com/docs/aquatic-models) to add a sw
 | [`notebooks/`](notebooks) | Colab notebooks and setup helpers |
 | [`results/`](results) | Curated run artifacts and offline judgments |
 | [`docs/`](docs/README.md) | Model catalog, design decisions, investigations and reviews |
-| [mesozoic-skins](https://github.com/mesozoic-labs/mesozoic-skins) | A repository of its own: Blender sources of the adult T. rex, its full-size skin and the tools that export skins |
+| [mesozoic-skins](https://github.com/mesozoic-labs/mesozoic-skins) | A repository of its own: Blender sources of the life-size animals, their full-size skins and the tools that make and export them |
 | [triceratops-robot](https://github.com/mesozoic-labs/triceratops-robot) | A repository of its own: the physical build of the 60 cm Triceratops |
 
 The source of [mesozoiclabs.com](https://mesozoiclabs.com) is in

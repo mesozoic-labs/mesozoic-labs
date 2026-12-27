@@ -33,7 +33,7 @@ The arm lengths, the width and height of the mantle and the width of the fins we
 
 ## Evidence
 
-"Estimated" means scaled from a living relative, read off a picture or computed. "Chosen" means that nothing settles the value. No value of the body is measured, because no body is preserved. The full list, with the source and the check of each entry, will be kept with the sculpted animal in the [skins repository](https://github.com/mesozoic-labs/mesozoic-skins).
+"Estimated" means scaled from a living relative, read off a picture or computed. "Chosen" means that nothing settles the value. No value of the body is measured, because no body is preserved. The numbers of the life-size sculpture of this animal are in [`adult.json`](https://github.com/mesozoic-labs/mesozoic-skins/blob/main/nanaimoteuthis_haggarti/sculpt/adult.json) of the skins repository, with their sources and our confidence in them.
 
 | Feature of the 8 m animal | Value | Range | Basis |
 | --- | --- | --- | --- |

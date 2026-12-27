@@ -35,7 +35,7 @@ The thickness of the arms, the narrowest place of the body and the pupil were in
 
 ## Evidence
 
-"Measured" means read off a photograph of a fossil. "Estimated" means computed, taken from living octopuses or known only second-hand. "Chosen" means that nothing settles the value. The full list, with the source and the check of each entry, will be kept with the sculpted animal in the [skins repository](https://github.com/mesozoic-labs/mesozoic-skins).
+"Measured" means read off a photograph of a fossil. "Estimated" means computed, taken from living octopuses or known only second-hand. "Chosen" means that nothing settles the value. The numbers of the life-size sculpture of this animal are in the file `keuppia_levante/sculpt/adult.json` of the [skins repository](https://github.com/mesozoic-labs/mesozoic-skins), with their sources and our confidence in them.
 
 | Feature of the living animal | Value | Range | Basis |
 | --- | --- | --- | --- |

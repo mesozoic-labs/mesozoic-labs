@@ -339,8 +339,8 @@ DAMPING_SHARE = {
     "tail_3_pitch": 0.20,
     "tail_4_yaw": 0.42,
 }
-#: How far the hidden bodies may lie inside the hide and stand out of it. A row of ellipsoids cannot follow the hide
-#: more closely where two of them meet.
+#: How far the hidden bodies may lie inside the hide and stand out of it at the widest, highest and lowest point of each
+#: cut. A row of ellipsoids cannot follow the hide more closely where two of them meet.
 HIDDEN_WITHIN_M, HIDDEN_BEYOND_M = 0.20, 0.10
 MIRROR = np.array([1, -1, 1])
 

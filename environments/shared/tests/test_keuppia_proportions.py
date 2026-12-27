@@ -29,8 +29,8 @@ Sources:
   papers on their widths.
 - Funnel: living octopuses in Jimenez-Badillo et al. 2021, doi:10.3897/zookeys.1012.55718, and Zheng et al. 2022.
 
-The complete list of measurements will be kept with the sculpted animal in the repository mesozoic-labs/mesozoic-skins,
-as keuppia_levante/sculpt/adult.json.
+The sculpted animal in the repository mesozoic-labs/mesozoic-skins keeps its own numbers, with their sources, in
+keuppia_levante/sculpt/adult.json.
 """
 
 from itertools import combinations

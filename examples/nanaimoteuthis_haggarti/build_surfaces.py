@@ -4,8 +4,8 @@ The mantle tip, the fin hinges and the center lines of the arms come from model.
 the tables of evidence below. test_nanaimoteuthis_proportions.py keeps the simulated mantle, head and arms within
 0.125 m of the drawn skin. Only lower jaws of this animal are fossil. The numbers belong to living finned octopuses of
 the Cirrothauma magna type, enlarged to 8.0 m, and are estimates. Those marked "chosen" have no measurement behind them.
-Neither have the small waves, bows and roundings inside the functions. The complete list with all sources will be kept
-with the sculpted animal in the repository mesozoic-labs/mesozoic-skins, as nanaimoteuthis_haggarti/sculpt/adult.json.
+Neither have the small waves, bows and roundings inside the functions. The sculpted animal in the repository
+mesozoic-labs/mesozoic-skins keeps its own numbers, with their sources, in nanaimoteuthis_haggarti/sculpt/adult.json.
 
 Lengths are in meters, x points to the mantle tip, y to the animal's left and z up. The left half is built and then
 mirrored. Mantle, head, backs of the arms, web and mouth are one closed surface without a seam.
