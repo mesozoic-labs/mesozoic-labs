@@ -3,8 +3,10 @@
 import mujoco
 import numpy as np
 
+from examples.stegosaurus_stenops.axial import ROOT_HEIGHT
 from examples.stegosaurus_stenops.build import MODEL_PATH, write_model
 from examples.stegosaurus_stenops.validate import FEET, FloorProbe, run_validation, touchdowns
+from examples.stegosaurus_stenops.walk import WalkController
 
 
 def test_published_model_matches_builder(tmp_path):
@@ -64,3 +66,22 @@ def test_stegosaurus_can_stand_and_repeat_a_four_beat_walk():
     assert result["passed"], [label for label, ok in result["checks"].items() if not ok]
     # The checks ask for two feet on the ground. Three carry the animal at every moment of the steady walk.
     assert result["walk"]["min_loaded_feet"] >= 3
+
+
+def test_the_animal_stays_on_its_feet_when_the_walk_stops_in_the_middle_of_a_step():
+    """The trunk has to rise slowly after a stop. When it rose at once, the animal fell over after this one."""
+    model = mujoco.MjModel.from_xml_path(str(MODEL_PATH))
+    data = mujoco.MjData(model)
+    mujoco.mj_forward(model, data)
+    controller = WalkController(model)
+    low, high = np.moveaxis(model.jnt_range[model.dof_jntid[controller.vidx]], -1, 0)
+    upright, spare = [], []
+    while data.time < 12.13:
+        controller.step(data, walking=data.time < 8.13)
+        mujoco.mj_step(model, data)
+        angles = data.qpos[controller.qidx]
+        upright.append(data.body("torso").xmat[8])
+        spare.append(np.minimum(angles - low, high - angles).min())
+    assert np.degrees(np.arccos(min(upright))) < 4
+    assert min(spare) > 0, "a joint of a leg runs past its stop"
+    np.testing.assert_allclose(data.qpos[2], ROOT_HEIGHT, atol=0.005)

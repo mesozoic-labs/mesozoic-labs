@@ -7,7 +7,7 @@ from xml.etree import ElementTree as ET
 
 import numpy as np
 
-from .axial import HIPS_X, ROOT_HEIGHT, SKIN, half_width, read_table, section, slices
+from .axial import HIPS_X, ROOT_HEIGHT, drawn_hide, half_width, read_table, section, slices
 
 # Hip pitch, knee and ankle angles are zero at the built-in standing pose.
 LEGS = ("lf", "rf", "lh", "rh")
@@ -15,10 +15,12 @@ JOINTS = ("roll", "pitch", "flex", "ankle")
 # Least and greatest inside angle of elbow and knee in degrees. Both ends of the elbow and the bent end of the knee are
 # those of the relative Kentrosaurus (Mallison 2010, doi.org/10.1007/s00015-010-0024-2).
 INSIDE_ANGLES = {"f": (60, 170), "h": (60, 175)}
-# Level cuts through the left legs at rest, from the uppermost one inside the trunk to the sole: height, half length from
-# front to back, half width, and how far the middle lies ahead of the line from joint to joint and beside it. Each cut is a
-# superellipse of the exponent RING_EXPONENT. The bones are scanned, the flesh round them is an estimate. The hand of the
-# skeleton turns outward and that of the model points forward, so its cuts at 0.150 and 0.100 m are moved by 8 and 22 mm.
+# Level cuts through the left legs at rest, from the uppermost one inside the trunk to the sole: height, half length
+# from front to back, half width, and how far the middle lies ahead of the line from joint to joint and beside it. Each
+# cut is a superellipse of the exponent RING_EXPONENT. The flesh is an estimate round the scanned bones. No hand bone of
+# this animal was found, so the lowest cuts of the fore leg are an estimate round the replica hand of the mounted
+# skeleton. That hand turns outward and the hand of the model points forward: its cuts at 0.150 and 0.100 m are moved by
+# 8 and 22 mm.
 RING_EXPONENT = 2.4
 HIND_RINGS = [
     (1.380, 0.255, 0.172, -0.007, 0.053),
@@ -63,10 +65,10 @@ FORE_RINGS = [
     (0.050, 0.098, 0.145, 0.045, 0.000),
     (0.000, 0.098, 0.145, 0.045, 0.000),
 ]
-# The drawn skin of a leg runs out into the flank: between these heights what stands out of the trunk fades away. For this
-# the upper arm goes on above the uppermost of FORE_RINGS: height, middle ahead of and beside the shoulder joint, half
-# length and half width, from below. The chest narrows to the neck. The front of the arm follows it inward, by up to
-# CHEST_SLANT times the half length.
+# The drawn skin of a leg runs out into the flank: between these heights what stands out of the trunk fades away. For
+# this the upper arm goes on above the uppermost of FORE_RINGS: height, middle ahead of and beside the shoulder joint,
+# half length and half width, from below. The chest narrows to the neck. The front of the arm follows it inward, by up
+# to CHEST_SLANT times the half length. No bone gives these numbers: they are chosen, so that the skin shows no step.
 FADE = {"f": (0.90, 1.18), "h": (1.00, 1.36)}
 SHOULDER = [
     (0.950, -0.018, 0.037, 0.166, 0.123),
@@ -75,8 +77,12 @@ SHOULDER = [
     (1.160, -0.105, 0.020, 0.140, 0.100),
 ]
 CHEST_SLANT = 0.60
-# Skin round the soles, and the hooves of digits I and II in front and II to IV behind: middle ahead of and beside wrist or
-# ankle, the angle by which they point outward (degrees), length, width and height. Only the front of a hoof is bare.
+# Skin round the soles, and the hooves of digits I and II in front and II to IV behind: middle ahead of and beside wrist
+# or ankle, the angle by which they point outward (degrees), length, width and height. Only the front of a hoof is bare.
+# Which digits had hooves and how large these were are estimates, and their form is chosen. The hind hooves have the
+# size of the two hoof bones of this animal that were found, with horn round them. The fore hooves are drawn over a bone
+# half way in size between those of two other animals, the young USNM 7401 and the large USNM 4937, because no hand bone
+# of this one was found.
 SOLES = dict(zip("fh", read_table("sole_outlines.csv")[1].reshape(2, -1, 2), strict=True))
 HOOVES = {
     "f": [(0.061, -0.094, -50, 0.068, 0.070, 0.048), (0.104, -0.022, -7, 0.072, 0.072, 0.050)],
@@ -138,10 +144,13 @@ def _vector(values, digits=7):
 def morphology(leg):
     """Upper joint, lengths of the two segments, height of the wrist or ankle, its x from the upper joint at rest, bend.
 
-    The spacings between the joint centers were measured on the scan of the skeleton. They are shorter than the bones,
-    because each joint center lies inside the rounded ends. The places of the joints in the standing pose are estimates.
-    The model leaves two things out: its legs bend in upright planes that point forward, but in the skeleton the knee
-    stands 41 mm farther out than the hip joint, and hands and feet turned about 20 degrees outward.
+    The spacings between the joint centers were measured on the scan of the skeleton, whose wrists are replicas. They
+    are not the lengths of the bones. Hip to knee and shoulder to elbow are shorter than femur and humerus, because both
+    centers lie inside the rounded ends. Knee to ankle is a little longer than the tibia, which begins below the axis of
+    the knee and reaches past that of the ankle. Elbow to wrist is longer than the radius, which lies between the two
+    centers. The places of the joints in the standing pose are estimates. The model leaves two things out: its legs bend
+    in upright planes that point forward, but in the skeleton the knee stands 41 mm farther out than the hip joint, and
+    hands and feet turned about 20 degrees outward.
     """
     sign = 1 if leg.startswith("l") else -1
     if leg.endswith("f"):
@@ -215,8 +224,8 @@ def _ease(value, start, end):
 def _sole_height(leg, x, y):
     """Height of the drawn sole of a left foot: flat between the middles of the cushions, and rising beyond them.
 
-    The cushions sink up to 2.6 mm into the ground in the walk. The drawn sole lies 2.5 mm above their lowest points, and its
-    rim rises, so that it stays clear of the ground when the foot rolls over a cushion.
+    The cushions sink up to 2.8 mm into the ground in the walk. The drawn sole lies as far above their lowest points,
+    and its rim rises, so that it stays clear of the ground when the foot rolls over a cushion.
     """
     around = np.array([(ahead, beside) for ahead, beside, *_ in CUSHIONS[leg[1]].values()])
     around = around[np.argsort(np.arctan2(*(around - around.mean(axis=0)).T[::-1]))]
@@ -224,7 +233,7 @@ def _sole_height(leg, x, y):
     outside = (way[:, 1] * point[..., 0] > way[:, 0] * point[..., 1]).any(axis=1)
     share = np.clip((point * way).sum(axis=2) / (way**2).sum(axis=1), 0, 1)
     beyond = np.linalg.norm(point - share[..., None] * way, axis=2).min(axis=1)
-    return 0.0025 + 0.14 * np.where(outside, beyond, 0)
+    return 0.0028 + 0.14 * np.where(outside, beyond, 0)
 
 
 def _skin_rings(leg):
@@ -247,7 +256,7 @@ def _skin_rings(leg):
     x = x + length * ahead
     for i, fade in enumerate(_ease(levels, *FADE[leg[1]])):
         if fade:
-            out = y[i] - [half_width(section(SKIN, forward), levels[i]) for forward in x[i]]
+            out = y[i] - [half_width(section(drawn_hide(), forward), levels[i]) for forward in x[i]]
             # Where nothing is left of the fading part, the skin of the leg lies 12 mm inside the trunk.
             y[i] -= np.maximum(0, fade * (out + 0.012))
     return np.stack((x, y, np.broadcast_to(levels[:, None], x.shape)), axis=2)

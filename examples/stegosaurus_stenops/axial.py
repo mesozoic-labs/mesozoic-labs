@@ -9,6 +9,7 @@ the walk through damped, sprung joints.
 """
 
 import csv
+from functools import cache
 from math import asin, atan, copysign, cos, exp, pi, radians, sin, sqrt
 from pathlib import Path
 from xml.etree.ElementTree import Element, SubElement
@@ -38,10 +39,12 @@ BLADE_LEVELS = np.array(_header[1:7], float)
 THICKNESS, OUTLINES = _plates[:, 1:7], _plates[:, 7:].reshape(len(_plates), -1, 2)
 # Where a drawn plate has its rings of points, from the edge (1) to its middle (0).
 BLADE_RINGS = (1, 0.985, 0.93, 0.78, 0.45)
-# The head with its mouth closed, and ahead of x 2.0, the corner of the mouth, only its part above the mouth: x, greatest
-# half width, lowest and highest point. DENTARY is the lower jaw ahead of this corner. These sections are boxier:
-# superellipses of HEAD_EXPONENT about the middle height. The skull with its beak is 0.375 m long and hangs 20 degrees beak
-# down.
+# The head with its mouth closed, and ahead of x 2.0, the corner of the mouth, only its part above the mouth: x,
+# greatest half width, lowest and highest point. DENTARY is the lower jaw ahead of this corner. These sections are
+# boxier: superellipses of HEAD_EXPONENT about the middle height. The skull with its beak is 0.375 m long and hangs 20
+# degrees beak down. The skull was scanned, the skin over it is an estimate, and how far the head hangs is chosen. The
+# mouth between the two tables stays free. So the cuts ahead of its corner have less area than one curve round both
+# jaws: by 9 percent at x 2.0 and by a third at 2.17.
 HEAD_EXPONENT = 3.2
 SKULL = [
     (1.880, 0.092, 1.085, 1.312),
@@ -69,18 +72,23 @@ DENTARY = [
     (2.173, 0.015, 1.065, 1.085),
     (2.176, 0.006, 1.070, 1.080),
 ]
-# The skull meets the neck at the first of these x. BEAK is the rear edge of the horn on the upper beak, by its share of the
-# height of the cut: below, it reaches back along the edge of the jaw, and in the middle it leaves the nostril free.
+# The skull meets the neck at the first of these x. BEAK is the rear edge of the horn on the upper beak, by its share of
+# the height of the cut: below, it reaches back along the edge of the jaw, and in the middle it leaves the nostril free.
+# LOWER_BEAK is that of the horn on the lower jaw. How far both reach is chosen. The drawn skin ends inside the horn, at
+# HIDE_END above the mouth and at JAW_END below it.
 HEAD = 1.863
 BEAK = ((0.1, 2.124), (0.2, 2.145), (0.3, 2.156), (0.55, 2.156), (0.75, 2.150), (0.9, 2.145))
+LOWER_BEAK = ((0.05, 2.114), (0.25, 2.123), (0.35, 2.124), (0.55, 2.117))
+HIDE_END, JAW_END = 2.17, 2.15
 SNOUT = (2.195, 0.0, 1.085)
-# Marks on each side of the face: x and height, how far the middle stands out of the skin, half axes along the head, out of
-# it and across, the angle by which the front end points down (degrees), and the material.
+# Marks on each side of the face: x and height, how far the middle stands out of the skin, half axes along the head, out
+# of it and across, the angle by which the front end points down (degrees), and the material. The place and the size of
+# the nostril are estimates, and so is the size of the eyeball. What shows of the eye is chosen.
 FACE = [
     ("orbit", 1.978, 1.193, 0.0040, (0.0230, 0.0080, 0.0165), 20, "orbit"),
     ("iris", 1.978, 1.193, 0.0050, (0.0180, 0.0067, 0.0132), 20, "iris"),
     ("pupil", 1.978, 1.193, 0.0054, (0.0065, 0.0022, 0.0065), 20, "pupil"),
-    ("naris", 2.145, 1.115, 0.0010, (0.0100, 0.0030, 0.0060), 58, "nostril"),
+    ("naris", 2.145, 1.115, 0.0010, (0.0083, 0.0030, 0.0072), 58, "nostril"),
 ]
 TAIL_TIP = (-3.505, 0.0, 1.529)
 # Each joint of neck and tail lies midway between the centers of two vertebrae in the standing pose: the last of the neck
@@ -88,10 +96,11 @@ TAIL_TIP = (-3.505, 0.0, 1.529)
 # replicas of tail vertebrae 4 to 19.
 NECK_JOINT = (0.835, 0.0, 1.168)
 TAIL_JOINTS = [(-1.110, 0.0, 1.582), (-1.759, 0.0, 1.615), (-2.469, 0.0, 1.590), (-2.899, 0.0, 1.572)]
-# 18 plates were found. Number 14 is chosen: it fills a gap in the row that the describers of the skeleton see and another
-# study does not. Each plate belongs to the body that carries the vertebra below it. The middle of its lower edge, how far
-# that edge rises to the front and how far the blade leans outward (degrees), and liters of the part outside the skin with
-# its horn. The bones in OUTLINES were measured; places and volumes are estimates, sides, lean and horn are chosen. Only the
+# 18 plates were found. Number 14 is chosen: it fills a gap in the row that the describers of the skeleton see and
+# another study does not. Each plate belongs to the body that carries the vertebra below it. The middle of its lower
+# edge, how far that edge rises to the front and how far the blade leans outward (degrees), and liters of the part
+# outside the skin with its horn. The bones in OUTLINES were measured; places and volumes are estimates, sides, lean and
+# horn are chosen. Which end is the front follows the photographs of the bones, and for 8 to 10 it is chosen. Only the
 # bones are drawn: horn would add some centimeters round the edge. Numbers 8 and 9 lean so far that they still pass each
 # other when the neck is raised and turned to both of its stops.
 PLATES = [
@@ -115,9 +124,10 @@ PLATES = [
     ("tail_3", (-2.802, 0.023, 1.654), 13.2, 8, 0.428),
     ("tail_4", (-2.944, -0.022, 1.632), 13.5, 6, 0.118),
 ]
-# Two pairs of tail spikes, both on the last link: base and tip of the left bone, how wide it is from front to back and from
-# side to side at the shares SPIKE_LEVELS of its length, and liters of one spike outside the skin with its horn, the mean of
-# left and right. As with the plates only the bone is drawn. Its tips are broken off and end bluntly.
+# Two pairs of tail spikes, both on the last link: base and tip of the left bone, how wide it is from front to back and
+# from side to side at the shares SPIKE_LEVELS of its length, and liters of one spike outside the skin with its horn,
+# the mean of left and right. The bones were measured, their places and directions are estimates, and the horn is
+# chosen. As with the plates only the bone is drawn. Its tips are broken off and end bluntly.
 SPIKE_LEVELS = (0.05, 0.15, 0.3, 0.5, 0.7, 0.9)
 SPIKES = [
     (
@@ -237,10 +247,12 @@ def _profile(stations, x):
 
 
 def section(stations, x):
-    """One cut through an outline: lowest and highest point, and the half widths at LEVELS.
+    """One row of a table at x: interpolated, and averaged over 15 mm to both sides as far as the table reaches.
 
-    It is the mean over 15 mm to both sides, as far as the table reaches. This rounds the front corner of the hip blades to
-    the soft shoulder that skin makes of it.
+    The first column of a table is x, and the others can be anything that changes along it. In the tables of the body a
+    row is one cut: lowest and highest point, and the half widths at LEVELS. There the mean rounds the front corner of
+    the hip blades to the soft shoulder that skin makes of it. The legs use it for their level cuts, with the height in
+    the place of x.
     """
     reach = min(0.015, x - stations[0][0], stations[-1][0] - x)
     return (_profile(stations, x - reach) + 2 * _profile(stations, x) + _profile(stations, x + reach)) / 4
@@ -301,11 +313,24 @@ def _soften(stations):
 # head its weight and its hidden body.
 HIDE = np.vstack((CUTS, _head(SKULL)))
 CLOSED = np.vstack((CUTS, _head([(x, w, min(low, _profile(DENTARY, x)[1]), high) for x, w, low, high in SKULL])))
-# The drawn skin is smoother, and lies 2.5 mm deeper where the horn of the beak covers it.
-SKIN = np.vstack((_soften(HIDE), HIDE[HIDE[:, 0] > HEAD]))
-_covered = SKIN[:, 0] > BEAK[0][1]
-SKIN[_covered, 1:3] += 0.0025, -0.0025
-SKIN[_covered, 3:] = np.maximum(SKIN[_covered, 3:] - 0.0025, 0)
+
+
+def _under_horn(cuts, start):
+    """The same table, but 2.5 mm deeper ahead of start, where the horn of the beak covers the skin."""
+    cuts = np.array(cuts)
+    covered = cuts[:, 0] > start
+    cuts[covered, 1:3] += 0.0025, -0.0025
+    cuts[covered, 3:] = np.maximum(cuts[covered, 3:] - 0.0025, 0)
+    return cuts
+
+
+@cache
+def drawn_hide():
+    """The outline of the drawn hide, smoother than HIDE.
+
+    It is made on the first call, because this takes half a second and only the drawing needs it.
+    """
+    return _under_horn(np.vstack((_soften(HIDE), HIDE[HIDE[:, 0] > HEAD])), BEAK[0][1])
 
 
 def _ring(cut, points):
@@ -384,16 +409,17 @@ def _loft_surface(stations, xs, origin, edge=None, angular=56):
     return vertices, faces, uv
 
 
-def _loft(asset, body, name, stations, start, origin, material, edge=None):
-    xs = slices(stations, start, stations[-1][0], 0.001)
+def _loft(asset, body, name, stations, start, end, origin, material, edge=None):
+    xs = slices(stations, start, end, 0.001)
     vertices, faces, uv = _loft_surface(stations, xs, origin, edge)
     return _mesh(asset, body, name, vertices, faces, material, uv)
 
 
 def _skin(asset):
     """A continuous hide blends between simulated links across their pivots."""
-    xs = slices(SKIN, TAIL_TIP[0], HEAD, 0.004)[:-1] + slices(SKIN, HEAD, 2.17, 0.001)
-    vertices, faces, uv = _loft_surface(SKIN, xs, (0.0, 0.0, 0.0))
+    hide = drawn_hide()
+    xs = slices(hide, TAIL_TIP[0], HEAD, 0.004)[:-1] + slices(hide, HEAD, HIDE_END, 0.001)
+    vertices, faces, uv = _loft_surface(hide, xs, (0.0, 0.0, 0.0))
     skin = SubElement(
         asset,
         "skin",
@@ -449,7 +475,7 @@ def _on_face(body, name, side, x, z, out, radii, down, origin, material):
     """An ellipsoid that lies flat on the skin of the head. Side is 1 left and -1 right."""
 
     def skin(x, z):
-        return half_width(section(SKIN, x), z)
+        return half_width(section(drawn_hide(), x), z)
 
     step = 0.005
     forward = np.array((2 * step, skin(x + step, z) - skin(x - step, z), 0))
@@ -599,8 +625,10 @@ def add_axial(asset: Element, torso: Element, parts, springs) -> None:
     neck = SubElement(torso, "body", name="neck", pos=_vec(neck_origin - root))
     _hinge(neck, "neck_pitch", "0 1 0", springs["neck_pitch"], 0.21)
     _hinge(neck, "neck_yaw", "0 0 1", springs["neck_yaw"], 0.29)
-    _loft(asset, neck, "upper_beak", HIDE, BEAK[0][1], neck_origin, "keratin", BEAK)
-    _loft(asset, neck, "dentary", _head(DENTARY), DENTARY[0][0], neck_origin, "jaw")
+    _loft(asset, neck, "upper_beak", HIDE, BEAK[0][1], SNOUT[0], neck_origin, "keratin", BEAK)
+    jaw = _head(DENTARY)
+    _loft(asset, neck, "dentary", _under_horn(jaw, LOWER_BEAK[0][1]), DENTARY[0][0], JAW_END, neck_origin, "jaw")
+    _loft(asset, neck, "lower_beak", jaw, LOWER_BEAK[0][1], DENTARY[-1][0], neck_origin, "keratin", LOWER_BEAK)
     _proxy(neck, "neck", parts["neck"], neck_origin)
     _proxy(neck, "skull", parts["skull"], neck_origin)
     _site(neck, "snout", np.array(SNOUT) - neck_origin)

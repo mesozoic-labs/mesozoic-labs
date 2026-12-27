@@ -22,7 +22,9 @@ def build_model() -> ET.ElementTree:
     ET.SubElement(visual, "headlight", ambient=".36 .36 .36", diffuse=".39 .38 .36", specular=".04 .04 .04")
     ET.SubElement(visual, "rgba", haze=".80 .82 .79 1")
     ET.SubElement(visual, "quality", shadowsize="4096", offsamples="4")
-    ET.SubElement(visual, "map", fogstart=".9", fogend="5")
+    # The shadow map reaches shadowclip times the extent to each side of the light, which stands ahead of the animal.
+    # With 1.0 the shadow of the tail is cut off.
+    ET.SubElement(visual, "map", fogstart=".9", fogend="5", shadowclip="1.6")
     asset = ET.SubElement(root, "asset")
     ET.SubElement(
         asset,

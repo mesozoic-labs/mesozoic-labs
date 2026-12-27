@@ -45,6 +45,7 @@ class WalkController:
         self.previous = None
         self.walk_start = None
         self.origin = None
+        self.risen = 0.0  # when the trunk has its full height again after a stop
         self.jac = np.zeros((4, 3, model.nv))
         self.inertia = np.zeros((model.nv, model.nv))
 
@@ -126,9 +127,15 @@ class WalkController:
             if self.walk_start is not None:
                 self.origin = data.qpos[:2].copy()
                 self.previous = None
+                self.risen = max(self.risen, data.time + min(START, data.time - self.walk_start))
             self.walk_start = None
             feet[:, :2] = self.homes
             feet[:, 2] = 0
+        # After a stop the trunk rises as slowly as it sank before the first step. Lifted at once, the animal falls over
+        # after some stops.
+        sunk = SETTLE * np.clip((self.risen - data.time) / START, 0, 1)
+        if root[2] > ROOT_HEIGHT - sunk:
+            root[2], velocity[2] = ROOT_HEIGHT - sunk, SETTLE / START
         desired = self._targets(feet, root)
         desired[:, 3] += foot_pitch
         if self.previous is None:

@@ -3,7 +3,7 @@
 Run python -m examples.stegosaurus_stenops.render_review from the repository root. It draws two sheets, with the previous
 body on the left and the present one on the right:
 
-    matched_standing  the whole body from six sides at one scale, with the hip joints at the same place
+    matched_standing  the whole body from six sides, each pair at one scale, with the hip joints at the same place
     matched_details   head, shoulder and hips, the highest plate from the front, tail spikes, and feet, also from below
 
 The files of the previous body come from commit BASE. A shallow clone has to fetch that commit first.

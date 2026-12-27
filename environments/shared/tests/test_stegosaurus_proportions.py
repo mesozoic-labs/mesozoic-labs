@@ -3,20 +3,25 @@
 Meters, kilograms and degrees. x points forward from the hip joints, y to the left and z up from the ground. Each
 proportion has its best value and the lowest and highest one that the evidence allows. The distances between two joints
 of a leg and the size of plates and spikes are measured on the bones. The standing pose, the flesh and the places that
-depend on them are estimates. How high the head and the tail are held, how deep the belly hangs, and on which side and how
-far outward each plate leans is chosen. Plates and spikes are drawn without their horn.
+depend on them are estimates. How high the head and the tail are held, how deep the belly hangs, on which side and how
+far outward each plate leans, and what shows of the eyes: all this is chosen. Plates and spikes are drawn without their
+horn.
 
 Sources:
 
 - Bones, surface scan of the mounted skeleton, and all places taken from it: Maidment, Brassey and Barrett 2015,
-  doi:10.1371/journal.pone.0138352. The left foreleg, the left hip blade and tail vertebrae 4 to 19 of the mount are
-  replicas. Each cut through trunk, neck, tail and legs is drawn round these bones, and so are the soles. The outlines of
-  plates and spikes come from the photographs of the same paper.
+  doi:10.1371/journal.pone.0138352. Several bones of the mount are replicas, among them the left foreleg, both hands,
+  the left hip blade and tail vertebrae 4 to 19. Each cut through trunk, neck, tail and legs is drawn round the bones of
+  the mount, and so are the soles. The outlines of plates and spikes come from the photographs of the same paper.
 - Plate 14, which was never found: that of the skeleton USNM 4934 in Gilmore 1914, doi:10.5479/si.03629236.89.i.
 - Flesh of the tail: Mallison 2011, Palaeontologia Electronica 14 (2) 10A, for the relative Kentrosaurus.
 - Head: Lautenschlager et al. 2016, doi:10.1038/srep26495.
-- Stops of elbow and knee: Kentrosaurus in Mallison 2010, doi:10.1007/s00015-010-0024-2. The knee stops at 175
-  instead of 180 degrees so that it does not lock.
+- Soles and hooves: footprints in Mateus et al. 2011, doi:10.4202/app.2009.0055, Guillaume et al. 2022,
+  doi:10.21695/cterraesj.v20i1.437, and Castanera et al. 2024, doi:10.1038/s41598-024-64298-9. No hand bone of this
+  animal was found. The bones in its fore hooves are taken half way in size between those of two skeletons in Gilmore
+  1914, the young USNM 7401 and the large USNM 4937.
+- Stops of elbow and knee: Kentrosaurus in Mallison 2010, doi:10.1007/s00015-010-0024-2. The knee stops at 175 instead
+  of 180 degrees so that it does not lock.
 - Weight: Brassey, Maidment and Barrett 2015, doi:10.1098/rsbl.2014.0984.
 - Densities, center of mass and load on the hind feet: Dempsey et al. 2025, doi:10.1111/brv.70026.
 """
@@ -79,20 +84,44 @@ PROPORTIONS = {
 }
 #: Cuts through tail, trunk and neck at x: lowest and highest point, greatest width, area in square meters.
 CUTS = {
+    -2.83: (1.507, 1.549, 0.040, 0.0013),
+    -2.60: (1.474, 1.594, 0.072, 0.0071),
+    -2.40: (1.456, 1.640, 0.096, 0.0145),
     -2.20: (1.441, 1.688, 0.116, 0.0239),
+    -2.00: (1.428, 1.734, 0.136, 0.0347),
+    -1.80: (1.413, 1.772, 0.164, 0.0496),
     -1.60: (1.405, 1.796, 0.196, 0.0635),
+    -1.40: (1.396, 1.812, 0.230, 0.0769),
+    -1.20: (1.386, 1.836, 0.270, 0.0937),
     -1.00: (1.368, 1.860, 0.318, 0.1196),
+    -0.80: (1.338, 1.886, 0.382, 0.1575),
     -0.60: (1.288, 1.892, 0.476, 0.2130),
+    -0.45: (1.215, 1.888, 0.600, 0.2787),
+    -0.32: (1.115, 1.892, 0.830, 0.4413),
     -0.20: (1.055, 1.895, 1.004, 0.5706),
+    -0.08: (1.010, 1.890, 1.064, 0.6710),
     0.05: (0.965, 1.852, 1.024, 0.6945),
     0.20: (0.905, 1.828, 0.956, 0.7244),
+    0.32: (0.862, 1.814, 1.140, 0.8291),
+    0.42: (0.832, 1.807, 1.290, 0.9070),
     0.50: (0.812, 1.799, 1.322, 0.9308),
+    0.57: (0.796, 1.791, 1.170, 0.8919),
     0.66: (0.778, 1.777, 1.046, 0.8491),
+    0.80: (0.752, 1.744, 1.016, 0.7915),
     0.95: (0.728, 1.706, 0.976, 0.7511),
+    1.02: (0.719, 1.678, 0.956, 0.7308),
+    1.10: (0.708, 1.646, 0.932, 0.7145),
+    1.18: (0.702, 1.605, 0.898, 0.6682),
     1.25: (0.696, 1.570, 0.868, 0.6137),
+    1.38: (0.700, 1.480, 0.772, 0.4938),
     1.50: (0.730, 1.392, 0.620, 0.3344),
+    1.60: (0.786, 1.306, 0.484, 0.1970),
+    1.72: (0.840, 1.232, 0.380, 0.1178),
     1.86: (0.884, 1.200, 0.316, 0.0790),
+    2.00: (0.928, 1.218, 0.270, 0.0619),
     2.15: (0.984, 1.262, 0.236, 0.0519),
+    2.30: (1.050, 1.306, 0.212, 0.0429),
+    2.42: (1.092, 1.338, 0.196, 0.0381),
 }
 #: Half widths of four of these cuts at shares of their height, from the belly to the back. They show the shelf of the hip
 #: blades under a back shaped like a roof, the narrower flank below it, and the upper edge of the shoulder blades.
@@ -103,30 +132,51 @@ SHAPES = {
     1.10: (0.3128, 0.4311, 0.4608, 0.4139, 0.4093, 0.3428),
     1.25: (0.2853, 0.3962, 0.4318, 0.3897, 0.3506, 0.3076),
 }
-#: Cuts through the head with its beak and closed mouth: lowest and highest point, greatest width.
+#: The drawn parts of the head, and cuts through all of them at x: lowest and highest point, greatest width, area in
+#: square meters. From 2.62, the corner of the mouth, the area is that of both jaws with the free mouth between them,
+#: out of the two tables of the evidence. These end before 2.815, so the last area is that of the drawn horn.
+HEAD_PARTS = ("axial_hide", "upper_beak", "dentary", "lower_beak")
 HEAD = {
-    2.50: (1.085, 1.312, 0.184),
-    2.56: (1.086, 1.277, 0.174),
-    2.62: (1.086, 1.248, 0.148),
-    2.68: (1.077, 1.207, 0.112),
-    2.74: (1.061, 1.176, 0.092),
-    2.79: (1.056, 1.128, 0.068),
-    2.815: (1.074, 1.092, 0.024),
+    2.50: (1.085, 1.312, 0.184, 0.0374),
+    2.56: (1.086, 1.277, 0.174, 0.0297),
+    2.62: (1.086, 1.248, 0.148, 0.0186),
+    2.68: (1.077, 1.207, 0.112, 0.0117),
+    2.74: (1.061, 1.176, 0.092, 0.0081),
+    2.79: (1.056, 1.128, 0.068, 0.0030),
+    2.815: (1.074, 1.092, 0.024, 0.0002),
 }
-#: Middle of the eye and of the nostril: x and z.
-FACE = {"orbit": (2.597, 1.192), "iris": (2.597, 1.192), "pupil": (2.597, 1.192), "naris": (2.764, 1.116)}
-#: Level cuts through the legs at a height: from front to back and from side to side. The evidence allows 12 percent more or
-#: less.
+#: Width of the lower jaw at x.
+JAW = {2.64: 0.100, 2.72: 0.072, 2.75: 0.060}
+#: Eye and nostril: x and z of the middle, and how large they show along the head and across it. The orbit is the dark
+#: rim of the lids, the iris shows between them.
+FACE = {
+    "orbit": (2.597, 1.192, 0.039, 0.028),
+    "iris": (2.597, 1.192, 0.030, 0.024),
+    "pupil": (2.597, 1.192, 0.010, 0.010),
+    "naris": (2.764, 1.116, 0.015, 0.013),
+}
+#: Level cuts through the legs at a height: from front to back and from side to side, and how far the middle lies ahead
+#: of the line from joint to joint and beside it. The evidence allows 12 percent more or less.
 LIMBS = {
-    ("lh", 0.72): (0.228, 0.291),
-    ("lh", 0.40): (0.190, 0.192),
-    ("lh", 0.22): (0.176, 0.219),
-    ("lf", 0.72): (0.376, 0.262),
-    ("lf", 0.38): (0.202, 0.159),
-    ("lf", 0.19): (0.153, 0.212),
+    ("lh", 0.72): (0.228, 0.291, -0.015, -0.004),
+    ("lh", 0.40): (0.190, 0.192, -0.009, 0.018),
+    ("lh", 0.22): (0.176, 0.219, -0.003, 0.007),
+    ("lf", 0.72): (0.376, 0.262, 0.036, 0.047),
+    ("lf", 0.38): (0.202, 0.159, -0.020, -0.001),
+    ("lf", 0.19): (0.153, 0.212, -0.009, 0.013),
 }
-#: Length and width of the soles with their hooves, and the number of hooves.
-SOLES = {"lh": (0.330, 0.297, 3), "lf": (0.195, 0.290, 2)}
+#: Length and width of the soles with their hooves, and their rear and front edge from the middle, at 15, 50 and 85
+#: percent of the width from the inner side.
+SOLES = {
+    "lh": (0.330, 0.297, ((-0.121, 0.125), (-0.165, 0.165), (-0.119, 0.121))),
+    "lf": (0.195, 0.290, ((-0.098, 0.053), (-0.064, 0.094), (-0.098, 0.043))),
+}
+#: The hooves of a foot from the inner to the outer one: by how many degrees each points outward, its length and width,
+#: and how high it reaches above the ground.
+HOOVES = {
+    "lh": ((-10, 0.084, 0.068, 0.050), (0, 0.080, 0.068, 0.048), (15, 0.072, 0.062, 0.044)),
+    "lf": ((-50, 0.068, 0.070, 0.048), (-7, 0.072, 0.072, 0.050)),
+}
 #: The plates, counted from the head: middle of the lower edge, by how many degrees this edge rises to the front and the
 #: blade leans outward, the rear end, front end and height of the blade from there, its area from the side, how deep the
 #: middle of the lower edge lies in the hide, and the median thickness at 15, 50 and 90 percent of the height.
@@ -150,6 +200,31 @@ PLATES = [
     ((-1.988, -0.023, 1.689), 11.8, 12, -0.151, 0.121, 0.239, 0.0438, 0.037, (0.0134, 0.0085, 0.0050)),
     ((-2.182, 0.023, 1.654), 13.2, 8, -0.127, 0.079, 0.169, 0.0248, 0.028, (0.0175, 0.0109, 0.0043)),
     ((-2.324, -0.022, 1.632), 13.5, 6, -0.067, 0.048, 0.096, 0.0084, 0.018, (0.0070, 0.0079, 0.0040)),
+]
+#: Rear and front edge of each plate at 22 percent of its height, and both at 88 percent. Here every plate looks
+#: different when it is turned, so these edges tell which end is the front. The model follows the photographs of the
+#: bones. Nine plates of the mounted skeleton stand the other way round, and for 8 to 10 the front end is chosen. Gaps
+#: in the edge of a bone that are narrower than 12 percent of its height count as filled.
+EDGES = [
+    (-0.019, 0.022, -0.016, 0.018),
+    (-0.022, 0.021, -0.018, 0.015),
+    (-0.019, 0.025, -0.018, 0.017),
+    (-0.026, 0.024, -0.028, 0.011),
+    (-0.080, 0.049, -0.095, -0.002),
+    (-0.080, 0.074, -0.093, 0.065),
+    (-0.076, 0.086, -0.049, 0.046),
+    (-0.097, 0.105, -0.098, 0.065),
+    (-0.150, 0.141, -0.077, 0.090),
+    (-0.155, 0.164, -0.069, 0.120),
+    (-0.166, 0.243, -0.168, 0.011),
+    (-0.263, 0.169, -0.231, 0.001),
+    (-0.283, 0.169, -0.373, -0.141),
+    (-0.280, 0.297, -0.294, -0.114),
+    (-0.207, 0.115, -0.189, -0.014),
+    (-0.201, 0.169, -0.252, -0.013),
+    (-0.123, 0.116, -0.132, -0.027),
+    (-0.099, 0.079, -0.108, -0.007),
+    (-0.055, 0.045, -0.052, 0.028),
 ]
 #: The body that carries the vertebra below the middle of each plate, and the last link of the tail for all four spikes.
 CARRIERS = dict.fromkeys(range(1, 9), "neck") | dict.fromkeys(range(9, 14), "torso")
@@ -414,36 +489,80 @@ def test_hips_and_shoulders_have_the_shape_of_the_bones_under_them(hide, x):
 
 @pytest.mark.parametrize("x", HEAD)
 def test_the_head_has_the_size_of_the_skull_and_the_jaw_under_its_skin(drawn, x):
-    ends = np.vstack([crossings(drawn[part], 0, x) for part in ("axial_hide", "upper_beak", "dentary")])
-    found = ends[:, 2].min(), ends[:, 2].max(), np.ptp(ends[:, 1])
-    np.testing.assert_allclose(found, HEAD[x], atol=0.01)
+    cuts = [transverse_section(drawn[part], x)[..., 1:] for part in HEAD_PARTS if part in drawn]
+    ends = np.vstack(cuts).reshape(-1, 2)
+    assert len(ends), f"no head at {x}"
+    bottom, top = ends[:, 1].min(), ends[:, 1].max()
+    np.testing.assert_allclose((bottom, top, np.ptp(ends[:, 0])), HEAD[x][:3], atol=0.01)
+    # At each height the widest part counts, and in the mouth there is none.
+    step = (top - bottom) / 100
+    heights = bottom + step * (np.arange(100) + 0.5)
+    rows = [[edge_crossings(part[:, 0], part[:, 1], 1, z)[:, 0].max(initial=0) for part in cuts] for z in heights]
+    assert 2 * step * np.max(rows, axis=1).sum() == pytest.approx(HEAD[x][3], rel=0.06, abs=1e-4)
 
 
-def test_eyes_and_nostrils_lie_over_the_openings_of_the_skull(standing):
-    for (mark, (x, z)), side in product(FACE.items(), "lr"):
-        found = standing.geom(f"{side}_{mark}").xpos[[0, 2]] - [standing.body("lh_upper").xpos[0], 0]
+def test_the_lower_jaw_is_as_wide_as_its_bones_and_ends_in_horn_like_the_upper_one(drawn):
+    jaw = np.concatenate([drawn[part] for part in ("dentary", "lower_beak") if part in drawn])
+    for x, width in JAW.items():
+        assert 2 * crossings(jaw, 0, x)[:, 1].max(initial=0) == pytest.approx(width, abs=0.004), x
+    for horn in ("upper_beak", "lower_beak"):
+        assert horn in drawn and drawn[horn][..., 0].min() == pytest.approx(2.74, abs=0.01), horn
+
+
+def test_eyes_and_nostrils_have_the_place_and_the_size_of_those_on_the_skull(model, standing, hide):
+    hips = standing.body("lh_upper").xpos * (1, 0, 0)
+    for (mark, (x, z, *_)), side in product(FACE.items(), "lr"):
+        found = (standing.geom(f"{side}_{mark}").xpos - hips)[[0, 2]]
         np.testing.assert_allclose(found, (x, z), atol=0.003, err_msg=mark)
+    # What shows of a mark ends at the skin or at the mark under it. Two arcs over its middle, along the head and across
+    # it, find these ends.
+    turns = np.radians(np.arange(-90, 91, 2))
+    below = []
+    for mark, (*_, length, height) in FACE.items():
+        geom, size = standing.geom(f"l_{mark}"), model.geom(f"l_{mark}").size
+        for axis, best in ((0, length), (2, height)):
+            arc = np.zeros((len(turns), 3))
+            arc[:, axis], arc[:, 1] = size[axis] * np.sin(turns), size[1] * np.cos(turns)
+            points = arc @ geom.xmat.reshape(3, 3).T + geom.xpos
+            hidden = inside(points - hips, hide)
+            for other, radii in below:
+                hidden |= (((points - other.xpos) @ other.xmat.reshape(3, 3) / radii) ** 2).sum(axis=1) < 1
+            assert np.ptp(arc[~hidden, axis]) == pytest.approx(best, abs=0.003), mark
+        below.append((geom, size))
 
 
 @pytest.mark.parametrize("leg, z", LIMBS)
-def test_the_legs_are_as_thick_as_the_flesh_round_their_bones(drawn, leg, z):
-    ends = crossings(drawn[f"{leg}_hide"], 2, z)
-    np.testing.assert_allclose(np.ptp(ends[:, :2], axis=0), LIMBS[leg, z], atol=0.004)
+def test_the_legs_are_as_thick_as_the_flesh_round_their_bones(standing, drawn, leg, z):
+    ends = crossings(drawn[f"{leg}_hide"], 2, z)[:, :2]
+    low, high = ends.min(axis=0), ends.max(axis=0)
+    x, y, heights = np.transpose([place(standing, f"{leg}_{part}") for part in ("foot", "lower", "upper")])
+    beside = (low + high) / 2 - (np.interp(z, heights, x), np.interp(z, heights, y))
+    np.testing.assert_allclose((*(high - low), *beside), LIMBS[leg, z], atol=0.004)
 
 
 @pytest.mark.parametrize("leg", SOLES)
 def test_the_drawn_feet_stand_on_broad_soles_with_hooves_in_front(drawn, hide, leg):
-    length, width, count = SOLES[leg]
+    length, width, edges = SOLES[leg]
     skin = drawn[f"{leg}_hide"]
     hooves = [surface for name, surface in drawn.items() if name.startswith((f"{leg}_nail", f"{leg}_ungual"))]
-    assert len(hooves) == count
-    points = np.vstack((skin, *hooves)).reshape(-1, 3)
+    assert len(hooves) == len(HOOVES[leg])
+    foot = np.concatenate((skin, *hooves))
+    points = foot.reshape(-1, 3)
     assert 0 < points[:, 2].min() < 0.003
     # The rim of the sole curves up a little, so the lowest three centimeters of the foot count.
-    np.testing.assert_allclose(np.ptp(points[points[:, 2] < 0.03][:, :2], axis=0), (length, width), atol=0.012)
-    for hoof in hooves:
-        ahead = hoof.reshape(-1, 3)[hoof[..., 0].reshape(-1).argsort()]
-        assert inside(ahead[[0, -1]], skin).tolist() == [True, False]
+    rim = points[points[:, 2] < 0.03][:, :2]
+    low, high = rim.min(axis=0), rim.max(axis=0)
+    np.testing.assert_allclose(high - low, (length, width), atol=0.012)
+    for share, edge in zip((0.15, 0.5, 0.85), edges, strict=True):
+        ends = crossings(foot, 1, low[1] + share * (high - low)[1])
+        ends = ends[ends[:, 2] < 0.03][:, 0] - (low + high)[0] / 2
+        np.testing.assert_allclose((ends.min(), ends.max()), edge, atol=0.005, err_msg=str(share))
+    for hoof, (outward, *size) in zip(sorted(hooves, key=lambda hoof: hoof[..., 1].mean()), HOOVES[leg], strict=True):
+        corners = hoof.reshape(-1, 3)
+        ahead = np.array((np.cos(np.radians(outward)), np.sin(np.radians(outward))))
+        found = np.ptp(corners[:, :2] @ ahead), np.ptp(corners[:, :2] @ (-ahead[1], ahead[0])), corners[:, 2].max()
+        np.testing.assert_allclose(found, size, atol=0.003, err_msg=str(outward))
+        assert inside(corners[corners[:, 0].argsort()][[0, -1]], skin).tolist() == [True, False]
     # The leg begins inside the trunk.
     top = skin.reshape(-1, 3)[skin[..., 2].reshape(-1) > skin[..., 2].max() - 0.001]
     assert len(top) > 40 and inside(top, hide).all()
@@ -460,6 +579,8 @@ def test_each_plate_has_the_outline_the_thickness_and_the_place_of_its_bone(mode
     low, high = blade.min(axis=(0, 1)), blade.max(axis=(0, 1))
     np.testing.assert_allclose((low[0], high[0], low[1], high[1]), (rear, front, 0, height), atol=0.002)
     assert side_area(blade) == pytest.approx(area, rel=0.04)
+    edges = [edge(crossings(blade, 1, share * height)[:, 0]) for share in (0.22, 0.88) for edge in (np.min, np.max)]
+    np.testing.assert_allclose(edges, EDGES[number - 1], atol=0.025 * (front - rear))
     for share, best, close in zip((0.15, 0.5, 0.9), thickness, (0.0025, 0.001, 0.001), strict=True):
         ends = crossings(blade, 1, share * height)
         faces = [ends[ends[:, 2] * face > 0] for face in (-1, 1)]
