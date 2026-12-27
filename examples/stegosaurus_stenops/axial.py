@@ -106,9 +106,9 @@ TAIL_JOINTS = [(-1.110, 0.0, 1.582), (-1.759, 0.0, 1.615), (-2.469, 0.0, 1.590),
 # another study does not. Each plate belongs to the body that carries the vertebra below it. The middle of its lower
 # edge, how far that edge rises to the front and how far the blade leans outward (degrees), and liters of the part
 # outside the skin with its horn. The bones in OUTLINES were measured; places and volumes are estimates, sides, lean and
-# horn are chosen. Which end is the front follows the photographs of the bones, and for 8 to 10 it is chosen. Only the
-# bones are drawn: horn would add some centimeters round the edge. Numbers 8 and 9 lean so far that they still pass each
-# other when the neck is raised and turned to both of its stops.
+# horn are chosen. Which end is the front follows the photographs of the bones. For 8 to 10 this is a choice, because
+# the bones do not settle it. Only the bones are drawn: horn would add some centimeters round the edge. Numbers 8 and 9
+# lean so far that they still pass each other when the neck is raised and turned to both of its stops.
 PLATES = [
     ("neck", (1.779, -0.012, 1.297), 14.4, 5, 0.034),
     ("neck", (1.731, 0.012, 1.280), 16.7, 5, 0.048),

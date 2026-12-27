@@ -1,11 +1,12 @@
 """The Stegosaurus example keeps the proportions of the skeleton that it shows, NHMUK PV R36730.
 
 Meters, kilograms and degrees. x points forward from the hip joints, y to the left and z up from the ground. Each
-proportion has its best value and the lowest and highest one that the evidence allows. The distances between two joints
-of a leg and the size of plates and spikes are measured on the bones. The standing pose, the flesh and the places that
-depend on them are estimates. How high the head and the tail are held, how deep the belly hangs, how much muscle softens
-the corners of the hip blades and the upper edges of the shoulder blades, on which side and how far outward each plate
-leans, and what shows of the eyes: all this is chosen. Plates and spikes are drawn without their horn.
+proportion has its best value and the lowest and highest one that the evidence allows. The size of plates and spikes is
+measured on the bones. The distances between two joints of a leg are estimates: the centers of the joints were fitted to
+the ends of the bones in the scan. The standing pose, the flesh and the places that depend on them are estimates too.
+How high the head and the tail are held, how deep the belly hangs, how much muscle softens the corners of the hip blades
+and the upper edges of the shoulder blades, on which side and how far outward each plate leans, and what shows of the
+eyes: all this is chosen. Plates and spikes are drawn without their horn.
 
 Sources:
 
@@ -24,7 +25,8 @@ Sources:
 - Stops of elbow and knee: Kentrosaurus in Mallison 2010, doi:10.1007/s00015-010-0024-2. The knee stops at 175 instead
   of 180 degrees so that it does not lock.
 - Weight: Brassey, Maidment and Barrett 2015, doi:10.1098/rsbl.2014.0984.
-- Densities, center of mass and load on the hind feet: Dempsey et al. 2025, doi:10.1111/brv.70026.
+- Densities, center of mass and the two heavier weights: Dempsey et al. 2025, doi:10.1111/brv.70026. The load on the
+  hind feet is computed from this center of mass, with the feet right under the hip and shoulder joints.
 """
 
 from itertools import combinations, product
@@ -73,9 +75,10 @@ PROPORTIONS = {
     "greatest width ahead of the hip joints": (0.50, 0.45, 0.55, 0.03),
     "width of the head": (0.184, 0.176, 0.196, 0.005),
     "highest plate above the ground": (2.38, 2.30, 2.45, 0.01),
-    # The published weight of this animal is the lowest of the range. The two published bodies have their center of mass
-    # 0.381 and 0.428 ahead of the hip joints and 0.134 and 0.178 below them. The flesh close round the bones gives the
-    # values here with the published densities. The muscle added to it moves them by about 1 mm.
+    # The weight that Brassey et al. estimate for this skeleton is the lowest of the range. The two bodies of Dempsey et
+    # al. have their center of mass 0.381 and 0.428 ahead of the hip joints and 0.134 and 0.178 below them. The flesh
+    # close round the bones gives the values here with the densities of that paper. The muscle added to it moves them by
+    # about 1 mm.
     "weight": (1560, 1560, 2120, 0.01),
     "each hind limb": (91, 53, 109, 1),
     "each forelimb": (41, 36, 41, 1),

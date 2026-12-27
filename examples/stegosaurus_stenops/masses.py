@@ -1,10 +1,11 @@
 """Weights of all parts from the volumes of the outlines, and the springs that hold neck and tail.
 
 Each part weighs its volume times the density of its tissue. One common factor then brings the whole animal to the
-published weight. The model file holds each weight with eight digits, so that they add up to it within 0.1 g. The upper
-arm and the thigh reach up into the trunk: this muscle swings with the bone, so it counts with the leg and is taken off
-the trunk. The parts of Dempsey et al. 2025 are cut elsewhere and weigh something else: their tail begins at the hips,
-their neck has no shoulders, and their thigh has all the muscle up to the hip blade.
+weight that Brassey et al. 2015 estimate for this skeleton. The model file holds each weight with eight digits, so that
+they add up to it within 0.1 g. The upper arm and the thigh reach up into the trunk: this muscle swings with the bone,
+so it counts with the leg and is taken off the trunk. The parts of Dempsey et al. 2025 are cut elsewhere and weigh
+something else: their tail begins at the hips, their neck has no shoulders, and their thigh has all the muscle up to the
+hip blade.
 
 Volumes are integrals of the products of (x, y, z, 1) with each other. These 4 by 4 matrices add up like the shapes they
 belong to, so a leg is taken off the trunk by a plain difference.

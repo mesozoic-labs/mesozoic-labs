@@ -20,8 +20,8 @@ INSIDE_ANGLES = {"f": (60, 170), "h": (60, 175)}
 # from front to back, half width, and how far the middle lies ahead of the line from joint to joint and beside it. Each
 # cut is a superellipse of the exponent RING_EXPONENT. The flesh is an estimate round the scanned bones. No hand bone of
 # this animal was found, so the lowest cuts of the fore leg are an estimate round the replica hand of the mounted
-# skeleton. That hand turns outward and the hand of the model points forward: its cuts at 0.150 and 0.100 m are moved by
-# 8 and 22 mm.
+# skeleton. They were drawn with this hand turned outward. The hand of the model points forward, so its cuts at 0.150
+# and 0.100 m are moved by 8 and 22 mm.
 RING_EXPONENT = 2.4
 HIND_RINGS = [
     (1.380, 0.255, 0.172, -0.007, 0.053),
@@ -145,13 +145,14 @@ def _vector(values, digits=7):
 def morphology(leg):
     """Upper joint, lengths of the two segments, height of the wrist or ankle, its x from the upper joint at rest, bend.
 
-    The spacings between the joint centers were measured on the scan of the skeleton, whose wrists are replicas. They
-    are not the lengths of the bones. Hip to knee and shoulder to elbow are shorter than femur and humerus, because both
-    centers lie inside the rounded ends. Knee to ankle is a little longer than the tibia, which begins below the axis of
-    the knee and reaches past that of the ankle. Elbow to wrist is longer than the radius, which lies between the two
-    centers. The places of the joints in the standing pose are estimates. The model leaves two things out: its legs bend
-    in upright planes that point forward, but in the skeleton the knee stands 41 mm farther out than the hip joint, and
-    hands and feet turned about 20 degrees outward.
+    The spacings between the joint centers are estimates from the scan of the skeleton, whose wrists are replicas: the
+    centers were fitted to the ends of the bones. They are not the lengths of the bones. Hip to knee and shoulder to
+    elbow are shorter than femur and humerus, because both centers lie inside the rounded ends. Knee to ankle is a
+    little longer than the tibia, which begins below the axis of the knee and reaches past that of the ankle. Elbow to
+    wrist is longer than the radius, which lies between the two centers. The places of the joints in the standing pose
+    are estimates too. The model leaves two things out, because its legs bend in upright planes that point forward. On
+    the scan, set in its standing pose, the knee lies 41 mm farther out than the hip joint. And hands and feet probably
+    pointed outward. The evidence chooses 20 degrees for this, after a trackway.
     """
     sign = 1 if leg.startswith("l") else -1
     if leg.endswith("f"):
@@ -228,8 +229,9 @@ def _ease(value, start, end):
 def _sole_height(leg, x, y):
     """Height of the drawn sole of a left foot: flat between the middles of the cushions, and rising beyond them.
 
-    The cushions sink up to 2.8 mm into the ground in the walk. The drawn sole lies as far above their lowest points,
-    and its rim rises, so that it stays clear of the ground when the foot rolls over a cushion.
+    The cushions sink up to 2.8 mm into the ground, in a walk that starts rolled by 2 degrees. The drawn sole lies as
+    far above their lowest points, and its rim rises, so that it stays clear of the ground when the foot rolls over a
+    cushion.
     """
     around = np.array([(ahead, beside) for ahead, beside, *_ in CUSHIONS[leg[1]].values()])
     around = around[np.argsort(np.arctan2(*(around - around.mean(axis=0)).T[::-1]))]

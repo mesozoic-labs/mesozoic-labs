@@ -3,8 +3,8 @@
 Run python -m examples.stegosaurus_stenops.render_review from the repository root, with the viz extra. The film also
 needs an FFmpeg build with libx264. Name the parts to draw only some of them:
 
-anatomy   both bodies from the right and from the front under the outlines of the scanned bones, into docs/reviews
-cuts      the same four cuts across both bodies and the bones, into docs/reviews
+anatomy   both bodies from the right and from the front under the outlines of the scanned skeleton, into docs/reviews
+cuts      the same four cuts across both bodies and the scanned skeleton, into docs/reviews
 plates    plates and spikes of both bodies alone, from the right and from above, into docs/reviews
 standing  both bodies from six sides, into docs/reviews
 details   head, shoulder, hips, highest plate, tail spikes and feet of both bodies, into docs/reviews
@@ -31,7 +31,7 @@ from PIL import Image, ImageChops, ImageDraw
 from environments.shared.paths import REPOSITORY_ROOT
 from environments.shared.review_media import HEIGHT, WIDTH, add_site_option, plate, site_checkout
 from environments.shared.surface_bounds import mesh_points, transverse_section
-from examples.shared.review_page import EVIDENCE, INK, MUTED, OVERSAMPLE, PAGE, RULE, font, page, publish
+from examples.shared.review_page import EVIDENCE, INK, MUTED, OVERSAMPLE, PAGE, RULE, font, page, publish, strokes
 
 from .build import MODEL_PATH
 from .render import render_walk
@@ -193,7 +193,7 @@ def first_model(directory):
 
 
 def bone_outlines():
-    """The outlines of the scanned bones: for each view a list of closed lines with the names of their parts."""
+    """The outlines of the scanned skeleton: for each view a list of closed lines with the names of their parts."""
     with (FIGURES / "bone_outlines.csv").open(encoding="utf-8", newline="") as file:
         rows = list(csv.DictReader(line for line in file if not line.startswith("#")))
     outlines = {row["view"]: [] for row in rows}
@@ -202,11 +202,12 @@ def bone_outlines():
     return outlines
 
 
-def trace(pen, points, color, width):
-    """A closed line with a pale edge, which keeps it visible on dark skin."""
-    closed = np.vstack([points, points[:2]]).ravel().tolist()
-    for paint, thick in ((PAGE, width + 2), (color, width)):
-        pen.line(closed, fill=paint, width=OVERSAMPLE * thick, joint="curve")
+def trace(pen, points, color, width, dash=None):
+    """A closed line, in dashes of *dash* pixels if given. A pale edge keeps it visible on dark skin."""
+    closed = np.vstack([points, points[:2]])
+    pen.line(closed.ravel().tolist(), fill=PAGE, width=OVERSAMPLE * (width + 2), joint="curve")
+    for piece in strokes(closed, dash, OVERSAMPLE * (dash or 0)):
+        pen.line(piece.ravel().tolist(), fill=color, width=OVERSAMPLE * width, joint="curve")
 
 
 def level_view(studio, side, size, scale, ahead, below, heights):
@@ -223,7 +224,7 @@ def level_view(studio, side, size, scale, ahead, below, heights):
 
 
 def skeleton(destination, studio):
-    """The body from the right with the scanned bones inside, for the web page. Blue marks replicas and plate 14."""
+    """The body from the right with the scanned skeleton inside, for the web page. Blue marks replicas and plate 14."""
     photo, place = level_view(studio, "right", (1400, 730), 225, ahead=-0.04, below=0.4, heights=(0,))
     outlines, pen = bone_outlines(), ImageDraw.Draw(photo)
     lines = outlines["right"] + outlines["replicas"]
@@ -244,16 +245,16 @@ def skeleton(destination, studio):
 
 
 def anatomy(destination, *studios):
-    """Both bodies from the right and from the front at one scale, under the outlines of the scanned bones."""
+    """Both bodies from the right and from the front at one scale, under the outlines of the scanned skeleton."""
     scale, tall, below, outlines = 190, 560, 0.14, bone_outlines()
-    sheet, draw = page((1620, 1462), "Stegosaurus stenops", "Resting pose  /  both bodies at one scale")
+    sheet, draw = page((1620, 1490), "Stegosaurus stenops", "Resting pose  /  both bodies at one scale")
     for row, (name, studio) in enumerate(zip(BODIES, studios, strict=True)):
         top, size = 113 + 648 * row, proportions(studio.model)
         for left, wide, ahead, side in ((46, 1160, -0.15, "right"), (1251, 323, 0, "front")):
             photo, place = level_view(studio, side, (wide, tall), scale, ahead, below, heights=(0, 1, 2))
             pen = ImageDraw.Draw(photo)
-            for _, points in outlines[side]:
-                trace(pen, place(points), EVIDENCE, 2)
+            for part, points in outlines[side]:
+                trace(pen, place(points), EVIDENCE, 2, dash=9 if part == "plate 14" else None)
             for leg in ("rh", "rf") if side == "right" else ("rh", "lh"):
                 joints = [studio.data.body(f"{leg}_{part}").xpos - studio.hips for part in ("upper", "lower", "foot")]
                 for x, y in place(np.array(joints)[:, [0 if side == "right" else 1, 2]]):
@@ -272,10 +273,16 @@ def anatomy(destination, *studios):
         )
         draw.text((46, top + 46 + tall), words, font=font(18), fill=MUTED)
     draw.line((46, 1433, 106, 1433), fill=EVIDENCE, width=3)
-    draw.text((120, 1433), "Scanned bones, set in the pose of the present body", font=font(18), fill=INK, anchor="lm")
-    draw.ellipse((590, 1426, 604, 1440), fill=INK)
-    draw.text((618, 1433), "Joint centers of the model", font=font(18), fill=INK, anchor="lm")
-    draw.text((1574, 1433), f"Scan: {SCAN}", font=font(18), fill=MUTED, anchor="rm")
+    for piece in strokes(np.array(((754, 1433), (814, 1433))), True, 9):
+        draw.line(piece.ravel().tolist(), fill=EVIDENCE, width=3)
+    draw.ellipse((1300, 1426, 1314, 1440), fill=INK)
+    for left, words in (
+        (120, "Scanned skeleton with its replicas, set in the pose of the present body"),
+        (828, "Plate 14, which was never found, after USNM 4934"),
+        (1328, "Joint centers of the model"),
+    ):
+        draw.text((left, 1433), words, font=font(18), fill=INK, anchor="lm")
+    draw.text((46, 1463), f"Scan: {SCAN}. Plate 14: Gilmore 1914.", font=font(18), fill=MUTED, anchor="lm")
     sheet.save(destination, quality=90, method=6)
 
 
@@ -317,13 +324,13 @@ def chart(size):
 
 
 def cuts(destination, *studios):
-    """The trunk hide of both bodies and the scanned bones, cut square to the body at the same four places."""
+    """The trunk hide of both bodies and the scanned skeleton, cut square to the body at the same four places."""
     from matplotlib.collections import LineCollection
 
     scale, step, wide, outlines = 250, 372, 1.42, bone_outlines()
     axes, picture = chart((1528, 430))
     sheet, draw = page(
-        (1620, 736), "Stegosaurus stenops", "Cuts square to the body  /  seen from the front, without legs"
+        (1620, 764), "Stegosaurus stenops", "Cuts square to the body  /  seen from the front, without legs"
     )
     for column, (x, name) in enumerate(CUTS.items()):
         left = 40 + step * column
@@ -345,13 +352,13 @@ def cuts(destination, *studios):
         for line, caption in enumerate(words):
             draw.text((46 + left, 618 + 24 * line), caption, font=font(17), fill=MUTED)
     sheet.paste(picture(), (46, 176))
-    left = 86
-    for words, color in (*zip(BODIES, COLORS, strict=True), ("Scanned bones", "#c9cdbf")):
+    left, scanned = 86, "Scanned skeleton. Its bones at the root of the tail and its left hip blade are replicas."
+    for words, color in (*zip(BODIES, COLORS, strict=True), (scanned, "#c9cdbf")):
         thick = 14 if color == "#c9cdbf" else 4
         draw.line((left, 701, left + 44, 701), fill=color, width=thick)
         draw.text((left + 56, 701), words, font=font(18), fill=INK, anchor="lm")
         left += 210
-    draw.text((1574, 701), f"Heights and widths in meters. Scan: {SCAN}", font=font(18), fill=MUTED, anchor="rm")
+    draw.text((86, 731), f"Heights and widths in meters. Scan: {SCAN}", font=font(18), fill=MUTED, anchor="lm")
     sheet.save(destination, quality=90, method=6)
 
 

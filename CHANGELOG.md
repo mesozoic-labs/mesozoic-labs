@@ -3600,7 +3600,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     19 and the front spikes on `tail_4`. Plates with odd numbers stand on the right (were on the left).
   - The limits of the four `*_flex` joints are −75.1° to 34.9° in front (were −85.9° to 28.6°) and −10.4° to 104.6°
     behind (were −28.6° to 91.7°).
-  - `limbs.morphology()` returns five values (was four).
+  - `limbs.morphology()` returns five values (was four). The fourth one is new: how far the wrist or ankle lies ahead
+    of the upper joint at rest. The direction of the bend is now the fifth. `axial.add_axial()` takes the parts and
+    springs of `masses.py` instead of the actuators, and `limbs.add_limbs()` takes the parts as a fourth argument. The
+    tables `TRUNK`, `NECK` and `TAIL` of `axial.py` are gone. `cross_sections.csv` replaces them.
 
 - The T. rex is on physics r13 and policy interface r19 (`configs/plant_versions.toml` note 30, decision D-D85). Every
   T. rex checkpoint and VecNormalize file from physics r12 or earlier is refused, and none can be widened. Continue an
@@ -4484,18 +4487,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     hind feet carry 65.8% of the weight when the animal stands (was 80.5).
   - **Walk.** The order of the steps, the stride of 0.46 m in 1.85 s and the limits of the motors are unchanged. The
     trunk sinks 6 cm before the first step (was 1.5), starts 5 cm farther back, moves 9 cm to each side (was 10) and
-    rises within 1 s after a stop. The leg motors have 1.7 to 1.8 times the stiffness and damping. In a walk of 60 s
-    the center of mass stays above the area between the loaded feet in every sample (was in 52.2% of them).
+    rises within 1 s after a stop. The leg motors have 1.7 to 1.8 times the stiffness and damping. From second 4 of a
+    walk of 60 s on, the center of mass stays above the area between the loaded feet in every sample (was in 52.2% of
+    them).
   - **Drawing.** Tail, trunk and neck are drawn from the cuts in `cross_sections.csv`, the plates from
     `plate_outlines.csv` and the soles from `sole_outlines.csv`. Each file names its sources, their license and what
     was changed. `model.xml` grew from 0.43 to 1.28 MB and `limb_skins.xml` from 0.35 to 0.62 MB.
   - **Records and tools.** `validation.json` now also holds the main proportions, and a test compares all of its
     values with a fresh walk of 60 s. `render_review.py` draws the figures of the review, `gait.png`, and for the
-    website the film and a picture of the bones inside the body. `render_turntables` now writes the still card of this
+    website the film and a picture of the skeleton inside the body. `render_turntables` now writes the still card of this
     model too.
-  - **Limits.** Hands and feet point straight ahead, where the living animal turned them outward. The walk is slow and
-    short, and it has to begin with a forefoot. After a stop a motor of the legs stays at its limit for up to 0.63 s.
-    All are open in [KNOWN_ISSUES](docs/KNOWN_ISSUES.md).
+  - **Limits.** Hands and feet point straight ahead. The living animal probably turned them outward. The walk is slow
+    and short, and it has to begin with a forefoot. After a stop a motor of the legs reaches its limit. Added up over
+    one stop, this lasts up to 0.63 s. All are open in [KNOWN_ISSUES](docs/KNOWN_ISSUES.md).
 
 - **The anatomical T. rex is rebuilt to the evidence-based proportions of an adult** (physics r12 → r13, policy interface
   r18 → r19, visual r6 → r7; `configs/plant_versions.toml` note 30, decision D-D85).

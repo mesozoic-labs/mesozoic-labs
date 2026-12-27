@@ -3417,8 +3417,9 @@ trained on it. What the review leaves open:
 
 - **LOW** — **after a stop a leg motor stays at its limit (measured 2026-12-27).** `WalkController` lifts the
   trunk again within 1 s after a stop. The walk was stopped 111 times, once every 0.1 s from second 1 to
-  second 12. In 110 cases a motor of the legs reached its limit, for up to 0.63 s. The animal never fell, and
-  no joint of a leg passed its stop. The 21 checks of `validate.py` never stop the walk, so they do not show this.
+  second 12. In 110 cases a motor of the legs reached its limit. Added up over one stop, this lasted 0.63 s at
+  most. The animal never fell, and no joint of a leg left its range. The 21 checks of `validate.py` never stop
+  the walk, so they do not show this.
 - **LOW** — **the scripted walk has to begin with a forefoot (measured 2026-12-27).** In six trials that began
   with a hind foot, a joint ran 2.6 to 2.9° past its stop, and one of the 21 checks failed each time. No code
   of the example starts this way.
@@ -3426,8 +3427,8 @@ trained on it. What the review leaves open:
   evidence turns hands and feet about 20° outward and sets the knee 41 mm farther out than the hip joint.
   Some of the scanned leg bones would therefore stand out of the drawn legs, by up to 29 mm. A correction
   changes the axes of the joints and needs a new walk.
-- **LOW (fidelity)** — **the scripted walk is slow and short.** It covers 0.46 m in 1.85 s with each step of a
-  foot. The living animal probably covered 1.15 m in 2.0 s. Slopes, turns and rough ground were not tried,
+- **LOW (fidelity)** — **the scripted walk is slow and short.** It covers 0.46 m in 1.85 s with each stride. The
+  living animal probably covered 1.15 m in 2.0 s. Slopes, turns and rough ground were not tried,
   apart from one mound of 3.5 cm. A training task for this model needs commands and terrain from runs of its
   own.
 
