@@ -71,7 +71,7 @@ The sources disagree on two points. The original description is said to call the
 
 ## What changed
 
-| Model at rest | Earlier body | Present body |
+| Model | Earlier body | Present body |
 | --- | ---: | ---: |
 | Rear end to the eyes | 98 mm | 112 mm |
 | Mantle, width × height | 63 × 49 mm | 50 × 42 mm |

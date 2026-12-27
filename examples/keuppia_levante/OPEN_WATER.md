@@ -93,9 +93,9 @@ gives 1.123 mN, 23% more than the model's submerged weight. A separate test with
 lateral and vertical thrust measures 0.357 mN·m of torque along the thrust vector. Moving
 all three components to the forward site eliminates that torque.
 
-With constant input `[0.45, 0, 0.06088, 0]` from home, whose third value carries the weight in water,
-changing one assumption at a time gives these endpoints after eight seconds. Each cell lists 4 ms
-then 1 ms.
+With constant input `[0.45, 0, 0.06088, 0]` from home, changing one assumption at a time gives these
+endpoints after eight seconds. The third value of the input carries the weight in water. Each cell
+lists 4 ms then 1 ms.
 
 | Model | Vertical change (mm, up positive) | Tilt (°) | First depth or tilt miss (s) |
 | --- | ---: | ---: | ---: |
