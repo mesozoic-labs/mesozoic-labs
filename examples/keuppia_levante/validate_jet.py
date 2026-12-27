@@ -9,7 +9,7 @@ from examples.shared.hydrodynamics import AddedMass
 from examples.shared.open_water import sample_swimmer
 from examples.shared.swim_screen import hold_violations, limits
 
-from .swim import ACTION_NAMES, JET_N, apply_action, load_swimmer
+from .swim import ACTION_NAMES, JET_N, apply_action, load_swimmer, trim_command
 
 
 def single_nozzle(model):
@@ -75,7 +75,7 @@ def trial(dt, *, normalized=False, single=False, seconds=8.0):
     if single:
         single_nozzle(model)
     solver = (NormalizedLift if normalized else AddedMass)(model)
-    command = [0.45, 0.0, 0.078, 0.0]
+    command = [0.45, 0.0, trim_command(model), 0.0]
     trace = sample_swimmer(
         model,
         "mantle",

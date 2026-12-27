@@ -20,6 +20,14 @@ The pull request's tasks are distilled on top of its commit (section 1.3). The r
 section 4 are recommendations only: they move published numbers and the replay GIFs, which need
 re-rendering.
 
+*Note, 26 December 2026:* the numbers of sections 2 and 3 belong to the earlier bodies of the two animals.
+*Nanaimoteuthis* got a [new body](NANAIMOTEUTHIS_PROPORTIONS_2026_12.md) on 23 December and *Keuppia* a
+[new body](KEUPPIA_PROPORTIONS_2026_12.md) on 26 December. The passive arms of the new *Keuppia* no longer overlap
+(K4 and recommendation 2). At the trial's curl the moment arms of B and C still shrink but no longer reverse (K5), and
+the first three joints bend by 2 to 4° instead of standing still (K7). The creep is the same (K1 to K3 and
+recommendation 1). The [known issues](../KNOWN_ISSUES.md#marine-cephalopod-references--open-2026-12-cephalopod-physics-review)
+give the present numbers.
+
 ## Summary
 
 - **The pull request's API is sound.** Both environments pass the Gymnasium and SB3 checkers, reset

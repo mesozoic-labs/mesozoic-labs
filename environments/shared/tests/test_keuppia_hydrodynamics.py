@@ -24,9 +24,10 @@ def test_kutta_lift_matches_mujoco_and_does_no_work(motion):
     if motion == "rest":
         np.testing.assert_array_equal([native, normalized], 0.0)
     elif motion == "tow":
-        # At 2 cm/s the native denominator floor strongly suppresses vertical lift.
-        assert native[:, 2].sum() == pytest.approx(2.7818534e-5)
-        assert normalized[:, 2].sum() == pytest.approx(1.1578484e-3)
+        # At 2 cm/s the native denominator floor strongly suppresses vertical lift. The first sum
+        # comes from the mantle, the second to three fifths.
+        assert native[:, 2].sum() == pytest.approx(1.8041943e-5)
+        assert normalized[:, 2].sum() == pytest.approx(1.1228941e-3)
 
     generalized = np.zeros(model.nv)
     twist = np.empty(6)

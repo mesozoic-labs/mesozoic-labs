@@ -1,28 +1,60 @@
-"""Generate the life-size, fixed-base octopus and its three-tendon arm."""
+"""Generate the life-size, fixed-base octopus and its three-tendon arm. Its lengths stand in proportions.py.
+
+Run python -m examples.keuppia_levante.build with the test extras.
+"""
 
 from math import cos, pi, radians, sin
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
+from .proportions import (
+    ARM_ANGLES,
+    ARM_LENGTH_MM,
+    BODY_CENTER,
+    BODY_SEMI_AXES,
+    ROOT_RADIUS_MM,
+    arm_radius_mm,
+    arm_root,
+)
 from .surface import add_integument
 
 MODEL_PATH = Path(__file__).with_name("model.xml")
-ARM_LENGTH = 0.202
-ROOT_RADIUS = 0.005
+ARM_LENGTH = ARM_LENGTH_MM / 1000
+ROOT_RADIUS = ROOT_RADIUS_MM / 1000
 LINKS = 10
 LENGTH = ARM_LENGTH / LINKS
 ACTIVE_LINKS = 8
-# The resting fan is a display pose, not an inferred articulation of the fossil.
-ARM_ANGLES = (0, 58, 86, 116, 150, -105, -65, -31)
 CHANNELS = ("A", "B", "C")
+# A joint stands for the bending of the tissue along one link. A shorter piece of the same tissue bends less under the
+# same moment, so stiffness and damping go with one over the length of a link. The laws in add_arm hold for links of
+# 20.2 mm, and this factor carries them over to the present ones. The pulls of the dry trial in validate.py take it too.
+JOINT_SCALE = 0.0202 / LENGTH
 
 
 def numbers(*values: float) -> str:
     return " ".join(f"{value:.8g}" for value in values)
 
 
+def millimeters(*values: float) -> str:
+    """Lengths of the table in the meters of the MJCF."""
+    return numbers(*(value / 1000 for value in values))
+
+
 def arm_radius(distance: float) -> float:
-    return ROOT_RADIUS * (1.0 - 0.90 * distance / ARM_LENGTH)
+    return arm_radius_mm(1000 * distance) / 1000
+
+
+def rest_yaw(arm: int, link: int) -> float:
+    """Molded-in curl of a passive arm, mirrored between left and right. arm0 is molded straight.
+
+    The resting fan is a display pose, not an inferred articulation of the fossil.
+    """
+    if arm == 0 or link == 0:
+        return 0.0
+    side, pair = (1, arm) if arm < 4 else (-1, 7 - arm)
+    # The outer halves of neighboring arms curl in opposite directions.
+    turn = -1 if pair % 2 else 1
+    return side * (0.065 * sin(link * 0.7 + pair) + turn * 0.125 * max(0, link - 4))
 
 
 def guide(body: ET.Element, arm_point: str, x: float, radius: float) -> None:
@@ -33,14 +65,15 @@ def guide(body: ET.Element, arm_point: str, x: float, radius: float) -> None:
         )
 
 
-def add_arm(crown: ET.Element, arm: int, angle: int) -> None:
-    theta = radians(angle)
+def add_arm(crown: ET.Element, arm: int) -> None:
+    # Every arm points away from the mouth, except arm0. The arm of the trial points straight ahead, although its root
+    # stands 6.9 mm left of the midline.
     root = ET.SubElement(
         crown,
         "body",
         name=f"arm{arm}_root",
-        pos=numbers(-0.014 * (1 - cos(theta)), 0.018 * sin(theta), 0),
-        euler=numbers(0, 0, theta),
+        pos=millimeters(*arm_root(arm)),
+        euler=numbers(0, 0, 0 if arm == 0 else radians(ARM_ANGLES[arm])),
     )
     # Each path starts on the fixed fixture, upstream of the first bending joint.
     if arm == 0:
@@ -48,12 +81,15 @@ def add_arm(crown: ET.Element, arm: int, angle: int) -> None:
     parent = root
     for i in range(LINKS):
         radius = arm_radius((i + 0.5) * LENGTH)
-        # Passive arms have molded-in curls; arm 0 is molded straight.
-        rest_yaw = 0 if arm == 0 or i == 0 else 0.065 * sin(i * 0.7 + arm) + (-1) ** arm * 0.125 * max(0, i - 4)
         link = ET.SubElement(
-            parent, "body", name=f"arm{arm}_{i}", pos=numbers(LENGTH if i else 0, 0, 0), euler=numbers(0, 0, rest_yaw)
+            parent,
+            "body",
+            name=f"arm{arm}_{i}",
+            pos=numbers(LENGTH if i else 0, 0, 0),
+            euler=numbers(0, 0, rest_yaw(arm, i)),
         )
-        stiffness = 0.010 * (radius / ROOT_RADIUS) ** 3 + 0.00045
+        stiffness = JOINT_SCALE * (0.010 * (radius / ROOT_RADIUS) ** 3 + 0.00045)
+        damping = JOINT_SCALE * (0.0004 * radius / ROOT_RADIUS + 0.00002)
         for name, axis in (("yaw", "0 0 1"), ("pitch", "0 1 0")):
             ET.SubElement(
                 link,
@@ -62,7 +98,7 @@ def add_arm(crown: ET.Element, arm: int, angle: int) -> None:
                 axis=axis,
                 range="-.8 .8",
                 stiffness=numbers(stiffness),
-                damping=numbers(0.0004 * radius / ROOT_RADIUS + 0.00002),
+                damping=numbers(damping),
             )
         # Mass is assigned per segment from a tapered cylinder approximation.
         mass = pi * radius**2 * LENGTH * 1050
@@ -159,13 +195,14 @@ def build_model() -> ET.ElementTree:
         {"class": "visual"},
         name="mantle",
         type="ellipsoid",
-        pos="-.058 0 .019",
-        size=".056 .0315 .025",
+        pos=millimeters(*BODY_CENTER),
+        size=millimeters(*BODY_SEMI_AXES),
         group="3",
     )
-    ET.SubElement(crown, "site", name="mantle_rear", pos="-.114 0 .019")
-    for arm, angle in enumerate(ARM_ANGLES):
-        add_arm(crown, arm, angle)
+    rear = BODY_CENTER[0] - BODY_SEMI_AXES[0], *BODY_CENTER[1:]
+    ET.SubElement(crown, "site", name="mantle_rear", pos=millimeters(*rear))
+    for arm in range(len(ARM_ANGLES)):
+        add_arm(crown, arm)
     tendon = ET.SubElement(root, "tendon")
     actuator = ET.SubElement(root, "actuator")
     for channel in CHANNELS:
@@ -174,7 +211,7 @@ def build_model() -> ET.ElementTree:
             ET.SubElement(path, "site", site=f"guide_{point}_{channel}")
         # Negative gear maps a positive force command to a tensile force on the path.
         ET.SubElement(actuator, "motor", name=f"pull_{channel}", tendon=f"line_{channel}", gear="-1", ctrlrange="0 1.8")
-    add_integument(root, len(ARM_ANGLES), LINKS, 1000 * LENGTH, 1000 * ROOT_RADIUS)
+    add_integument(root, LINKS)
     ET.indent(root)
     return ET.ElementTree(root)
 

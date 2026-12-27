@@ -57,6 +57,12 @@ the command range is 0.16–0.32 m/s. The servo gains are 30,400/1,285 for the f
 force limits of 2,040 and 1,640 N·m. The archived hold controller holds 13 of 14 starts at 4 ms and all 14 at 1 ms on
 the new body. No controller has held 0.32 m/s on most starts, and no policy has trained on this body.
 
+**Body update, 2026-12-26.** *Keuppia* has a new body, with the lengths of its holotype (decision D-D90,
+[review](reviews/KEUPPIA_PROPORTIONS_2026_12.md)). Every measurement of the animal dated before this day belongs to the
+earlier body, that of commit `e9f6c797`. The net weight stays at 0.05%, which is 0.91 mN on 0.186 kg. The jet keeps its
+15 mN and the commands their 0.02–0.04 m/s. Observations and actions keep their layout of 340 and 4 numbers, but 280 of
+the 340 describe seven arms that now stand in other places. No policy has trained on this body.
+
 ## 1. The question and the answer
 
 The marine examples (`examples/nanaimoteuthis_haggarti`, the fin-swimming coleoid, and `examples/keuppia_levante`,

@@ -12,7 +12,7 @@ JET_N = 0.015
 TENDON_N = 0.16
 # Weight in water over weight in air. An unsourced assumption, not a density: it gives
 # the controller a sinking tendency well within the jet's hover ceiling, JET_N / (m g),
-# about 0.64%. Independent of the fin swimmer's value. See OPEN_WATER.md.
+# about 0.82%. Independent of the fin swimmer's value. See OPEN_WATER.md.
 NET_WEIGHT_FRACTION = 0.0005
 _HERE = Path(__file__).parent
 
@@ -55,14 +55,19 @@ def load_swimmer() -> mujoco.MjModel:
     ET.SubElement(sensors, "accelerometer", name="mantle_accel", site="imu")
     ET.SubElement(ET.SubElement(root, "keyframe"), "key", name="home")
 
-    # Model a flexible funnel by three effective lines of action sharing
-    # one force budget. Forward thrust acts between the centres of drag and mass. The
-    # offset lateral component steers. The upward line passes through
-    # the resting centre of mass so level trim is physically possible.
+    # Model a flexible funnel by three effective lines of action sharing one force budget. Their
+    # rule, for the rest pose and for the drag of the whole animal towed at 0.04 m/s:
+    # Forward thrust acts between the center of mass and the line of the forward drag, 55% of the
+    # way sideways (y) and 30% of the way in height (z).
+    # The lateral component steers. It acts at the height of the sideways drag (z), on the midline
+    # (y) and at least 40 mm ahead of the center of mass (x).
+    # The upward line passes through the center of mass, so level trim is physically possible.
+    # The places at x -18 and -5 mm are chosen. Another body needs new numbers here.
+    # test_keuppia_proportions.py measures them again.
     jet_axes = (
-        ("1 0 0", "-.018 .0047 .0125"),
-        ("0 1 0", "-.005 0 .00747"),
-        ("0 0 1", "-.046324 .001846 0"),
+        ("1 0 0", "-.018 -.0019 .0096"),
+        ("0 1 0", "-.005 0 .00606"),
+        ("0 0 1", "-.05266 -.000632 0"),
     )
     motors = root.find("actuator")
     assert motors is not None
@@ -75,6 +80,11 @@ def load_swimmer() -> mujoco.MjModel:
         ET.tostring(root, encoding="unicode"),
         assets={"still_seawater.xml": (_HERE.parent / "shared" / "still_seawater.xml").read_bytes()},
     )
+
+
+def trim_command(model: mujoco.MjModel) -> float:
+    """The constant `jet_vertical` command that carries the animal's weight in water."""
+    return float(-model.opt.gravity[2] * NET_WEIGHT_FRACTION * mujoco.mj_getTotalmass(model) / JET_N)
 
 
 #: Pull-only arm tendons and jet components, all commanded in newtons.
