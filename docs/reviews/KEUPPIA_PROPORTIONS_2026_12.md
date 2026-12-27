@@ -4,7 +4,7 @@
 
 The small octopus has a new body. Its lengths follow the holotype, the only fossil of this species known to us that shows the outline of body and arms. From the rear end to the eyes it measures 112 mm (98 mm before), and its arms measure 188 mm from the mouth (218.5 mm). The body is 50 mm wide (63 mm), an estimate for the living animal, which was narrower than the flattened fossil. Eight arms stand in four mirrored pairs, and each carries 196 suckers in two rows (102). The simulated swimmer weighs 186 g (239 g). In the tabletop trial the tip of the arm moves 124 mm (107 mm) and ends 1.7 mm from its start (1.3 mm). No policy has been trained on this body. Decision D-D90 in the [recipes plan](../BEHAVIOR_RECIPES_PLAN.md) records the change.
 
-![Previous and revised body at one scale, from the side and from above. A solid line shows the living mantle and head by the evidence, a dashed line the ellipsoid of the simulated body](keuppia_levante_2026_12/anatomy.png)
+![Previous and revised body at one scale, from the side and from above. A solid line shows the living mantle and head by the evidence, a dashed line the ellipsoid of the simulated body](keuppia_levante_2026_12/anatomy.webp)
 
 ## What is known and what is not
 
@@ -104,7 +104,7 @@ The arms keep their thickness of 10 mm at the first joint and their even taper t
 
 The lengths stand in one table, [`proportions.py`](../../examples/keuppia_levante/proportions.py). The simulated body and the drawn one both read it. [`test_keuppia_proportions.py`](../../environments/shared/tests/test_keuppia_proportions.py) measures both and holds them to the ranges of the evidence. Where the evidence gives no range, as for the ring on which the arms stand, it holds them to the value chosen here. The model has no plant revision. Its record is [`validation.json`](../../examples/keuppia_levante/validation.json), and a test now compares that file with a fresh run.
 
-![Both bodies from above, from the left, from the front and at an angle from above, then the head and eye, and the suckers around the mouth from below](keuppia_levante_2026_12/views.png)
+![Both bodies from above, from the left, from the front and at an angle from above, then the head and eye, and the suckers around the mouth from below](keuppia_levante_2026_12/views.webp)
 
 ## Decisions
 

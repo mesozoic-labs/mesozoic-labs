@@ -113,7 +113,7 @@ def detail(destination, revised):
     revised.photograph((1400, 730), *CLOSE_UP).reduce(OVERSAMPLE).save(destination, quality=90, method=6)
 
 
-def pairs(destination, previous, revised, rows, **options):
+def pairs(destination, previous, revised, rows):
     """Both bodies through the same cameras, one row for each."""
     sheet = Image.new("RGB", (1464, 152 + 374 * len(rows)), PAGE)
     draw = ImageDraw.Draw(sheet)
@@ -132,16 +132,16 @@ def pairs(destination, previous, revised, rows, **options):
     notes = "MuJoCo · Resting pose · Camera and lighting matched within each row"
     note = f"{notes} · Previous model at commit {BASE[:8]}"
     draw.text((36, sheet.height - 28), note, font=font(18), fill=MUTED)
-    sheet.save(destination, **options)
+    sheet.save(destination, quality=90, method=6)
 
 
 def comparison(destination, previous, revised):
     rows = {"Whole animal": WHOLE, "Head and eye": HEAD, "Arm crown from below": CROWN}
-    pairs(destination, previous, revised, rows, quality=90, method=6)
+    pairs(destination, previous, revised, rows)
 
 
 def views(destination, previous, revised):
-    pairs(destination, previous, revised, VIEWS, optimize=True)
+    pairs(destination, previous, revised, VIEWS)
 
 
 def outlines():
@@ -204,7 +204,7 @@ def anatomy(destination, previous, revised):
         for piece in strokes(np.array([(start, 1077), (start + 60, 1077)], dtype=float), broken, 13):
             draw.line(piece.ravel().tolist(), fill=EVIDENCE, width=3)
         draw.text((start + 76, 1066), words, font=font(18), fill=INK)
-    sheet.save(destination, optimize=True)
+    sheet.save(destination, quality=90, method=6)
 
 
 def main():
@@ -221,8 +221,8 @@ def main():
         publish(detail, site / "static/img/animals/keuppia_levante-detail.webp", revised, stage=site)
     figures = {
         "comparison": (comparison, MEDIA / "keuppia_levante-comparison.webp"),
-        "anatomy": (anatomy, FIGURES / "anatomy.png"),
-        "views": (views, FIGURES / "views.png"),
+        "anatomy": (anatomy, FIGURES / "anatomy.webp"),
+        "views": (views, FIGURES / "views.webp"),
     }
     if wanted := [figures[part] for part in PARTS if part in parts & figures.keys()]:
         with TemporaryDirectory() as history:
