@@ -16,13 +16,14 @@ DUTY = 0.76
 START = 1.0
 # Right hind, right fore, left hind, left fore, expressed in LEGS order.
 TOUCHDOWN = np.array((0.75, 0.25, 0.50, 0.0))
-# Before the first step the trunk sinks by SETTLE. The hind legs stand almost straight: with 0.04 the right knee runs past
-# its stop when this foot leaves the ground behind the hips for the first time.
+# Before the first step the trunk sinks by SETTLE. The hind legs stand almost straight: with 0.04 the right knee runs
+# past its stop when this foot leaves the ground behind the hips for the first time.
 SETTLE = 0.06
 # The trunk also moves back by ADVANCE before the first step, and forward again over the next ones. At rest the wrists
 # stand behind the shoulder joints: without this a start from a roll of 2 degrees brings a shoulder motor to its limit.
 ADVANCE = 0.05
-# The trunk swings this far toward the planted hind leg. With 0.10 the first steps leave the animal on two feet for moments.
+# The trunk swings this far toward the planted hind leg. With 0.10 the first steps leave the animal on two feet for
+# moments.
 SWAY = 0.09
 
 
@@ -39,7 +40,8 @@ class WalkController:
         self.motor = np.array([[model.actuator(f"{leg}_{name}").id for name in JOINTS] for leg in LEGS])
         self.rest = [resting_angles(leg) for leg in LEGS]
         self.mass = model.body_subtreemass[model.body("torso").id]
-        # Stiff enough for the weight of the legs: a hind foot that lands late leaves the animal on two feet for a moment.
+        # Stiff enough for the weight of the legs: a hind foot that lands late leaves the animal on two feet for a
+        # moment.
         self.kp = np.array([[16000, 13000, 10500, 4200]] * 2 + [[24500, 22000, 18500, 6000]] * 2)
         self.kd = np.array([[185, 160, 120, 45]] * 2 + [[385, 330, 255, 60]] * 2)
         self.previous = None

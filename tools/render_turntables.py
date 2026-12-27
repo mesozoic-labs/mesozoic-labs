@@ -303,7 +303,8 @@ def render(path, name, site):
             # Cards also need a static image. Fit the opening view to the card independently
             # of the larger margins that keep all angles of the orbit inside its frame.
             save_card(poster, (WIDTH, HEIGHT), card_dir / f"{name}.webp")
-        if name in {"tyrannosaurus_rex-anatomical", "velociraptor_mongoliensis-anatomical"}:
+        wide = "stegosaurus_stenops-anatomical", "tyrannosaurus_rex-anatomical", "velociraptor_mongoliensis-anatomical"
+        if name in wide:
             render_wide_card(model, data, options, view, card_dir / f"{name}.webp")
         if name == "triceratops-anatomical":
             render_adult_profile(model, data, options, card_dir)

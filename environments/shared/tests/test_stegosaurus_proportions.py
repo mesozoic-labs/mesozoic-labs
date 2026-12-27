@@ -14,7 +14,7 @@ Sources:
   the left hip blade and tail vertebrae 4 to 19. Each cut through trunk, neck, tail and legs is drawn round the bones of
   the mount, and so are the soles. At hips and shoulders the cuts of the model have more muscle than the outlines close
   round the bones. The outlines of plates and spikes come from the photographs of the same paper.
-- Plate 14, which was never found: that of the skeleton USNM 4934 in Gilmore 1914, doi:10.5479/si.03629236.89.i.
+- Plate 14, which was never found: that of the skeleton USNM 4934 in Gilmore 1914, doi:10.5962/bhl.title.63658.
 - Flesh of the tail: Mallison 2011, Palaeontologia Electronica 14 (2) 10A, for the relative Kentrosaurus.
 - Head: Lautenschlager et al. 2016, doi:10.1038/srep26495.
 - Soles and hooves: footprints in Mateus et al. 2011, doi:10.4202/app.2009.0055, Guillaume et al. 2022,
@@ -131,9 +131,9 @@ CUTS = {
     2.30: (1.050, 1.306, 0.212, 0.0429),
     2.42: (1.092, 1.338, 0.196, 0.0381),
 }
-#: Half widths of some of these cuts at shares of their height, from the belly to the back. They show the shelf of the hip
-#: blades under a back shaped like a roof, the narrower flank below it, and the upper edge of the shoulder blades. The
-#: cuts from 0.20 to 1.18 are all those with added muscle. Their widths are the model's own choice.
+#: Half widths of some of these cuts at shares of their height, from the belly to the back. They show the shelf of the
+#: hip blades under a back shaped like a roof, the narrower flank below it, and the upper edge of the shoulder blades.
+#: The cuts from 0.20 to 1.18 are all those with added muscle. Their widths are the model's own choice.
 SHARES = (0.1, 0.25, 0.5, 0.7, 0.8, 0.9)
 SHAPES = {
     -0.20: (0.2890, 0.4057, 0.5025, 0.3675, 0.2533, 0.1394),
@@ -291,8 +291,8 @@ EDGES = [
 CARRIERS = dict.fromkeys(range(1, 9), "neck") | dict.fromkeys(range(9, 14), "torso")
 CARRIERS |= {14: "tail_1", 15: "tail_2", 16: "tail_2", 17: "tail_3", 18: "tail_3", 19: "tail_4"}
 #: The front and the rear pair of tail spikes: tip of the left one, length of the bone, how much of it stands out of the
-#: hide, by how many degrees it rises and points outward from the tail, and its width from front to back and from side to
-#: side at 15, 50 and 90 percent of its length from the foot.
+#: hide, by how many degrees it rises and points outward from the tail, and its width from front to back and from side
+#: to side at 15, 50 and 90 percent of its length from the foot.
 SPIKES = {
     1: ((-2.599, 0.315, 1.756), 0.378, 0.365, 25, 57, ((0.090, 0.061), (0.056, 0.047), (0.029, 0.025))),
     2: ((-2.829, 0.226, 1.730), 0.348, 0.337, 28, 41, ((0.047, 0.052), (0.038, 0.038), (0.025, 0.022))),
@@ -324,7 +324,7 @@ PARTS = {
 }
 #: Share of the weight on the hind feet at rest: lowest, highest.
 HIND_LOAD = (0.61, 0.70)
-#: Share of critical damping in the joints of neck and tail, kept from the first version of the body.
+#: Share of critical damping in the joints of neck and tail. It is chosen.
 DAMPING_SHARE = {
     "neck_pitch": 0.37,
     "neck_yaw": 0.30,
@@ -335,8 +335,8 @@ DAMPING_SHARE = {
     "tail_3_pitch": 0.20,
     "tail_4_yaw": 0.42,
 }
-#: How far the hidden bodies may lie inside the hide and stand out of it. A row of ellipsoids cannot follow the hide more
-#: closely where two of them meet.
+#: How far the hidden bodies may lie inside the hide and stand out of it. A row of ellipsoids cannot follow the hide
+#: more closely where two of them meet.
 HIDDEN_WITHIN_M, HIDDEN_BEYOND_M = 0.20, 0.10
 MIRROR = np.array([1, -1, 1])
 
@@ -429,7 +429,7 @@ def cut_each_other(one, other):
 
 
 def flat(drawn, number):
-    """Triangles of one plate in its own axes, forward along its lower edge, up the blade and through it, and these axes."""
+    """Triangles of one plate in its own axes, and these axes: forward along its lower edge, up it and through it."""
     base, rise, *_ = PLATES[number - 1]
     blade = drawn[f"plate_{number:02d}"] - base
     # Through the blade its points spread least.
@@ -576,8 +576,8 @@ def test_added_muscle_moves_the_trunk_out_by_at_most_5_cm_and_nothing_lies_more_
 
 
 def test_no_upright_line_shows_on_the_trunk(model, standing, hide):
-    """The skin is shaded with smooth normals, and an upright line shows where they turn quickly along the body. In trial
-    shapes with a line of 5 cm or more they turned by at least 8.9 degrees per centimeter."""
+    """The skin is shaded with smooth normals, and an upright line shows where they turn quickly along the body. In
+    trial shapes with a line of 5 cm or more they turned by at least 8.9 degrees per centimeter."""
     scene = mujoco.MjvScene(model, maxgeom=1000)
     camera, everything = mujoco.MjvCamera(), mujoco.mjtCatBit.mjCAT_ALL
     mujoco.mjv_updateScene(model, standing, mujoco.MjvOption(), None, camera, everything, scene)
@@ -753,8 +753,8 @@ def test_plates_and_spikes_pass_each_other_and_stay_in_the_hide_up_to_every_stop
 def test_every_drawn_surface_is_closed_and_faces_outward(drawn):
     for name, triangles in drawn.items():
         assert np.linalg.det(triangles - triangles.mean(axis=(0, 1))).sum() > 0, name
-        # Every edge joins two triangles that run along it in opposite directions. Points may lie on each other where the
-        # pattern has a seam.
+        # Every edge joins two triangles that run along it in opposite directions. Points may lie on each other where
+        # the pattern has a seam.
         place = np.unique(triangles.reshape(-1, 3), axis=0, return_inverse=True)[1].reshape(-1, 3)
         edges = np.concatenate([place[:, [0, 1]], place[:, [1, 2]], place[:, [2, 0]]])
         there, back = (set(map(tuple, side)) for side in (edges, edges[:, ::-1]))
@@ -827,7 +827,7 @@ def test_the_hidden_shapes_of_the_legs_lie_inside_the_drawn_ones(model, standing
 
 
 def test_each_body_has_the_weight_of_its_flesh_bones_and_plates(model):
-    """The hand is lighter because the model has it straight ahead, and the evidence measures the box round a turned one."""
+    """The hand is lighter: it points straight ahead here, and the evidence measures the box round a turned one."""
     for body, weight in PARTS.items():
         assert model.body(body).mass[0] == pytest.approx(weight, rel=0.03, abs=0.7), body
 

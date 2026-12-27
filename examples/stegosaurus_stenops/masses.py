@@ -43,7 +43,8 @@ MIRROR = np.diag((1.0, -1.0, 1.0, 1.0))
 
 GRAVITY = 9.81
 # The weight beyond a sprung joint bends it down by this angle (2.3 degrees). Sideways a joint has a quarter of the
-# stiffness. The damping keeps the share of critical damping that each joint had in the first version of this body.
+# stiffness. DAMPING_SHARE is the damping of each joint as a share of its critical damping. All three are chosen: neck
+# and tail give way a little in the walk and come to rest again.
 SAG = 0.04
 SIDEWAYS = 0.25
 DAMPING_SHARE = {

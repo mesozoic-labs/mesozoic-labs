@@ -152,7 +152,9 @@ See [aquatic modeling](https://mesozoiclabs.com/docs/aquatic-models) to add a sw
 ### Scripted walks and historical results
 
 - [Stegosaurus](examples/stegosaurus_stenops/README.md) stands and walks under scripted control.
-  Run `python -m examples.stegosaurus_stenops` with a display.
+  Run `python -m examples.stegosaurus_stenops` with a display. Its
+  [review](docs/reviews/STEGOSAURUS_PROPORTIONS_2026_12.md) compares the model with the scanned
+  skeleton that it follows.
 - Watch the [adult Triceratops walk](examples/triceratops_horridus/README.md) under scripted control.
   Its [anatomical review](docs/reviews/TRICERATOPS_ADULT_PROPORTIONS_2026_12.md) compares the
   model with the fossil evidence and shows measured foot loads.

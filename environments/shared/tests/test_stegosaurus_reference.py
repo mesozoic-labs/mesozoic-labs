@@ -1,7 +1,10 @@
-"""Guard the published proportions, artifact and measured motion of the free-root example."""
+"""Check the proportions, the committed files and the measured motion of the free-standing example."""
+
+import json
 
 import mujoco
 import numpy as np
+import pytest
 
 from examples.stegosaurus_stenops.axial import ROOT_HEIGHT
 from examples.stegosaurus_stenops.build import MODEL_PATH, write_model
@@ -35,8 +38,8 @@ def test_specimen_geometry_and_distinct_footprints():
         fore = leg.endswith("f")
         proximal = np.linalg.norm(data.body(f"{leg}_upper").xpos - data.body(f"{leg}_lower").xpos)
         distal = np.linalg.norm(data.body(f"{leg}_lower").xpos - data.body(f"{leg}_foot").xpos)
-        # Distances between the joint centers on the scan of the skeleton. The first version of this body used the whole
-        # length of the bones instead: 0.450 and 0.312 in the foreleg, 0.868 and 0.498 in the hind leg.
+        # Distances between the joint centers, which were fitted to the joint ends of the scanned bones. The bones
+        # themselves have other lengths: 0.450 and 0.312 (upper arm and radius), 0.868 and 0.498 (thigh and shin).
         np.testing.assert_allclose((proximal, distal), (0.355, 0.3845) if fore else (0.767, 0.520), atol=0.001)
         # Exact plan-view bounding rectangle of the oriented sole ellipsoids in the neutral pose.
         assert np.all(model.geom_type[geom_ids] == mujoco.mjtGeom.mjGEOM_ELLIPSOID)
@@ -51,7 +54,6 @@ def test_specimen_geometry_and_distinct_footprints():
         # The fore foot is broader than long and much shorter than the hind foot.
         assert fore[1] > fore[0] and hind[0] > hind[1]
         assert 0.50 < fore[0] / hind[0] < 0.65
-        # The first version of this body had 0.37, with soles of 0.161 by 0.252 in front and 0.393 by 0.278 behind.
         assert 0.50 < np.prod(fore) / np.prod(hind) < 0.65
 
 
@@ -61,15 +63,30 @@ def test_reloading_a_planted_foot_does_not_count_a_second_step():
     np.testing.assert_array_equal(touchdowns(load, clearance), [1, 6])
 
 
+def values(record, path=""):
+    """Every single value of a nested record under the path of its names."""
+    if isinstance(record, dict | list):
+        entries = record.items() if isinstance(record, dict) else enumerate(record)
+        return {name: value for key, entry in entries for name, value in values(entry, f"{path}/{key}").items()}
+    return {path: record}
+
+
 def test_stegosaurus_can_stand_and_repeat_a_four_beat_walk():
-    result = run_validation(walk_seconds=14)
+    result = run_validation(walk_seconds=60)
     assert result["passed"], [label for label, ok in result["checks"].items() if not ok]
     # The checks ask for two feet on the ground. Three carry the animal at every moment of the steady walk.
     assert result["walk"]["min_loaded_feet"] >= 3
+    # validation.json is the record of this run, and the README quotes it. The tolerance allows for rounding on another
+    # processor: noise of 1e-9 in the masses and the stiffness moves the measures of the motion by less than 1e-9.
+    measured, record = values(result), json.loads(MODEL_PATH.with_name("validation.json").read_text(encoding="utf-8"))
+    assert measured.keys() == values(record).keys()
+    for name, value in values(record).items():
+        same = value if isinstance(value, str) else pytest.approx(value, rel=1e-6, abs=1e-6)
+        assert measured[name] == same, name
 
 
 def test_the_animal_stays_on_its_feet_when_the_walk_stops_in_the_middle_of_a_step():
-    """The trunk has to rise slowly after a stop. When it rose at once, the animal fell over after this one."""
+    """The trunk has to rise slowly after a stop. If it rises at once, the animal falls over after this one."""
     model = mujoco.MjModel.from_xml_path(str(MODEL_PATH))
     data = mujoco.MjData(model)
     mujoco.mj_forward(model, data)

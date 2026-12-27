@@ -361,6 +361,31 @@ def check(standing: dict, walk: dict) -> dict[str, bool]:
     }
 
 
+def proportions(model) -> dict[str, float]:
+    """Length, joint centers and center of mass in the pose of the model file. Forward counts from the hip joints."""
+    data = mujoco.MjData(model)
+    mujoco.mj_forward(model, data)
+    hip, knee, ankle, shoulder, elbow, wrist = (
+        data.body(f"{leg}_{part}").xpos for leg in ("lh", "lf") for part in ("upper", "lower", "foot")
+    )
+    snout, tail_tip, plate_apex = (data.site(name).xpos for name in ("snout", "tail_tip", "plate_apex"))
+    center = data.subtree_com[model.body("torso").id]
+    measures = {
+        "length_m": snout[0] - tail_tip[0],
+        "highest_plate_m": plate_apex[2],
+        "hip_height_m": hip[2],
+        "shoulder_height_m": shoulder[2],
+        "shoulder_forward_m": shoulder[0] - hip[0],
+        "hip_to_knee_m": np.linalg.norm(hip - knee),
+        "knee_to_ankle_m": np.linalg.norm(knee - ankle),
+        "shoulder_to_elbow_m": np.linalg.norm(shoulder - elbow),
+        "elbow_to_wrist_m": np.linalg.norm(elbow - wrist),
+        "center_of_mass_forward_m": center[0] - hip[0],
+        "center_of_mass_height_m": center[2],
+    }
+    return {name: float(value) for name, value in measures.items()}
+
+
 def run_validation(model_path=MODEL_PATH, *, walk_seconds: float = 20, roll_deg: float = 0.0):
     model = mujoco.MjModel.from_xml_path(str(model_path))
     stand_samples = trial(model, walking=False, seconds=5, roll_deg=roll_deg)
@@ -371,6 +396,7 @@ def run_validation(model_path=MODEL_PATH, *, walk_seconds: float = 20, roll_deg:
     return {
         "mujoco_version": mujoco.__version__,
         "mass_kg": mujoco.mj_getTotalmass(model),
+        "proportions": proportions(model),
         "initial_roll_deg": roll_deg,
         "standing": standing,
         "walk": walk,

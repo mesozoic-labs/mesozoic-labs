@@ -1,6 +1,6 @@
-"""The common look of the review pages of both octopuses: colors, fonts, headings, dashed lines and saving.
+"""The common look of review pages: colors, fonts, headings, dashed lines and saving.
 
-The render_review.py of Keuppia levante and that of Nanaimoteuthis haggarti draw their figures with it.
+The render_review.py of Keuppia levante, Nanaimoteuthis haggarti and Stegosaurus stenops draw their figures with it.
 """
 
 from pathlib import Path

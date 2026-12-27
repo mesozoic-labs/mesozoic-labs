@@ -21,6 +21,7 @@ from environments.shared.review_media import keep_ramps
         ("environments.tyrannosaurus_rex.scripts.render_review", ("film",)),
         ("examples.keuppia_levante.render_review", ("detail",)),
         ("examples.nanaimoteuthis_haggarti.render_review", ("detail",)),
+        ("examples.stegosaurus_stenops.render_review", ("film",)),
         ("examples.triceratops_horridus.render_review", ("trace.npz",)),
     ],
 )

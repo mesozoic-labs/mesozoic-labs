@@ -1,4 +1,4 @@
-"""Render the actual reference model and a time-stamped, contact-labelled walk."""
+"""Render the actual reference model and a time-stamped, contact-labeled walk."""
 
 from __future__ import annotations
 
@@ -49,11 +49,11 @@ def render_study(path, model, data, options):
     draw = ImageDraw.Draw(sheet)
     draw.text((34, 16), "Stegosaurus stenops", font=_font(36), fill=ink)
     draw.text((35, 65), "Anatomical reference    /    NHMUK PV R36730 scale", font=_font(20), fill=ink)
-    sheet.paste(_view(model, data, width, 490, camera((-1.16, 0, 1.22), 4.12, 77, -9), options), (0, 110))
+    sheet.paste(_view(model, data, width, 490, camera((-0.98, 0, 1.22), 4.12, 77, -9), options), (0, 110))
     views = (
-        ("Skull and beak", data.site("snout").xpos + [-0.17, 0, 0.07], 0.71, 108, -10),
-        ("Forefoot   /   manus", data.body("rf_foot").xpos + [0.03, 0, -0.12], 0.77, 137, -18),
-        ("Hindfoot   /   pes", data.body("rh_foot").xpos + [0.04, 0, -0.13], 0.77, 137, -18),
+        ("Head and beak", data.site("snout").xpos + [-0.17, 0, 0.07], 0.71, 108, -10),
+        ("Forefoot", data.body("rf_foot").xpos + [0.05, 0, -0.08], 0.70, 158, -18),
+        ("Hind foot", data.body("rh_foot").xpos + [0.05, 0, -0.10], 0.77, 145, -18),
     )
     for column, (label, target, distance, azimuth, elevation) in enumerate(views):
         x = column * 401
@@ -85,7 +85,7 @@ def render_walk(path, model, options, seconds=10):
             mujoco.mj_copyData(measured, model, data)
             mujoco.mj_forward(model, measured)
             sample = probe.sample(measured)
-            cam = camera((0.84 * sample.root[0] - 1.03, 0, 1.19), 4.25, 77, -8.5)
+            cam = camera((0.84 * sample.root[0] - 0.85, 0, 1.19), 4.25, 77, -8.5)
             renderer.update_scene(measured, camera=cam, scene_option=options)
             sheet = Image.new("RGB", (width, height + 164), "#f6f5ee")
             sheet.paste(Image.fromarray(renderer.render()), (0, 0))

@@ -13,7 +13,8 @@ from .axial import HIPS_X, ROOT_HEIGHT, drawn_hide, half_width, read_table, sect
 LEGS = ("lf", "rf", "lh", "rh")
 JOINTS = ("roll", "pitch", "flex", "ankle")
 # Least and greatest inside angle of elbow and knee in degrees. Both ends of the elbow and the bent end of the knee are
-# those of the relative Kentrosaurus (Mallison 2010, doi.org/10.1007/s00015-010-0024-2).
+# those of the relative Kentrosaurus (Mallison 2010, doi.org/10.1007/s00015-010-0024-2). Its knee straightens to 180
+# degrees. This one stops at 175, so that the knee does not lock.
 INSIDE_ANGLES = {"f": (60, 170), "h": (60, 175)}
 # Level cuts through the left legs at rest, from the uppermost one inside the trunk to the sole: height, half length
 # from front to back, half width, and how far the middle lies ahead of the line from joint to joint and beside it. Each
@@ -92,8 +93,8 @@ HOOVES = {
         (0.090, 0.080, 15, 0.072, 0.062, 0.044),
     ],
 }
-# Shape of every hoof from the middle of its bottom to its top: share of the height, rear end and front end in shares of the
-# length, and share of the width.
+# Shape of every hoof from the middle of its bottom to its top: share of the height, rear end and front end in shares of
+# the length, and share of the width.
 HOOF_RINGS = [
     (0.00, 0.40, 0.55, 0.12),
     (0.00, 0.25, 0.72, 0.48),
@@ -106,8 +107,8 @@ HOOF_RINGS = [
     (0.95, 0.14, 0.60, 0.58),
     (1.00, 0.24, 0.42, 0.28),
 ]
-# The hidden cushions that touch the ground: middle ahead of and beside wrist or ankle, and three half axes. Together they
-# are as long and wide as the sole: 0.195 by 0.290 m in front and 0.330 by 0.297 m behind.
+# The hidden cushions that touch the ground: middle ahead of and beside wrist or ankle, and three half axes. Together
+# they are as long and wide as the sole: 0.195 by 0.290 m in front and 0.330 by 0.297 m behind.
 CUSHIONS = {
     "f": {
         "pad0": (0.0025, -0.090, 0.055, 0.055, 0.040),
@@ -123,8 +124,8 @@ CUSHIONS = {
 }
 HOOF = ".255 .24 .19 1"
 VISUAL = {"contype": "0", "conaffinity": "0", "mass": "0", "group": "2"}
-# Heights between which each bone of a leg takes over the skin from the one above: trunk to upper arm or thigh, elbow or knee,
-# wrist or ankle.
+# Heights between which each bone of a leg takes over the skin from the one above: trunk to upper arm or thigh, elbow or
+# knee, wrist or ankle.
 SEAMS = {"f": ((1.13, 0.86), (0.66, 0.50), (0.235, 0.125)), "h": ((1.38, 1.08), (0.82, 0.63), (0.275, 0.145))}
 SOLE = {
     "contype": "2",
@@ -184,7 +185,10 @@ def segments(leg):
 
 
 def cuts(leg):
-    """Level cuts through a left leg at rest, upward from the sole: height, x and y of the middle, half length, half width."""
+    """Level cuts through a left leg at rest, upward from the sole.
+
+    Each has its height, x and y of its middle, half its length and half its width.
+    """
     level, length, width, ahead, beside = np.array(FORE_RINGS if leg.endswith("f") else HIND_RINGS)[::-1].T
     joint = np.array(morphology(leg)[0])
     upper, lower = segments(leg)
@@ -328,9 +332,10 @@ def _limb_skin(asset, leg, places):
 
 
 def _hoof_surface(leg, i):
-    """Closed surface of hoof number i of a foot, counted from the inner side: x and y from wrist or ankle, z from the ground.
+    """Closed surface of hoof number i of a foot, counted from the inner side.
 
-    It is low and blunt, steep in front, with a round back and edge. Its bottom follows the sole and shows below the skin.
+    Its x and y count from wrist or ankle, z from the ground. It is low and blunt, steep in front, with a round back and
+    edge. Its bottom follows the sole and shows below the skin.
     """
     x, y, turn, length, width, height = HOOVES[leg[1]][i]
     count = 18

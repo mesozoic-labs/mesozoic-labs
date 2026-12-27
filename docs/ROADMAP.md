@@ -532,7 +532,8 @@ Deepen the RL capabilities and expand the species roster.
     forward-attack species. Agent must orient its *rear* toward threats and
     swing the thagomizer, flipping the reward structure entirely.
   - **Unique biomechanics:**
-    - A rearward center of mass increases the share of weight supported by the hindlimbs
+    - The center of mass lies closer to the hips than to the shoulders, so the hindlimbs carry
+      about two thirds of the weight
     - Tail is the active weapon (unlike head-forward predators), requiring
       rotational/pivoting locomotion rather than linear sprinting
     - Tail mass contributes to turning inertia

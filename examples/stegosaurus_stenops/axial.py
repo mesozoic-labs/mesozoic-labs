@@ -1,12 +1,15 @@
 """Axial anatomy of the Stegosaurus reference animal, in meters and kilograms.
 
-The numbers describe one real skeleton, NHMUK PV R36730, in the neutral pose of the model: x points to the beak. Its bones
-were measured and scanned by Maidment, Brassey and Barrett 2015 (doi.org/10.1371/journal.pone.0138352). The flesh round
-them and the standing pose are estimates. How high the head and the end of the tail are held is chosen, and so is how
-much muscle fills the flanks round the front corners of the hip blades and the upper edges of the shoulder blades.
-Surface meshes follow the cuts of cross_sections.csv, the tables of the head and the plates of plate_outlines.csv. Simpler
-internal shapes follow the same cuts, carry the inertia and detect contact with the ground. The neck and tail respond to
-the walk through damped, sprung joints.
+The numbers describe the skeleton NHMUK PV R36730 in the neutral pose of the model: x points to the beak. Its bones were
+measured and scanned by Maidment, Brassey and Barrett 2015 (doi.org/10.1371/journal.pone.0138352). The scanned mount has
+replicas where bones are missing, among them tail vertebrae 4 to 19. Plate 14 was never found and follows another
+skeleton, USNM 4934. The flesh round the bones and the standing pose are estimates. How high the head and the end of the
+tail are held is chosen, and so is how much muscle fills the flanks round the front corners of the hip blades and the
+upper edges of the shoulder blades.
+
+Surface meshes follow the cuts of cross_sections.csv, the tables of the head and the plates of plate_outlines.csv.
+Simpler internal shapes follow the same cuts, carry the inertia and detect contact with the ground. The neck and tail
+respond to the walk through damped, sprung joints.
 """
 
 import csv
@@ -17,8 +20,9 @@ from xml.etree.ElementTree import Element, SubElement
 
 import numpy as np
 
-# The free torso rests at this height, and the hip joints stand at this x of the neutral pose. Fossil places are measured
-# forward from the hip joints: add HIPS_X to compare them with the numbers of this example. Heights are the same.
+# The free torso rests at this height, and the hip joints stand at this x of the neutral pose. Fossil places are
+# measured forward from the hip joints: add HIPS_X to compare them with the numbers of this example. Heights are the
+# same.
 ROOT_HEIGHT = 1.20
 HIPS_X = -0.62
 
@@ -34,7 +38,8 @@ def read_table(name):
 _header, CUTS = read_table("cross_sections.csv")
 LEVELS = np.array(_header[3:], float)
 CUTS[:, 0] += HIPS_X
-# The 19 plates: the median thickness across each at the shares BLADE_LEVELS of its height, and the points round its edge.
+# The 19 plates: the median thickness across each at the shares BLADE_LEVELS of its height, and the points round its
+# edge.
 _header, _plates = read_table("plate_outlines.csv")
 BLADE_LEVELS = np.array(_header[1:7], float)
 THICKNESS, OUTLINES = _plates[:, 1:7], _plates[:, 7:].reshape(len(_plates), -1, 2)
@@ -92,8 +97,8 @@ FACE = [
     ("naris", 2.145, 1.115, 0.0010, (0.0083, 0.0030, 0.0072), 58, "nostril"),
 ]
 TAIL_TIP = (-3.505, 0.0, 1.529)
-# Each joint of neck and tail lies midway between the centers of two vertebrae in the standing pose: the last of the neck
-# and the first of the back, and tail vertebrae 5 and 6, 14 and 15, 24 and 25, 32 and 33. The mounted skeleton has
+# Each joint of neck and tail lies midway between the centers of two vertebrae in the standing pose: the last of the
+# neck and the first of the back, and tail vertebrae 5 and 6, 14 and 15, 24 and 25, 32 and 33. The mounted skeleton has
 # replicas of tail vertebrae 4 to 19.
 NECK_JOINT = (0.835, 0.0, 1.168)
 TAIL_JOINTS = [(-1.110, 0.0, 1.582), (-1.759, 0.0, 1.615), (-2.469, 0.0, 1.590), (-2.899, 0.0, 1.572)]
@@ -309,8 +314,8 @@ def _soften(stations):
     return np.column_stack((xs, soft[:, :2], widths))
 
 
-# One outline from tail to beak, open at the mouth. The closed outline also holds the lower jaw and the mouth: it gives the
-# head its weight and its hidden body.
+# One outline from tail to beak, open at the mouth. The closed outline also holds the lower jaw and the mouth: it gives
+# the head its weight and its hidden body.
 HIDE = np.vstack((CUTS, _head(SKULL)))
 CLOSED = np.vstack((CUTS, _head([(x, w, min(low, _profile(DENTARY, x)[1]), high) for x, w, low, high in SKULL])))
 
@@ -336,10 +341,10 @@ def drawn_hide():
 def _ring(cut, points):
     """Points (y, z) round one cut, from the top over the left side.
 
-    Skin rounds the corners of the cut: each point is the mean of 1.5 percent of the way round on both sides of it. A second
-    round gives back what the first one takes off broad bends. What is still missing at the ridge, the belly and the widest
-    place comes back there, so height and greatest width stay exact. The points stand closer together where the outline
-    bends.
+    Skin rounds the corners of the cut: each point is the mean of 1.5 percent of the way round on both sides of it. A
+    second round gives back what the first one takes off broad bends. What is still missing at the ridge, the belly and
+    the widest place comes back there, so height and greatest width stay exact. The points stand closer together where
+    the outline bends.
     """
     bottom, top, *widths = cut
     y = np.concatenate(([0], widths[::-1], [0]))
@@ -493,7 +498,8 @@ def _proxy(body, name, part, origin):
     """A hidden ellipsoid carries the flesh of one stretch of the body and touches the ground in its place.
 
     It stands at the center of mass of this flesh and lies along the line through the middles of its cuts. It is as long
-    as an ellipsoid with the same spread of mass along the body, and as wide and high as the closed outline at its center.
+    as an ellipsoid with the same spread of mass along the body, and as wide and high as the closed outline at its
+    center.
     """
     slope = atan(part.spread[0, 2] / part.spread[0, 0])
     bottom, top, *widths = section(CLOSED, part.center[0])
@@ -535,9 +541,9 @@ def _hinge(body, name, axis, spring, limit):
 def _blade(thickness, outline):
     """Closed surface of one plate in its own plane, x forward and y up, with half its thickness on each side as z.
 
-    The scanned bones grow thicker with the square root of the distance from their edge, so the edge is thin and round. One
-    factor for each height brings the median across the plate to the thickness measured there. It grows toward the foot,
-    where the bones swell.
+    The scanned bones grow thicker with the square root of the distance from their edge, so the edge is thin and round.
+    One factor for each height brings the median across the plate to the thickness measured there. It grows toward the
+    foot, where the bones swell.
     """
     onward = np.roll(outline, -1, axis=0)
 
@@ -615,7 +621,7 @@ def spike_surface(pair, side):
 
 
 def add_axial(asset: Element, torso: Element, parts, springs) -> None:
-    """Populate the free torso at (0, 0, ROOT_HEIGHT); the axial joints are passive. Parts and springs: see masses.py."""
+    """Populate the free torso at (0, 0, ROOT_HEIGHT). The axial joints are passive. Parts, springs: see masses.py."""
     root = np.array((0.0, 0.0, ROOT_HEIGHT))
     _materials(asset)
     for name in ("pelvis", "ribs", "chest"):
@@ -659,8 +665,8 @@ def add_axial(asset: Element, torso: Element, parts, springs) -> None:
         if i == 13:
             _site(body, "plate_apex", vertices[np.argmax(vertices[:, 2])] - origin)
 
-    # The plates of the trunk are weighed together in one hidden ellipsoid with their center of mass and their spread along
-    # the three axes. The plates of neck and tail and the spikes carry their own weight.
+    # The plates of the trunk are weighed together in one hidden ellipsoid with their center of mass and their spread
+    # along the three axes. The plates of neck and tail and the spikes carry their own weight.
     armor = parts["trunk_armour_inertia"]
     SubElement(
         torso,
