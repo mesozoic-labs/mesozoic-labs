@@ -363,7 +363,7 @@ def _inertial(body, part, joint):
         body,
         "inertial",
         pos=_vector(part.center - joint),
-        mass=f"{part.mass:.7g}",
+        mass=f"{part.mass:.8g}",
         fullinertia=_vector((*np.diag(inertia), inertia[0, 1], inertia[0, 2], inertia[1, 2])),
     )
 

@@ -2,7 +2,8 @@
 
 The numbers describe one real skeleton, NHMUK PV R36730, in the neutral pose of the model: x points to the beak. Its bones
 were measured and scanned by Maidment, Brassey and Barrett 2015 (doi.org/10.1371/journal.pone.0138352). The flesh round
-them and the standing pose are estimates; how high the head and the end of the tail are held is chosen.
+them and the standing pose are estimates. How high the head and the end of the tail are held is chosen, and so is how
+much muscle fills the flanks round the front corners of the hip blades and the upper edges of the shoulder blades.
 Surface meshes follow the cuts of cross_sections.csv, the tables of the head and the plates of plate_outlines.csv. Simpler
 internal shapes follow the same cuts, carry the inertia and detect contact with the ground. The neck and tail respond to
 the walk through damped, sprung joints.
@@ -163,7 +164,7 @@ def _mesh(asset, body, name, vertices, faces, material, uv=None, mass=0.0):
         mesh=name,
         material=material,
         group="1",
-        mass=f"{mass:.7g}",
+        mass=f"{mass:.8g}",
         contype="0",
         conaffinity="0",
     )
@@ -250,9 +251,8 @@ def section(stations, x):
     """One row of a table at x: interpolated, and averaged over 15 mm to both sides as far as the table reaches.
 
     The first column of a table is x, and the others can be anything that changes along it. In the tables of the body a
-    row is one cut: lowest and highest point, and the half widths at LEVELS. There the mean rounds the front corner of
-    the hip blades to the soft shoulder that skin makes of it. The legs use it for their level cuts, with the height in
-    the place of x.
+    row is one cut: lowest and highest point, and the half widths at LEVELS. There the mean softens the bends that the
+    interpolation leaves at the cuts. The legs use it for their level cuts, with the height in the place of x.
     """
     reach = min(0.015, x - stations[0][0], stations[-1][0] - x)
     return (_profile(stations, x - reach) + 2 * _profile(stations, x) + _profile(stations, x + reach)) / 4
@@ -288,10 +288,10 @@ def _head(stations):
 def _soften(stations):
     """The cuts of tail, trunk and neck for the drawn skin.
 
-    The cuts were drawn one by one round the bones, and between two of them the corners of both show as small ridges. Skin
-    runs on smoothly, so each cut here is a mean over a twelfth of its height to both sides along the body. The second and
-    the third round give back most of what the first one takes off the hip blades. The greatest width of a cut stays the
-    same.
+    Most cuts were drawn one by one round the bones, and between two of them the corners of both show as small ridges.
+    Skin runs on smoothly, so each cut here is a mean over a twelfth of its height to both sides along the body. The
+    second and the third round give back most of what the first one takes off the hip blades. The greatest width of a
+    cut stays the same.
     """
     xs = np.array(slices(stations, TAIL_TIP[0], HEAD, 0.004))
     cuts = np.array([_profile(stations, x) for x in xs])
@@ -505,7 +505,7 @@ def _proxy(body, name, part, origin):
         pos=_vec(part.center - origin),
         euler=_vec((0, -slope, 0)),
         size=_vec((sqrt(5 * part.spread[0, 0]) / cos(slope), max(widths), (top - bottom) / 2 * cos(slope))),
-        mass=f"{part.mass:.7g}",
+        mass=f"{part.mass:.8g}",
         group="3",
         rgba="0 0 0 0",
         contype="2",
@@ -669,7 +669,7 @@ def add_axial(asset: Element, torso: Element, parts, springs) -> None:
         type="ellipsoid",
         pos=_vec(armor.center - root),
         size=_vec(np.sqrt(5 * np.diag(armor.spread))),
-        mass=f"{armor.mass:.7g}",
+        mass=f"{armor.mass:.8g}",
         contype="0",
         conaffinity="0",
         group="3",

@@ -3,16 +3,17 @@
 Meters, kilograms and degrees. x points forward from the hip joints, y to the left and z up from the ground. Each
 proportion has its best value and the lowest and highest one that the evidence allows. The distances between two joints
 of a leg and the size of plates and spikes are measured on the bones. The standing pose, the flesh and the places that
-depend on them are estimates. How high the head and the tail are held, how deep the belly hangs, on which side and how
-far outward each plate leans, and what shows of the eyes: all this is chosen. Plates and spikes are drawn without their
-horn.
+depend on them are estimates. How high the head and the tail are held, how deep the belly hangs, how much muscle softens
+the corners of the hip blades and the upper edges of the shoulder blades, on which side and how far outward each plate
+leans, and what shows of the eyes: all this is chosen. Plates and spikes are drawn without their horn.
 
 Sources:
 
 - Bones, surface scan of the mounted skeleton, and all places taken from it: Maidment, Brassey and Barrett 2015,
   doi:10.1371/journal.pone.0138352. Several bones of the mount are replicas, among them the left foreleg, both hands,
   the left hip blade and tail vertebrae 4 to 19. Each cut through trunk, neck, tail and legs is drawn round the bones of
-  the mount, and so are the soles. The outlines of plates and spikes come from the photographs of the same paper.
+  the mount, and so are the soles. At hips and shoulders the cuts of the model have more muscle than the outlines close
+  round the bones. The outlines of plates and spikes come from the photographs of the same paper.
 - Plate 14, which was never found: that of the skeleton USNM 4934 in Gilmore 1914, doi:10.5479/si.03629236.89.i.
 - Flesh of the tail: Mallison 2011, Palaeontologia Electronica 14 (2) 10A, for the relative Kentrosaurus.
 - Head: Lautenschlager et al. 2016, doi:10.1038/srep26495.
@@ -73,8 +74,8 @@ PROPORTIONS = {
     "width of the head": (0.184, 0.176, 0.196, 0.005),
     "highest plate above the ground": (2.38, 2.30, 2.45, 0.01),
     # The published weight of this animal is the lowest of the range. The two published bodies have their center of mass
-    # 0.381 and 0.428 ahead of the hip joints and 0.134 and 0.178 below them. The flesh of the cuts below gives the values
-    # here with the published densities.
+    # 0.381 and 0.428 ahead of the hip joints and 0.134 and 0.178 below them. The flesh close round the bones gives the
+    # values here with the published densities. The muscle added to it moves them by about 1 mm.
     "weight": (1560, 1560, 2120, 0.01),
     "each hind limb": (91, 53, 109, 1),
     "each forelimb": (41, 36, 41, 1),
@@ -82,7 +83,8 @@ PROPORTIONS = {
     "center of mass ahead of the hip joints": (0.383, 0.38, 0.43, 0.005),
     "center of mass below the hip joints": (0.234, 0.13, 0.25, 0.005),
 }
-#: Cuts through tail, trunk and neck at x: lowest and highest point, greatest width, area in square meters.
+#: Cuts through tail, trunk and neck at x: lowest and highest point, greatest width, area in square meters. Where muscle
+#: was added, width and area are the model's own choice. OUTLINES below has these cuts without it.
 CUTS = {
     -2.83: (1.507, 1.549, 0.040, 0.0013),
     -2.60: (1.474, 1.594, 0.072, 0.0071),
@@ -101,17 +103,23 @@ CUTS = {
     -0.20: (1.055, 1.895, 1.004, 0.5706),
     -0.08: (1.010, 1.890, 1.064, 0.6710),
     0.05: (0.965, 1.852, 1.024, 0.6945),
-    0.20: (0.905, 1.828, 0.956, 0.7244),
-    0.32: (0.862, 1.814, 1.140, 0.8291),
-    0.42: (0.832, 1.807, 1.290, 0.9070),
-    0.50: (0.812, 1.799, 1.322, 0.9308),
-    0.57: (0.796, 1.791, 1.170, 0.8919),
-    0.66: (0.778, 1.777, 1.046, 0.8491),
+    # From here to 0.66 body wall and thigh muscles fill the hollow flank behind and ahead of the front corner of the
+    # hip blade, so that the corner is blunt. The cuts at 0.465, 0.535 and 0.62 were added to bend the skin evenly.
+    0.20: (0.905, 1.828, 1.027, 0.7493),
+    0.32: (0.862, 1.814, 1.148, 0.8488),
+    0.42: (0.832, 1.807, 1.283, 0.9296),
+    0.465: (0.820, 1.803, 1.315, 0.9451),
+    0.50: (0.812, 1.799, 1.318, 0.9446),
+    0.535: (0.804, 1.795, 1.284, 0.9347),
+    0.57: (0.796, 1.791, 1.229, 0.9167),
+    0.62: (0.786, 1.784, 1.131, 0.8852),
+    0.66: (0.778, 1.777, 1.064, 0.8627),
     0.80: (0.752, 1.744, 1.016, 0.7915),
-    0.95: (0.728, 1.706, 0.976, 0.7511),
-    1.02: (0.719, 1.678, 0.956, 0.7308),
-    1.10: (0.708, 1.646, 0.932, 0.7145),
-    1.18: (0.702, 1.605, 0.898, 0.6682),
+    # From here to 1.18 a little muscle softens the upper edge of the shoulder blade. The greatest widths stay.
+    0.95: (0.728, 1.706, 0.976, 0.7549),
+    1.02: (0.719, 1.678, 0.956, 0.7356),
+    1.10: (0.708, 1.646, 0.932, 0.7173),
+    1.18: (0.702, 1.605, 0.898, 0.6693),
     1.25: (0.696, 1.570, 0.868, 0.6137),
     1.38: (0.700, 1.480, 0.772, 0.4938),
     1.50: (0.730, 1.392, 0.620, 0.3344),
@@ -124,14 +132,56 @@ CUTS = {
     2.42: (1.092, 1.338, 0.196, 0.0381),
 }
 #: Half widths of four of these cuts at shares of their height, from the belly to the back. They show the shelf of the hip
-#: blades under a back shaped like a roof, the narrower flank below it, and the upper edge of the shoulder blades.
+#: blades under a back shaped like a roof, the narrower flank below it, and the upper edge of the shoulder blades. Those
+#: at 0.50 and 1.10 include the added muscle.
 SHARES = (0.1, 0.25, 0.5, 0.7, 0.8, 0.9)
 SHAPES = {
     -0.20: (0.2890, 0.4057, 0.5025, 0.3675, 0.2533, 0.1394),
-    0.50: (0.3966, 0.4773, 0.5438, 0.6596, 0.5869, 0.3110),
-    1.10: (0.3128, 0.4311, 0.4608, 0.4139, 0.4093, 0.3428),
+    0.50: (0.3966, 0.4791, 0.5738, 0.6589, 0.5871, 0.3110),
+    1.10: (0.3128, 0.4311, 0.4612, 0.4253, 0.4132, 0.3428),
     1.25: (0.2853, 0.3962, 0.4318, 0.3897, 0.3506, 0.3076),
 }
+#: The trunk without added muscle: outlines drawn close round the bones at x, as half widths in millimeters at LEVELS of
+#: the height. The heights are those of CUTS, and between two of these cuts each outline changes evenly.
+LEVELS = np.r_[0, 0.01, np.arange(1, 40) / 40, 0.99, 1]
+OUTLINES = {
+    -0.45: (0, 70, 113, 152, 176, 197, 215, 230, 242, 254, 263, 272, 280, 286, 291, 294, 297, 299, 300, 297, 293, 287,
+            280, 272, 263, 253, 241, 230, 217, 203, 189, 174, 160, 146, 132, 117, 102, 88, 72, 54, 31, 14, 0),
+    -0.32: (0, 96, 150, 195, 225, 250, 270, 287, 303, 318, 332, 345, 358, 369, 379, 389, 398, 403, 408, 411, 413, 415,
+            411, 404, 391, 377, 360, 340, 320, 298, 277, 255, 233, 211, 189, 167, 144, 122, 99, 73, 40, 17, 0),
+    -0.20: (0, 129, 174, 224, 260, 289, 314, 337, 356, 374, 390, 406, 420, 433, 446, 457, 468, 477, 486, 492, 498, 502,
+            501, 496, 488, 472, 452, 426, 397, 368, 338, 310, 281, 253, 225, 196, 167, 139, 111, 80, 43, 18, 0),
+    -0.08: (0, 154, 230, 296, 338, 367, 390, 407, 421, 433, 444, 454, 464, 473, 482, 490, 498, 505, 512, 519, 525, 531,
+            532, 531, 529, 522, 509, 488, 458, 425, 388, 356, 324, 291, 256, 222, 188, 156, 122, 86, 45, 19, 0),
+    0.05: (0, 125, 198, 271, 317, 352, 376, 395, 410, 424, 435, 445, 454, 462, 469, 476, 483, 489, 494, 500, 505, 509,
+           511, 512, 512, 512, 511, 507, 497, 483, 466, 439, 408, 373, 332, 291, 248, 205, 164, 120, 67, 29, 0),
+    0.20: (0, 166, 237, 303, 343, 372, 392, 408, 420, 429, 437, 443, 448, 452, 455, 458, 460, 462, 464, 466, 469, 471,
+           473, 476, 478, 478, 477, 476, 474, 470, 462, 449, 432, 408, 377, 339, 295, 248, 198, 151, 92, 44, 0),
+    0.32: (0, 170, 246, 322, 365, 394, 415, 432, 445, 455, 463, 468, 474, 478, 481, 485, 488, 491, 495, 499, 504, 510,
+           516, 526, 536, 546, 555, 563, 567, 568, 558, 543, 521, 491, 448, 393, 336, 280, 226, 170, 105, 50, 21),
+    0.42: (0, 164, 256, 330, 372, 402, 425, 440, 452, 462, 469, 476, 480, 485, 489, 494, 498, 504, 512, 521, 532, 545,
+           560, 578, 597, 614, 629, 638, 644, 642, 635, 615, 582, 540, 488, 425, 362, 302, 244, 185, 117, 60, 22),
+    0.50: (0, 151, 243, 321, 364, 397, 418, 435, 450, 461, 470, 477, 483, 488, 493, 497, 502, 507, 514, 521, 532, 544,
+           558, 576, 594, 615, 632, 646, 656, 660, 657, 645, 624, 587, 527, 453, 379, 311, 250, 191, 126, 70, 23),
+    0.57: (0, 165, 249, 321, 364, 395, 418, 438, 454, 468, 478, 486, 493, 499, 503, 507, 511, 516, 523, 531, 540, 549,
+           559, 568, 575, 581, 584, 582, 574, 562, 546, 521, 493, 462, 425, 386, 343, 297, 247, 192, 128, 71, 0),
+    0.66: (0, 153, 237, 310, 354, 388, 414, 436, 454, 469, 481, 490, 497, 503, 508, 512, 515, 518, 520, 521, 522, 523,
+           522, 520, 516, 511, 504, 496, 485, 472, 459, 443, 425, 406, 383, 359, 330, 298, 261, 217, 156, 97, 0),
+    0.80: (0, 119, 183, 253, 302, 341, 372, 399, 421, 440, 456, 469, 481, 490, 496, 502, 505, 507, 508, 507, 505, 503,
+           499, 494, 488, 481, 473, 463, 453, 441, 428, 413, 396, 378, 357, 334, 308, 278, 242, 199, 139, 87, 0),
+    0.95: (0, 115, 178, 246, 293, 331, 361, 387, 408, 426, 441, 454, 464, 472, 479, 484, 486, 488, 488, 487, 485, 482,
+           478, 473, 468, 461, 453, 444, 434, 423, 410, 396, 380, 363, 343, 321, 296, 268, 234, 192, 135, 85, 0),
+    1.02: (4, 112, 174, 240, 286, 322, 352, 377, 398, 416, 431, 443, 453, 462, 468, 472, 476, 477, 477, 476, 475, 472,
+           468, 464, 458, 452, 444, 436, 428, 420, 414, 411, 408, 402, 380, 336, 296, 264, 230, 189, 134, 86, 19),
+    1.10: (0, 103, 168, 232, 277, 313, 342, 366, 387, 405, 419, 431, 442, 450, 456, 461, 463, 465, 466, 465, 463, 461,
+           458, 453, 448, 442, 435, 427, 419, 414, 410, 410, 410, 409, 405, 395, 377, 343, 267, 192, 133, 94, 19),
+    1.18: (5, 100, 161, 222, 265, 299, 326, 350, 370, 387, 401, 413, 423, 431, 437, 442, 445, 448, 448, 448, 447, 445,
+           443, 439, 435, 430, 423, 416, 408, 402, 397, 393, 391, 389, 384, 376, 363, 344, 297, 243, 166, 103, 19),
+    1.25: (0, 110, 158, 212, 253, 285, 312, 335, 354, 371, 384, 396, 406, 414, 421, 426, 430, 432, 434, 434, 433, 432,
+           430, 427, 423, 418, 413, 406, 398, 390, 380, 371, 362, 351, 341, 333, 324, 308, 261, 191, 136, 91, 18),
+    1.38: (0, 232, 266, 281, 295, 302, 309, 316, 322, 330, 340, 350, 359, 367, 373, 378, 382, 384, 385, 386, 385, 384,
+           382, 379, 376, 372, 368, 362, 355, 344, 334, 323, 311, 297, 281, 264, 244, 221, 193, 159, 113, 74, 16),
+}  # fmt: skip
 #: The drawn parts of the head, and cuts through all of them at x: lowest and highest point, greatest width, area in
 #: square meters. From 2.62, the corner of the mouth, the area is that of both jaws with the free mouth between them,
 #: out of the two tables of the evidence. These end before 2.815, so the last area is that of the drawn horn.
@@ -404,6 +454,18 @@ def cut(hide, x):
     return bottom, top, np.ptp(ends[..., 0]), np.abs(y1 * z2 - y2 * z1).sum() / 2
 
 
+def stands_out(one, other):
+    """How far one closed outline stands out of another. Each is given by the two ends of all its lines."""
+    start, along = other[:, 0], other[:, 1] - other[:, 0]
+    points = one.reshape(-1, 1, 2) - start
+    share = np.clip((points * along).sum(axis=-1) / np.maximum((along**2).sum(axis=-1), 1e-12), 0, 1)
+    away = np.linalg.norm(points - share[..., None] * along, axis=-1).min(axis=1)
+    # A level ray from a point outside crosses the other outline an even number of times.
+    crosses = (points[..., 1] >= 0) != (points[..., 1] >= along[:, 1])
+    ahead = (along[:, 0] * points[..., 1] > along[:, 1] * points[..., 0]) == (along[:, 1] > 0)
+    return away[(crosses & ahead).sum(axis=1) % 2 == 0].max(initial=0)
+
+
 def inside_angle(data, leg):
     upper, middle, lower = (data.body(f"{leg}_{part}").xpos for part in ("upper", "lower", "foot"))
     thigh, shin = upper - middle, lower - middle
@@ -485,6 +547,18 @@ def test_hips_and_shoulders_have_the_shape_of_the_bones_under_them(hide, x):
     for share, width in zip(SHARES, SHAPES[x], strict=True):
         across = edge_crossings(ends[:, 0], ends[:, 1], 1, bottom + share * (top - bottom))
         assert across[:, 0].max() == pytest.approx(width, abs=0.012), share
+
+
+def test_added_muscle_moves_the_trunk_out_by_at_most_5_cm_and_nothing_lies_more_than_1_cm_inside(hide):
+    """Measured square to the outlines close round the bones, at every centimeter from the tail to the neck."""
+    table = np.array([(*CUTS[x][:2], *np.divide(widths, 1000)) for x, widths in OUTLINES.items()])
+    for x in np.arange(-45, 139) / 100:
+        bottom, top, *widths = (np.interp(x, list(OUTLINES), column) for column in table.T)
+        left = np.column_stack((widths, bottom + LEVELS * (top - bottom)))
+        around = np.concatenate((left, left[::-1] * (-1, 1)))
+        close = np.stack((around, np.roll(around, -1, axis=0)), axis=1)
+        ends = transverse_section(hide, x)[..., 1:]
+        assert stands_out(ends, close) <= 0.05 and stands_out(close, ends) <= 0.01, f"{x:.2f}"
 
 
 @pytest.mark.parametrize("x", HEAD)
