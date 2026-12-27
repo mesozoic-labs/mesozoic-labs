@@ -29,7 +29,7 @@ These features of the earlier body (commit `e9f6c797`) disagree with the fossils
 - **Arms inside each other.** At rest, six pairs of links of neighboring arms overlapped by up to 1.9 mm.
 - **Suckers.** Each arm carried 102 of them. The estimate is 196 (132 to 282). At 90 mm from the mouth they were 3.3 mm wide, and the estimate is 2.0 mm, 30% either way. The size of the largest ones agreed with the estimate.
 - **Eye opening.** It was 5.4 mm high. Living octopuses suggest 8 mm (6 to 10).
-- **Funnel.** About 10 mm of it stood outside the body. Living octopuses suggest 21 mm (13 to 34).
+- **Funnel.** About 10 mm of it stood outside the body, and nearly all of that lay inside the base of an arm. Living octopuses suggest a free funnel of 21 mm (13 to 34).
 
 The thickness of the arms, the narrowest place of the body and the pupil were inside their ranges.
 
@@ -89,7 +89,7 @@ The sources disagree on two points. The original description is said to call the
 | Sucker 90 mm from the mouth | 3.3 mm wide | 2.0 mm wide |
 | Eye opening, width × height | 9.8 × 5.4 mm | 10.8 × 8.2 mm |
 | Pupil, width × height in the middle | 8.2 × 1.4 mm | 7.2 × 1.2 mm |
-| Funnel outside the body | 10 mm | 20 mm |
+| Funnel outside the body | 10 mm, nearly all inside an arm | 20 mm |
 | Simulated ellipsoid of mantle and head | 112 × 63 × 50 mm, 185 cm³ | 128 × 50 × 42 mm, 141 cm³ |
 | Mass of mantle and head / one arm | 189 / 6.2 g | 144 / 5.2 g |
 | Mass of the whole swimmer | 239 g | 186 g |
