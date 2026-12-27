@@ -27,9 +27,13 @@ CEPHALOPOD_VIEWS = {
     "nanaimoteuthis_haggarti-anatomical": (226, -24),
     "keuppia_levante-robot": (113, -32),
 }
-# The suckers and arm tips of the one animal and the feathers of the other are finer than a pixel. Each frame is
-# rendered at twice its size and averaged, so that they do not flicker as the animal turns.
-OVERSAMPLE = {"nanaimoteuthis_haggarti-anatomical": 2, "velociraptor_mongoliensis-anatomical": 2}
+# The suckers and arm tips of the two octopuses and the feathers of the Velociraptor are finer than a pixel. Each frame
+# is rendered at twice its size and averaged, so that they do not flicker as the animal turns.
+OVERSAMPLE = {
+    "keuppia_levante-robot": 2,
+    "nanaimoteuthis_haggarti-anatomical": 2,
+    "velociraptor_mongoliensis-anatomical": 2,
+}
 
 
 def subjects(triceratops_xml):

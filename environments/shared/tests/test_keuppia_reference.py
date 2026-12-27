@@ -1,7 +1,10 @@
-"""Keep the published tabletop model in sync and exercise its three-tendon transmission."""
+"""Keep the published tabletop model and its record in sync and exercise its three-tendon transmission."""
+
+import json
 
 import mujoco
 import numpy as np
+import pytest
 
 from examples.keuppia_levante.build import ARM_LENGTH, MODEL_PATH, write_model
 from examples.keuppia_levante.validate import run_trial
@@ -36,3 +39,7 @@ def test_scripted_pull_and_return():
     model = mujoco.MjModel.from_xml_path(str(MODEL_PATH))
     report = run_trial(model)
     assert report["passed"], report
+    # validation.json is the record of this run, and the README quotes it. A nanometer allows for rounding on another
+    # processor: noise of 1e-9 in the masses and the stiffness moves the numbers by less than a tenth of that.
+    record = json.loads(MODEL_PATH.with_name("validation.json").read_text(encoding="utf-8"))
+    assert report == {name: pytest.approx(value, abs=1e-9) for name, value in record.items()}

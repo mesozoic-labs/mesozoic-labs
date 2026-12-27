@@ -105,7 +105,9 @@ the names of the changed arrays or code. Pass `--allow-plant-change`, or set
 `ADVANCED = {"allow_plant_change": True}` in the notebook, to accept the change.
 The override still requires a valid source fingerprint. It does not help with
 *Nanaimoteuthis* checkpoints from before 2026-12-23, because 96 of their 124
-inputs described arms in other places and in another order. Every `screen.json`
+inputs described arms in other places and in another order, or with *Keuppia*
+checkpoints from before 2026-12-26, because 280 of their 340 inputs described
+seven arms in other places. Every `screen.json`
 records the screened plant's fingerprint and the checkpoint's plant digest,
 so an allowed change stays visible. The raw `hydrodynamics.py` hash and git commit
 in the record are provenance only.
@@ -141,6 +143,11 @@ or dive. These are provisional engineering targets.
 on 2026-12-23, and its commanded speeds rose with it from 0.135–0.27 m/s. The upper
 limit is 93% of its speed at full fin amplitude, as before. No policy has trained on
 this body yet, and no controller has held 0.32 m/s on most starts.
+
+*Keuppia* got a [new body](../../docs/reviews/KEUPPIA_PROPORTIONS_2026_12.md) on
+2026-12-26 and kept its commanded speeds. At 0.054 m/s the drag on its resting shape
+equals the whole forward jet (0.050 m/s before), and the fastest command is 74% of that
+speed (80% before). No policy has trained on this body yet.
 
 - **`hold`** keeps station with no requested heading for 10 s. Any excursion
   outside the station limits fails the trial, even if the swimmer later returns.
@@ -323,20 +330,27 @@ the last valid state. Intentional travel can cross the drift limit.
 
 Each fresh model varies one assumption. The reference is `weight` ×1. Other
 multipliers change the fraction of weight left in water to 0%, 0.025% or 0.1%.
-Keuppia also gets a 0.5% stress case below its jet-only hover ceiling. The
+Keuppia also gets a 0.5% stress case below its jet-only hover ceiling of 0.82%. The
 drag cases scale the blunt and slender coefficients on the hull, arms or
 fin blades by ±20%, keeping lift, angular drag and added mass fixed. These
 are exploratory ranges. Neither swimmer has measured values for these inputs.
 
 On 2026-12-23, reducing then increasing blade drag gave the new body of
 *Nanaimoteuthis* 986 and 910 mm of horizontal displacement at 2 ms
-(986 and 909 mm at 1 ms). Its earlier body gave 836 and 767 mm. Changing
-arm drag gave *Keuppia* 192 and 173 mm at both resolutions. At 0.5% net
-weight, *Keuppia* crossed the depth limit under zero action after 2.2 s and
-the tilt limit with scripted thrust after 2.4 s. All 76 trials finished
-without a physics fault. A single five-second start cannot establish
-station keeping over the full trial.
+(986 and 909 mm at 1 ms). Its earlier body gave 836 and 767 mm.
+
+On 2026-12-26, changing arm drag gave the new body of *Keuppia* 217 and
+194 mm at both resolutions, where its earlier body gave 192 and 173 mm. At
+0.5% net weight it crossed the depth limit under zero action after 2.31 s
+and the tilt limit with scripted thrust after 2.55 s (2.24 and 2.43 s
+before). With the weight and drag of the training model the scripted thrust
+carried it 205 mm, so it crossed the 0.2 m drift limit after 4.91 s. The
+earlier body stayed inside with 182 mm. The script does not try to hold
+station.
+
+All 76 trials finished without a physics fault. A single five-second start
+cannot establish station keeping over the full trial.
 
 The [short Hold experiments](../../docs/investigations/swimmer_hydrodynamics_2026_12/HOLD_PILOTS.md)
 compare the two fin clocks and three Keuppia models after eight PPO updates.
-Those runs used the earlier body of *Nanaimoteuthis*.
+Those runs used the earlier bodies of both animals.

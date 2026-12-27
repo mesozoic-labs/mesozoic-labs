@@ -113,7 +113,7 @@ SUCKERS = (
 SUCKER_ARM_MM = 188.0
 #: The first sucker of each row stands on the middle line of the arm, this far from the mouth. Chosen.
 FIRST_SUCKERS = (8.0, 12.34)
-#: From here on the rows stand side by side. This is the place of the second sucker in the first row.
+#: From here on the rows stand side by side. This is the place of the second sucker in the first row. Chosen.
 SUCKER_ROWS_START = 17.3
 #: From the middle of one sucker to the next in its row, in diameters, and how far the second row lags behind the
 #: first, as a share of this distance. Estimated. So is the number of suckers, which follows from sizes and spacing.

@@ -13,14 +13,14 @@ stand.
 Sources:
 
 - Lengths, width on the stone and the four pairs of arms: photographs of the holotype in Donovan and Fuchs 2016,
-  doi:10.17161/to.v0i0.5675, and Fuchs 2020, doi:10.17161/to.vi.14646, with the labeled drawing of Fuchs, Bracchi and
+  doi:10.17161/to.v0i0.5675, and Fuchs 2020, doi:10.17161/to.vi.14661, with the labeled drawing of Fuchs, Bracchi and
   Weis 2009, doi:10.1111/j.1475-4983.2008.00828.x, laid over them. The scale follows the size of the mantle quoted from
   the paper of 2009, 112 x 63 mm. Only figures of that paper could be opened. The ruler in the photograph makes the
   lengths 2 to 3% smaller.
 - Living width: the mantle of 62.6 mm on the stone, made round again with the same girth. Widths of living octopuses:
   Amor et al. 2014, doi:10.1371/journal.pone.0098982; Gonzalez-Gomez et al. 2018, doi:10.7717/peerj.6015; Zheng et al.
   2022, doi:10.3897/zookeys.1121.86264.
-- Eyeballs: the eye capsules in the drawing of 2009, 14.3 and 15.6 mm long. Opening and pupil: living Octopus vulgaris in
+- Eyeballs: the eye capsules in the drawing of 2009, 14.2 and 15.6 mm long. Opening and pupil: living Octopus vulgaris in
   Hanke and Kelber 2019, doi:10.3389/fphys.2019.01637, and Soto et al. 2020, doi:10.3389/fphys.2020.01112.
 - Two rows of suckers and the lag of one behind the other: photographs of LI2011 in ultraviolet light in Donovan and Fuchs
   2016, figure 8c, and in Fuchs, Hoffmann and Klug 2021, doi:10.1186/s13358-021-00241-z, figure 1k. Their sizes: one
