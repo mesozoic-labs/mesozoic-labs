@@ -3576,9 +3576,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The plant fingerprint of the *Keuppia* swimmer changed (decision D-D90). Continue a run from before 2026-12-26 only
   from its original checkout. Do not force an old checkpoint with `--allow-plant-change`. Seven of the arms stand in
-  other places, so 280 of its 340 inputs would describe other joints.
+  other places, so 280 of its 340 inputs would describe joints that stand elsewhere.
   - Bodies, joints, sites, tendons, actuators and sensors keep their names. `arm4` stands on the animal's right now
     (was left), and the root of `arm0`, which still points straight ahead, lies 6.9 mm left of the midline.
+  - Of the skins, `orbital_folds_mantle` is gone, and `eye_highlights_glint` and `lips_cup` are new.
   - `python -m examples.keuppia_levante.build` needs SciPy, which comes with the `test` extra. Loading the committed
     `model.xml` does not.
 
@@ -4354,7 +4355,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `environments/shared/review_media.py`). The turntable tool does this for every model. A new render of *Keuppia*
     comes out about 22 of 255 levels darker, in the tones that its 3D model on the website already uses. The anatomical
     *Compsognathus*, the *Dibothrosuchus*, the *Stegosaurus* and the *Brachiosaurus* change far less. The website still
-    shows the earlier pictures of all five.
+    shows the earlier pictures of these four. *Keuppia* gets new ones with its new body.
 - **The anatomical Triceratops is rebuilt to the evidence-based proportions of an adult** (physics r1 → r2, policy
   interface r2 → r3, visual r1 → r2; `configs/plant_versions.toml` note 32, decision D-D87).
   - **Body.** The old joints were about as far apart as whole bones are long, and the shoulders stood higher than the

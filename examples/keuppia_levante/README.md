@@ -69,8 +69,9 @@ python -m examples.keuppia_levante.build
 The lengths follow the holotype, MSNM i26320a, the only fossil of this species known to us that
 shows the outline of body and arms. On its photograph the body measures 112 mm from the rear end
 to the eyes and 128 mm to the mouth. The four arms that reach a tip measure 180 to 194 mm from the
-mouth, and every arm of the model measures 187 or 189 mm. The fossil is pressed flat and 63 mm wide.
-The model is 50 mm wide, an estimate for the living animal, and 42 mm high, which is a choice.
+mouth. The published drawing dots their outer ends, so the tips are inferred. Every arm of the model
+measures 187 or 189 mm. The fossil is pressed flat and 63 mm wide. The model is 50 mm wide, an
+estimate for the living animal, and 42 mm high, which is a choice.
 [Evidence and decisions](../../docs/reviews/KEUPPIA_PROPORTIONS_2026_12.md)
 
 The text of the [original description of 2009](https://doi.org/10.1111/j.1475-4983.2008.00828.x)

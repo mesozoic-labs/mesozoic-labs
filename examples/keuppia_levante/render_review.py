@@ -118,7 +118,7 @@ def pairs(destination, previous, revised, rows, **options):
     sheet = Image.new("RGB", (1464, 152 + 374 * len(rows)), PAGE)
     draw = ImageDraw.Draw(sheet)
     draw.text((36, 14), "Keuppia levante", font=font(47, "Italic", "LiberationSerif"), fill=INK)
-    draw.text((1428, 57), "31.6 cm  ·  Tabletop model", font=font(21, "Bold"), fill=ACCENT, anchor="rs")
+    draw.text((1428, 57), "Tabletop model", font=font(21, "Bold"), fill=ACCENT, anchor="rs")
     for column, (name, body) in enumerate((("Previous model", previous), ("Revised model", revised))):
         left = 36 + 706 * column
         draw.text((left, 76), name, font=font(25, "Bold"), fill=INK)

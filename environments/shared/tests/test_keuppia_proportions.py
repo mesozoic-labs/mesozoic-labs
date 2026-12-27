@@ -12,20 +12,21 @@ stand.
 
 Sources:
 
-- Lengths, width on the stone and the four pairs of arms: photographs of the holotype in Donovan and Fuchs 2016,
-  doi:10.17161/to.v0i0.5675, and Fuchs 2020, doi:10.17161/to.vi.14661, with the labeled drawing of Fuchs, Bracchi and
-  Weis 2009, doi:10.1111/j.1475-4983.2008.00828.x, laid over them. The scale follows the size of the mantle quoted from
-  the paper of 2009, 112 x 63 mm. Only figures of that paper could be opened. The ruler in the photograph makes the
-  lengths 2 to 3% smaller.
+- Lengths, width on the stone and the four pairs of arms: the photograph of the holotype in Fuchs 2020, figure 31,
+  doi:10.17161/to.vi.14661, with the labeled drawing of Fuchs, Bracchi and Weis 2009,
+  doi:10.1111/j.1475-4983.2008.00828.x, laid over it. The scale follows the size of the mantle quoted from the paper of
+  2009, 112 x 63 mm. Only figures of that paper could be opened. The ruler in the photograph makes the lengths 2 to 3%
+  smaller.
 - Living width: the mantle of 62.6 mm on the stone, made round again with the same girth. Widths of living octopuses:
   Amor et al. 2014, doi:10.1371/journal.pone.0098982; Gonzalez-Gomez et al. 2018, doi:10.7717/peerj.6015; Zheng et al.
   2022, doi:10.3897/zookeys.1121.86264.
 - Eyeballs: the eye capsules in the drawing of 2009, 14.2 and 15.6 mm long. Opening and pupil: living Octopus vulgaris in
-  Hanke and Kelber 2019, doi:10.3389/fphys.2019.01637, and Soto et al. 2020, doi:10.3389/fphys.2020.01112.
+  Hanke and Kelber 2020, doi:10.3389/fphys.2019.01637, and Soto et al. 2020, doi:10.3389/fphys.2020.01112.
 - Two rows of suckers and the lag of one behind the other: photographs of LI2011 in ultraviolet light in Donovan and Fuchs
-  2016, figure 8c, and in Fuchs, Hoffmann and Klug 2021, doi:10.1186/s13358-021-00241-z, figure 1k. Their sizes: one
-  curve through the published 5 mm at the base of an arm, the photograph of 2020 and the drawing of 2009. Their number
-  follows from size and spacing. Living octopuses have 103 to 302 on an arm, by the three papers on their widths.
+  2016, doi:10.17161/to.v0i0.5675, figure 8c, and in Fuchs, Hoffmann and Klug 2021, doi:10.1186/s13358-021-00241-z,
+  figure 1k. Their sizes: one curve through the published 5 mm at the base of an arm, the photograph of 2020 and the
+  discs of LI2011. Their number follows from size and spacing. Living octopuses have 103 to 302 on an arm, by the three
+  papers on their widths.
 - Funnel: living octopuses in Jimenez-Badillo et al. 2021, doi:10.3897/zookeys.1012.55718, and Zheng et al. 2022.
 
 The complete list of measurements will be kept with the sculpted animal in the repository mesozoic-labs/mesozoic-skins,
@@ -52,10 +53,11 @@ from examples.shared.swim_screen import limits
 
 from .test_nanaimoteuthis_proportions import content, drawn, section
 
-#: Value, lowest and highest. Measured on the holotype. The arm is the mean of the four that reach their tips.
+#: Value, lowest and highest. Measured on the holotype. The four arms that reach their tips have a mean of 187.3, and 188
+#: was kept.
 REAR_TO_EYES, REAR_TO_MOUTH, MOUTH_TO_ARM_TIP = (112.3, 109, 116), (128.0, 124, 132), (188.0, 180, 195)
 #: The sum of the last two: the animal stretched out. An estimate.
-WHOLE_ANIMAL = (316.0, 305, 327)
+WHOLE_ANIMAL = (316.0, 304, 327)
 #: The width of the living body is estimated. Its height, 0.84 of the width, is chosen.
 WIDTH, HEIGHT = (50.0, 43, 63), (42.0, 36, 53)
 #: Thickness of an arm at shares of its length from the mouth. Estimated.

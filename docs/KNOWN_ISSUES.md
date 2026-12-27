@@ -3529,13 +3529,13 @@ the earlier body, that of commit `e9f6c797`.
   pose of the tabletop model. A swimming octopus trails its arms, and it jets with the mantle ahead, while
   a positive `jet_forward` moves the model with its arms ahead. The water model leaves out the shielding
   between the arms. At 0.124 m/s, the estimated cruising speed of the living animal, the drag on the
-  resting shape is 77 mN. The evidence gives about 8 to 10 mN for an octopus of this size that trails its
-  arms. The speeds of the model therefore say nothing about the speed of the animal. Trailing arms need
-  another resting pose, new jet lines and new screens.
+  resting shape is 78 mN. For an octopus of this size that trails its arms the evidence estimates 7.8 to
+  10.4 mN, with assumed drag coefficients. The speeds of the model therefore say nothing about the speed
+  of the animal. Trailing arms need another resting pose, new jet lines and new screens.
   ([review](reviews/KEUPPIA_PROPORTIONS_2026_12.md#limits))
 - **LOW** — **the bases of *Keuppia*'s hind arms lie inside its body (2026-12-26).** The arms lie flat under
   the body, so the first links of `arm3` and `arm4` reach up to 6.2 mm into the ellipsoid of mantle and
-  head. The shared part is 1.9% of the ellipsoid (0.6% on the earlier body, one arm only) and is counted
+  head. The shared part is 1.8% of the ellipsoid (0.5% on the earlier body, one arm only) and is counted
   twice in mass and drag. Arms and body do not collide, as before. No fix was tried.
   ([review](reviews/KEUPPIA_PROPORTIONS_2026_12.md#limits))
 - **LOW** — ***Keuppia*'s width is an estimate and its height a choice (2026-12-26).** Both fossils are
@@ -3557,18 +3557,19 @@ the earlier body, that of commit `e9f6c797`.
   deck's coefficient of 0.5 the tip ends 1.73 mm from its start, and 10 mm are allowed. Of the coefficients
   from 0.26 to 1.00, tried in steps of 0.01, those from 0.43 to 0.58 and from 0.78 to 1.00 stay within
   10 mm. With the others the error reaches 26 mm. The earlier body passed from 0.29 to 0.34 and from 0.40 to
-  1.00. A curl pull of 0.282 N instead of 0.376 N passes at every coefficient tried from 0.43 to 0.95, but
-  it moves the tip only 79 mm and would follow from no rule.
+  1.00. A curl pull of 0.282 N instead of 0.376 N passes at every coefficient tried from 0.43 to 0.99, but
+  at 0.5 it moves the tip only 79 mm, and it would follow from no rule.
   ([review](reviews/KEUPPIA_PROPORTIONS_2026_12.md#the-tabletop-trial))
 - **MEDIUM** — **one tendon guide per link makes the distal moment arms depend on angle.** At the trial's
   curl the moment arm of B and C about joint 7 shrinks to 0.09 of its neutral length, and that of A grows
-  to 1.26. A pull of 0.22 N on the deck moves the tip 56 mm with B and C and 48 mm with A. Fix: guide
-  pairs 0.5 mm either side of each active joint, or fixed tendons with the neutral moment arms. (2026-12
-  cephalopod physics review: K5)
+  to 1.26. A pull of 0.22 N on the deck, built up over 2 s and held for 2 s, moves the tip 56 mm with B and C
+  and 48 mm with A. Fix: guide pairs 0.5 mm either side of each active joint, or fixed tendons with the
+  neutral moment arms. (2026-12 cephalopod physics review: K5)
   *Update (2026-12-26):* the numbers are those of the new body. On the earlier one the moment arm of B and C
-  reversed (−0.073 of neutral), and the pair outreached line A by 19%. The two fixes were tried on the
-  earlier body only. Guide pairs cut the difference to 4%. In the retired tabletop task both shortened
-  line A's full pull from 56.2 to 49.5 or 47.6 mm, short of the task's 55 mm largest move.
+  reversed (−0.073 of neutral), and the same pulls moved the tip 78 and 63 mm. The two fixes were tried on
+  the earlier body only. In the retired tabletop task, after 3 s at full action, B and C had moved the tip
+  19% farther than A, and guide pairs cut this difference to 4%. Both fixes shortened line A's full pull
+  there from 56.2 to 49.5 or 47.6 mm, short of the task's 55 mm largest move.
 - **LOW** — **the original steering pilot allows a precomputed finish.** A one-second yaw
   couple of up to ±250 N·m begins between 4 and 8.5 s on *Nanaimoteuthis*. A policy can observe
   the change and then follow a precomputed sequence. The

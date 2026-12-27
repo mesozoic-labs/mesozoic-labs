@@ -13,11 +13,10 @@ import numpy as np
 from .build import JOINT_SCALE, MODEL_PATH
 
 FrameCallback = Callable[[mujoco.MjModel, mujoco.MjData], None]
-# Newtons. The pulls grow with the stiffness of the joints, so that they ask each joint for the same angle as on the
-# links of 20.2 mm for which they were chosen. The arm is now shorter and lighter and the pulls are larger, so the
-# friction on the deck counts about 0.6 times as much as it did on those links, and the arm curls farther. How well the
-# tip returns depends on the friction. Of the coefficients from 0.26 to 1, those from 0.43 to 0.58 and from 0.78 on bring
-# it back within the 10 mm that the trial allows. The deck has 0.5.
+# Newtons. 0.32 and 0.15 were chosen for links of 20.2 mm. JOINT_SCALE carries them over to the present links together
+# with the stiffness of the joints, so that they ask each joint for the same angle. How well the tip returns depends on
+# the friction of the deck, which has a coefficient of 0.5. Of the coefficients tried from 0.26 to 1, those from 0.43 to
+# 0.58 and from 0.78 on bring it back within the 10 mm that the trial allows.
 CURL_N = 0.32 * JOINT_SCALE
 REOPEN_N = 0.15 * JOINT_SCALE
 
