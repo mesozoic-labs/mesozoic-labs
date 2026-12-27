@@ -4373,8 +4373,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     still card too. Both draw the narrow color ramps of the feathers at full resolution (`keep_ramps` in
     `environments/shared/review_media.py`). The turntable tool does this for every model. A new render of *Keuppia*
     comes out about 22 of 255 levels darker, in the tones that its 3D model on the website already uses. The anatomical
-    *Compsognathus*, the *Dibothrosuchus*, the *Stegosaurus* and the *Brachiosaurus* change far less. The website still
-    shows the earlier pictures of these four. *Keuppia* gets new ones with its new body.
+    *Compsognathus*, the *Dibothrosuchus* and the *Brachiosaurus* change far less. The website still shows the earlier
+    pictures of these three. *Keuppia* and the *Stegosaurus* get new ones with their new bodies.
 - **The anatomical Triceratops is rebuilt to the evidence-based proportions of an adult** (physics r1 → r2, policy
   interface r2 → r3, visual r1 → r2; `configs/plant_versions.toml` note 32, decision D-D87).
   - **Body.** The old joints were about as far apart as whole bones are long, and the shoulders stood higher than the
@@ -4490,8 +4490,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `plate_outlines.csv` and the soles from `sole_outlines.csv`. Each file names its sources, their license and what
     was changed. `model.xml` grew from 0.43 to 1.28 MB and `limb_skins.xml` from 0.35 to 0.62 MB.
   - **Records and tools.** `validation.json` now also holds the main proportions, and a test compares all of its
-    values with a fresh walk of 60 s. `render_review.py` draws the figures of the review, `gait.png` and the film for
-    the website. `render_turntables` now writes the still card of this model too.
+    values with a fresh walk of 60 s. `render_review.py` draws the figures of the review, `gait.png`, and for the
+    website the film and a picture of the bones inside the body. `render_turntables` now writes the still card of this
+    model too.
   - **Limits.** Hands and feet point straight ahead, where the living animal turned them outward. The walk is slow and
     short, and it has to begin with a forefoot. After a stop a motor of the legs stays at its limit for up to 0.63 s.
     All are open in [KNOWN_ISSUES](docs/KNOWN_ISSUES.md).

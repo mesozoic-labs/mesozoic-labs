@@ -10,6 +10,7 @@ standing  both bodies from six sides, into docs/reviews
 details   head, shoulder, hips, highest plate, tail spikes and feet of both bodies, into docs/reviews
 gait      ground forces, foot clearance and balance of the walk, beside the README of the example
 film      the walk and one image of it, into the website checkout named by --site
+skeleton  the present body from the right with its bones, replicas in another color, into the same checkout
 
 The first five parts take the first body from the history of this repository, so a shallow clone has to fetch commit
 BASE for them. render.py makes the picture anatomy.jpg, and tools.render_turntables the rotating views and the card.
@@ -25,7 +26,7 @@ from typing import NamedTuple
 
 import mujoco
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageChops, ImageDraw
 
 from environments.shared.paths import REPOSITORY_ROOT
 from environments.shared.review_media import HEIGHT, WIDTH, add_site_option, plate, site_checkout
@@ -36,7 +37,7 @@ from .build import MODEL_PATH
 from .render import render_walk
 from .validate import FEET, LATERAL_SEQUENCE, proportions, summarize, touchdowns, trial
 
-PARTS = ("anatomy", "cuts", "plates", "standing", "details", "gait", "film")
+PARTS = ("anatomy", "cuts", "plates", "standing", "details", "gait", "film", "skeleton")
 BASE = "e9f6c797cba41cb1cccbde177730f249fdc9c643"  # the last revision of the first body
 BODIES = "First body", "Present body"
 FIGURES = REPOSITORY_ROOT / "docs/reviews/stegosaurus_stenops_2026_12"
@@ -50,6 +51,7 @@ MIDDLE, SHADOW_REACH = (-0.75, 0.0, 1.0), 25.0
 ARMOR = "plate_", "caudal_spike_"
 SCAN = "Maidment, Brassey and Barrett 2015, CC BY 4.0"
 COLORS = "#b5532c", "#146a94"  # of the first and the present body
+BONE, REPLICA = "#efe6cf", "#62a5cf"
 LEGS = {"f": ("forefoot", "#146a94"), "h": ("hind foot", "#b5532c")}
 #: Places of the cuts, in meters forward from the hip joints.
 CUTS = {
@@ -107,7 +109,6 @@ class Studio:
 
     def __init__(self, path):
         model = self.model = mujoco.MjModel.from_xml_path(str(path))
-        model.vis.global_.offwidth, model.vis.global_.offheight = 4600, 1700
         model.vis.quality.shadowsize = 8192
         model.vis.map.shadowclip = SHADOW_REACH / model.stat.extent
         key = model.light("key")
@@ -131,9 +132,11 @@ class Studio:
         return (self.data.site if landmark in names else self.data.body)(landmark).xpos
 
     def render(self, view, size, shadows=False, ids=False):
+        settings = self.model.vis.global_
         if size not in self.renderers:
+            settings.offwidth, settings.offheight = size
             self.renderers[size] = mujoco.Renderer(self.model, width=size[0], height=size[1])
-        renderer, settings = self.renderers[size], self.model.vis.global_
+        renderer = self.renderers[size]
         settings.orthographic, settings.fovy = view.flat, view.span if view.flat else 6
         camera, options = mujoco.MjvCamera(), mujoco.MjvOption()
         camera.azimuth, camera.elevation = view.azimuth, view.elevation
@@ -206,31 +209,61 @@ def trace(pen, points, color, width):
         pen.line(closed, fill=paint, width=OVERSAMPLE * thick, joint="curve")
 
 
+def level_view(studio, side, size, scale, ahead, below, heights):
+    """The body from the *side* at *scale* pixels to a meter, and a function that finds places in the picture.
+
+    The picture has OVERSAMPLE times *size*. Its middle is *ahead* meters in front of the hip joints, and its lower edge
+    *below* meters under the ground. The function takes meters, counted from the ground under the hip joints.
+    """
+    (wide, tall), azimuth = size, {"right": 90, "front": 180}[side]
+    span, zoom = tall / scale, OVERSAMPLE * scale
+    view = View("hips", azimuth, 0, (ahead, 0, span / 2 - below), span, floor=False, flat=True)
+    corner = np.array([wide / 2 / scale - ahead, span - below]) * zoom
+    return studio.drawing(view, size, heights), lambda points: corner + np.asarray(points) * (zoom, -zoom)
+
+
+def skeleton(destination, studio):
+    """The body from the right with the scanned bones inside, for the web page. Blue marks replicas and plate 14."""
+    photo, place = level_view(studio, "right", (1400, 730), 225, ahead=-0.04, below=0.4, heights=(0,))
+    outlines, pen = bone_outlines(), ImageDraw.Draw(photo)
+    lines = outlines["right"] + outlines["replicas"]
+    bones = "body", "thigh right", "shin right", "foot right", "upper arm right", "forearm right"
+    replicas = "hand right", "tail vertebrae 4 to 19", "chevrons"
+    for name in bones + replicas:
+        shapes = [[tuple(point) for point in place(points)] for part, points in lines if part == name]
+        mask = Image.new("1", photo.size)
+        for shape in shapes:  # a line inside another one runs round a gap between the bones
+            area = Image.new("1", photo.size)
+            ImageDraw.Draw(area).polygon(shape, fill=1)
+            mask = ImageChops.logical_xor(mask, area)
+        photo.paste(REPLICA if name in replicas else BONE, mask=mask)
+        for shape in shapes:
+            pen.line([*shape, *shape[:2]], fill=INK, width=OVERSAMPLE, joint="curve")
+    trace(pen, place(dict(lines)["plate 14"]), REPLICA, 4)
+    photo.reduce(OVERSAMPLE).save(destination, quality=90, method=6)
+
+
 def anatomy(destination, *studios):
     """Both bodies from the right and from the front at one scale, under the outlines of the scanned bones."""
     scale, tall, below, outlines = 190, 560, 0.14, bone_outlines()
-    span = tall / scale
     sheet, draw = page((1620, 1462), "Stegosaurus stenops", "Resting pose  /  both bodies at one scale")
     for row, (name, studio) in enumerate(zip(BODIES, studios, strict=True)):
         top, size = 113 + 648 * row, proportions(studio.model)
-        for left, wide, azimuth, ahead, side in ((46, 1160, 90, -0.15, "right"), (1251, 323, 180, 0, "front")):
-            view = View("hips", azimuth, 0, (ahead, 0, span / 2 - below), span, floor=False, flat=True)
-            photo = studio.drawing(view, (wide, tall), heights=(0, 1, 2))
-            pen, zoom = ImageDraw.Draw(photo), OVERSAMPLE * scale
-            corner = np.array([wide / 2 / scale - ahead, span - below]) * zoom
+        for left, wide, ahead, side in ((46, 1160, -0.15, "right"), (1251, 323, 0, "front")):
+            photo, place = level_view(studio, side, (wide, tall), scale, ahead, below, heights=(0, 1, 2))
+            pen = ImageDraw.Draw(photo)
             for _, points in outlines[side]:
-                trace(pen, corner + points * (zoom, -zoom), EVIDENCE, 2)
+                trace(pen, place(points), EVIDENCE, 2)
             for leg in ("rh", "rf") if side == "right" else ("rh", "lh"):
                 joints = [studio.data.body(f"{leg}_{part}").xpos - studio.hips for part in ("upper", "lower", "foot")]
-                points = corner + np.array(joints)[:, [0 if side == "right" else 1, 2]] * (zoom, -zoom)
-                for x, y in points:
+                for x, y in place(np.array(joints)[:, [0 if side == "right" else 1, 2]]):
                     for radius, paint in ((9, PAGE), (6, INK)):
                         reach = radius * OVERSAMPLE
                         pen.ellipse((x - reach, y - reach, x + reach, y + reach), fill=paint)
             draw.text((left, top), f"{name}, from the {side}", font=font(24, "Bold"), fill=INK)
             sheet.paste(photo.reduce(OVERSAMPLE), (left, top + 36))
             for height in (1, 2):
-                level = top + 36 + (span - below - height) * scale
+                level = top + 36 + tall - (below + height) * scale
                 draw.text((left + 8, level - 4), f"{height} m", font=font(15), fill=INK, anchor="ls")
         words = (
             f"{size['length_m']:.2f} m long. Hip joints {size['hip_height_m']:.2f} m and shoulder joints "
@@ -458,10 +491,14 @@ def main():
     parts = set(args.parts) or set(PARTS)
     if unknown := parts - set(PARTS):
         parser.error(f"unknown part(s): {', '.join(sorted(unknown))}")
-    static = site_checkout(args.site) / "static" if "film" in parts else None
-    if static:
+    static = site_checkout(args.site) / "static" if parts & {"film", "skeleton"} else None
+    if "film" in parts:
         publish(film, static / f"videos/{FILM}.mp4")
         publish(lambda image: poster(static / f"videos/{FILM}.mp4", image), static / f"img/posters/{FILM}.jpg")
+    if "skeleton" in parts:
+        studio = Studio(MODEL_PATH)
+        publish(skeleton, static / "img/animals/stegosaurus_stenops-detail.webp", studio)
+        studio.close()
     if "gait" in parts:
         publish(gait, MODEL_PATH.with_name("gait.png"))
     figures = {
