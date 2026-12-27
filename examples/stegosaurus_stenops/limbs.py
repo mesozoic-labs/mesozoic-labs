@@ -152,7 +152,7 @@ def morphology(leg):
     wrist is longer than the radius, which lies between the two centers. The places of the joints in the standing pose
     are estimates too. The model leaves two things out, because its legs bend in upright planes that point forward. On
     the scan, set in its standing pose, the knee lies 41 mm farther out than the hip joint. And hands and feet probably
-    pointed outward. The evidence chooses 20 degrees for this, after a trackway.
+    pointed outward. The evidence chooses 20 degrees for this, after a trackway thought to be of a stegosaur.
     """
     sign = 1 if leg.startswith("l") else -1
     if leg.endswith("f"):

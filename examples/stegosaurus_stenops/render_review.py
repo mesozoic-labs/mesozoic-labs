@@ -10,7 +10,7 @@ standing  both bodies from six sides, into docs/reviews
 details   head, shoulder, hips, highest plate, tail spikes and feet of both bodies, into docs/reviews
 gait      ground forces, foot clearance and balance of the walk, beside the README of the example
 film      the walk and one image of it, into the website checkout named by --site
-skeleton  the present body from the right with its bones, replicas in another color, into the same checkout
+skeleton  the present body from the right with its bones, most replicas in another color, into the same checkout
 
 The first five parts take the first body from the history of this repository, so a shallow clone has to fetch commit
 BASE for them. render.py makes the picture anatomy.jpg, and tools.render_turntables the rotating views and the card.
@@ -224,7 +224,11 @@ def level_view(studio, side, size, scale, ahead, below, heights):
 
 
 def skeleton(destination, studio):
-    """The body from the right with the scanned skeleton inside, for the web page. Blue marks replicas and plate 14."""
+    """The body from the right with the scanned skeleton inside, for the web page.
+
+    Blue marks the replicas of missing bones and plate 14. The head is a replica too. It is pale, because the bones of
+    the real skull are preserved. Several small replicas are pale as well.
+    """
     photo, place = level_view(studio, "right", (1400, 730), 225, ahead=-0.04, below=0.4, heights=(0,))
     outlines, pen = bone_outlines(), ImageDraw.Draw(photo)
     lines = outlines["right"] + outlines["replicas"]
@@ -443,7 +447,7 @@ def gait(destination):
     for left, top, words in (
         (220, 113, "Weight on each foot, percent of body weight"),
         (930, 113, "Lowest point of each foot, cm above the ground"),
-        (220, 730, "Center of mass, cm inside the edge of the area between the loaded feet"),
+        (220, 730, "Center of mass, cm inside the edge of the area between the feet on the ground"),
     ):
         draw.text((left, top), words, font=font(20, "Bold"), fill=INK)
     for row, foot in enumerate(LATERAL_SEQUENCE):
@@ -463,8 +467,9 @@ def gait(destination):
         f"{period:.2f} s. The hind feet carry {walk['hind_load_fraction']:.0%} of the weight.",
         "The feet land in the order right hind, right fore, left hind, left fore. At least three of them carry "
         "weight at every sample. The center of mass",
-        f"stays above the area between them, at the least {1000 * walk['com_support_margin_min_m']:.1f} mm from its "
-        f"edge. MuJoCo {mujoco.__version__}, 100 samples per second.",
+        "stays above the area between the feet on the ground, at the least "
+        f"{1000 * walk['com_support_margin_min_m']:.1f} mm from its edge. MuJoCo {mujoco.__version__}, 100 samples "
+        "per second.",
     )
     for row, words in enumerate(lines):
         draw.text((46, 1038 + 26 * row), words, font=font(18), fill=MUTED)

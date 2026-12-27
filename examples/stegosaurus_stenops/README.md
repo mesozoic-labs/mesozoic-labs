@@ -11,20 +11,20 @@ The animal got a new body on December 27, 2026. The [review of the new body](../
 | Feature | Model | Basis |
 | --- | --- | --- |
 | Beak to tail tip, along the ground | 5.70 m | The describers of the skeleton give 5.5 to 6 m |
-| Head | 0.375 m | The skull, measured by computed tomography |
+| Head | 0.375 m | Length of the skull that Lautenschlager et al. 2016 put together on the computer from CT scans of its loose bones |
 | Hip joints and shoulder joints, height | 1.48 m and 0.84 m | Estimated. The scanned skeleton was set in a standing pose |
 | Hip to knee, knee to ankle | 0.767 m, 0.520 m | Estimated between the joint centers on the scan. The thigh bone itself is 0.868 m long and the shin bone 0.498 m |
 | Shoulder to elbow, elbow to wrist | 0.355 m, 0.3845 m | Estimated in the same way. The upper arm bone itself is 0.450 m long and the radius 0.312 m |
 | Plates | 19 in two rows. The highest measures 0.616 m from its lower edge and ends 2.38 m above the ground | Outlines from photographs of the bones. 18 were found, and number 14 is chosen |
 | Tail spikes | Two pairs near the end of the tail | Lengths measured on the bones, directions estimated |
-| Soles, length × width | 0.195 × 0.290 m in front, 0.330 × 0.297 m behind | Estimated from foot bones, a replica hand, the hand bones of two other skeletons and footprints |
+| Soles, length × width | 0.195 × 0.290 m in front, 0.330 × 0.297 m behind | Estimated from foot bones, a replica hand, the hand bones of two other skeletons and footprints thought to be of stegosaurs |
 | Weight | 1,560 kg | Estimated for this skeleton by Brassey et al. 2015, with a 95% prediction interval of 1,082 to 2,256 kg |
 
-Not all of this is known from bones. Among the replicas in the mounted skeleton are the left foreleg, both hands, the left hip blade and tail vertebrae 4 to 19. No bone of a hand was found. The muscle and skin round the bones are estimates. The depth of the belly, the height of head and tail, the lean of the plates, the extent of the horn on beak and hooves, and the color are chosen. Plates and spikes show the bare bones, without the horn that probably covered them in life.
+Not all of this is known from bones. Among the replicas in the mounted skeleton are the head, the left foreleg, both hands, the left hip blade and tail vertebrae 4 to 19. The real skull is preserved in about 50 loose bones, which the museum keeps apart. No bone of a hand was found. The muscle and skin round the bones are estimates. The depth of the belly, the height of head and tail, the lean of the plates, the extent of the horn on beak and hooves, and the color are chosen. Plates and spikes show the bare bones, without the horn that probably covered them in life.
 
-The body is drawn from three tables. [`cross_sections.csv`](cross_sections.csv) holds the cuts through tail, trunk and neck, [`plate_outlines.csv`](plate_outlines.csv) the plates and [`sole_outlines.csv`](sole_outlines.csv) the soles. They rest on the photographs and the surface scan of Maidment, Brassey and Barrett 2015 ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). The head of each file says what was changed.
+The body is drawn from three tables. [`cross_sections.csv`](cross_sections.csv) holds the cuts through tail, trunk and neck, [`plate_outlines.csv`](plate_outlines.csv) the plates and [`sole_outlines.csv`](sole_outlines.csv) the soles. They rest on the photographs and the surface scan of Maidment, Brassey and Barrett 2015 ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). The first lines of each file say what was changed.
 
-Sources: [bones, plates and surface scan](https://doi.org/10.1371/journal.pone.0138352) · [skull](https://doi.org/10.1038/srep26495) · [weight](https://doi.org/10.1098/rsbl.2014.0984) · [weights of the parts and center of mass](https://doi.org/10.1111/brv.70026) · [hand](https://doi.org/10.4202/app.2009.1105) · [footprints](https://doi.org/10.1038/s41598-024-64298-9)
+Sources: [bones, plates and surface scan](https://doi.org/10.1371/journal.pone.0138352) · [skull](https://doi.org/10.1038/srep26495) · [weight](https://doi.org/10.1098/rsbl.2014.0984) · [weights of the parts and center of mass](https://doi.org/10.1111/brv.70026) · [hand](https://doi.org/10.4202/app.2009.1105) · [footprints thought to be of stegosaurs](https://doi.org/10.1038/s41598-024-64298-9)
 
 ## Mechanics
 
@@ -43,19 +43,19 @@ MuJoCo 3.10.0 steps the model at 500 Hz, and a copy of the state is measured at 
 | Stride | 0.46 m in 1.85 s for each foot. The left and right feet stay at least 0.552 m apart in front and 0.505 m behind, measured under the wrists and ankles. |
 | Swing and stance | At the top of its swing a foot clears the ground by at least 7.22 cm in front and 7.25 cm behind. Each foot is on the ground for 76.8 to 78.4% of a stride. |
 | Support | Three feet carry weight in 92.95% of the samples and four in the others. The hind feet carry 68.2% on average. |
-| Balance | The center of mass is above the area between the loaded feet in every sample. The closest it comes to the edge is 1.6 mm. During the first step of the right hind foot, before this measurement begins, it lies up to 8 mm outside. |
+| Balance | The center of mass is above the area between the feet on the ground in every sample. The closest it comes to the edge is 1.6 mm. During the first step of the right hind foot, before this measurement begins, it lies up to 8 mm outside. |
 | Slip | For 95% of its loaded time each foot slides at no more than 1.11 cm/s. |
 | Trunk | It moves up and down by 6.7 mm and from side to side by 19.7 cm. Over the whole walk it pitches by at most 0.33° and rolls by at most 0.62°. The beak stays at least 0.969 m above the ground and the tail tip 1.309 m. |
 | Joints and motors | No joint passes its stop. The highest demand on a motor is 79% of its limit in the first 4 s and 70% afterwards. |
 | Ground | Only the feet touch the ground. The visible soles stay at least 1.0 mm above it, and the hidden pads sink into it by up to 1.6 mm. |
 
-![Weight on each foot, height of each foot above the ground, and distance of the center of mass from the edge of the area between the loaded feet, over two strides](gait.png)
+![Weight on each foot, height of each foot above the ground, and distance of the center of mass from the edge of the area between the feet on the ground, over two strides](gait.png)
 
 Two walks of 24 s began with the body rolled by 2° to the left or right. Two more ran on floors with a friction coefficient of 0.65 and 0.85 instead of 1. All four passed the 21 checks of [`validate.py`](validate.py), as the two trials above did, and covered 4.95 to 4.96 m in the 20 s that were measured.
 
-A foot counts as loaded when it carries more than 1% of the body weight. A landing counts only after a swing of more than 5 mm above the ground, so a planted foot that is unloaded for a moment does not count twice. Slip is the speed of the contact point along the ground, weighted by the force on it. The area between the feet is drawn round all contact points that carry more than 1 N.
+A foot counts as loaded when it carries more than 1% of the body weight. A landing counts only after a swing of more than 5 mm above the ground, so a planted foot that is unloaded for a moment does not count twice. Slip is the speed of the contact point along the ground, weighted by the force on it. The area between the feet on the ground is drawn round all contact points that carry more than 1 N, so it also counts a foot that carries less than 1% of the weight.
 
-The walk is slower than that of the living animal, which probably took strides of 1.15 m at 0.575 m/s. The feet of the model point straight ahead. The living animal probably turned them outward, as a trackway suggests. Slopes, turns and rough ground were not tried, apart from one [mound of 3.5 cm](../shared/README.md). The [review](../../docs/reviews/STEGOSAURUS_PROPORTIONS_2026_12.md#limits) lists all limits.
+The walk is slower than that of the living animal, which probably took strides of 1.15 m at 0.575 m/s. The feet of the model point straight ahead. The living animal probably turned them outward, as a trackway suggests. This trackway and the footprints behind the soles and the strides are thought to be of stegosaurs. Most of them are of the type *Deltapodus*. Relatives of *Dacentrurus*, another stegosaur, most likely made such prints, but the available data cannot confirm it ([Guillaume et al. 2022](https://doi.org/10.21695/cterraesj.v20i1.437)). No trackway is known that surely belongs to *Stegosaurus*. Slopes, turns and rough ground were not tried, apart from one [mound of 3.5 cm](../shared/README.md). The [review](../../docs/reviews/STEGOSAURUS_PROPORTIONS_2026_12.md#limits) lists all limits.
 
 ## Run from a source checkout
 

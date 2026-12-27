@@ -2,10 +2,11 @@
 
 The numbers describe the skeleton NHMUK PV R36730 in the neutral pose of the model: x points to the beak. Its bones were
 measured and scanned by Maidment, Brassey and Barrett 2015 (doi.org/10.1371/journal.pone.0138352). The scanned mount has
-replicas where bones are missing, among them tail vertebrae 4 to 19. Plate 14 was never found and follows another
-skeleton, USNM 4934. The flesh round the bones and the standing pose are estimates. How high the head and the end of the
-tail are held is chosen, and so is how much muscle fills the flanks round the front corners of the hip blades and the
-upper edges of the shoulder blades.
+replicas where bones are missing, among them tail vertebrae 4 to 19. Its head is a replica too, because the museum keeps
+the loose bones of the real skull apart. Plate 14 was never found and follows another skeleton, USNM 4934. The flesh
+round the bones and the standing pose are estimates. How high the head and the end of the tail are held is chosen, and
+so is how much muscle fills the flanks round the front corners of the hip blades and the upper edges of the shoulder
+blades.
 
 Surface meshes follow the cuts of cross_sections.csv, the tables of the head and the plates of plate_outlines.csv.
 Simpler internal shapes follow the same cuts, carry the inertia and detect contact with the ground. The neck and tail
@@ -48,9 +49,10 @@ BLADE_RINGS = (1, 0.985, 0.93, 0.78, 0.45)
 # The head with its mouth closed, and ahead of x 2.0, the corner of the mouth, only its part above the mouth: x,
 # greatest half width, lowest and highest point. DENTARY is the lower jaw ahead of this corner. These sections are
 # boxier: superellipses of HEAD_EXPONENT about the middle height. The skull with its beak is 0.375 m long and hangs 20
-# degrees beak down. The skull was scanned, the skin over it is an estimate, and how far the head hangs is chosen. The
-# mouth between the two tables stays free. So the cuts ahead of its corner have less area than one curve round both
-# jaws: by 9 percent at x 2.0 and by a third at 2.17.
+# degrees beak down. This is the length of the real skull, put together on the computer from CT scans of its loose
+# bones. The shape follows the scanned replica in the mount, enlarged by 3 percent to this length. The skin over it is
+# an estimate, and how far the head hangs is chosen. The mouth between the two tables stays free. So the cuts ahead of
+# its corner have less area than one curve round both jaws: by 9 percent at x 2.0 and by a third at 2.17.
 HEAD_EXPONENT = 3.2
 SKULL = [
     (1.880, 0.092, 1.085, 1.312),

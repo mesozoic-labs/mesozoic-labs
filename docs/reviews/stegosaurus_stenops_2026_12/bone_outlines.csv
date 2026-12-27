@@ -6,16 +6,20 @@
 # The two real ones, under tail vertebrae 27 and 29, are in the view "right" alone.
 # Bones: Maidment S.C.R., Brassey C. and Barrett P.M. 2015, The postcranial skeleton of an exceptionally complete individual
 # of the plated dinosaur Stegosaurus stenops, PLOS ONE 10(10) e0138352, https://doi.org/10.1371/journal.pone.0138352,
-# supporting information S1, CC BY 4.0. It is a surface scan of the mounted skeleton. In the mount the left fore leg, both
-# hands, the left hip blade, the right coracoid, tail vertebrae 4 to 19 and the bodies of 1 to 3, several neck ribs, some
-# toe bones and 34 of 36 chevrons are replicas. The cut at -0.60 runs through replicas alone.
-# Changes to the scan: the hip block, the skull and the long bones of thigh, shin and upper arm were resized by up to 4.3
-# percent, toward the lengths printed for them. The backbone was freed of its bends to the side, the trunk turned nose up by
-# 5.5 degrees, the tail leveled, and the legs set on level ground. The shoulder blades were turned inward by 8 degrees, the
-# lower ends of ribs 3 to 9 bent inward, and the hind feet turned outward by 20 degrees. Plates and spikes were moved to the
-# places that the model follows. The left legs are mirror images of the right ones, and the right shoulder blade and coracoid
-# of the left ones. Plate 14 was never found: it has the outline of plate 14 of USNM 4934 in Gilmore C.W. 1914, Osteology of
-# the armored Dinosauria in the United States National Museum, Bulletin 89, https://doi.org/10.5962/bhl.title.63658.
+# supporting information S1, CC BY 4.0. It is a surface scan of the mounted skeleton. In the mount the head, the left fore
+# leg, both hands, the left hip blade, the right coracoid, tail vertebrae 4 to 19 and the bodies of 1 to 3, several neck
+# ribs, some toe bones and 34 of 36 chevrons are replicas. The real skull is preserved in about 50 loose bones, which the
+# museum keeps apart. The cut at -0.60 runs through replicas alone.
+# Changes to the scan: the hip block, the replica of the head and the long bones of thigh, shin and upper arm were resized by
+# up to 4.3 percent, toward the lengths printed for the real bones. The backbone was freed of its bends to the side, the
+# trunk turned nose up by 5.5 degrees, the neck raised, the mouth closed, the tail leveled, and the legs set on level ground.
+# The shoulder blades were turned inward by 8 degrees, the lower ends of ribs 3 to 9 bent inward, and the hind feet turned
+# outward by 20 degrees. Plates and spikes were moved and turned to the places and directions that the model follows. Plates
+# 1 to 4, 7 to 10 and 13 stand the other way round in the mount. The plates were resized by up to 4.8 percent, to their sizes
+# on the photographs in the paper. The left legs without the hand are mirror images of the right ones, and the right hand,
+# shoulder blade and coracoid are mirror images of the left ones. Plate 14 was never found: it has the outline of plate 14 of
+# USNM 4934 in Gilmore C.W. 1914, Osteology of the armored Dinosauria in the United States National Museum, Bulletin 89,
+# https://doi.org/10.5962/bhl.title.63658.
 # The lines run round the shadow of each part on a grid of 2 mm. Gaps narrower than 24 mm are closed, and the lines are
 # thinned to within 4 mm. The cuts have a grid of 1 mm and are thinned to within 1.5 mm.
 view,part,points

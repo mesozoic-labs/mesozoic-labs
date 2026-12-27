@@ -4488,8 +4488,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **Walk.** The order of the steps, the stride of 0.46 m in 1.85 s and the limits of the motors are unchanged. The
     trunk sinks 6 cm before the first step (was 1.5), starts 5 cm farther back, moves 9 cm to each side (was 10) and
     rises within 1 s after a stop. The leg motors have 1.7 to 1.8 times the stiffness and damping. From second 4 of a
-    walk of 60 s on, the center of mass stays above the area between the loaded feet in every sample (was in 52.2% of
-    them).
+    walk of 60 s on, the center of mass stays above the area between the feet on the ground in every sample (was in
+    52.2% of them).
   - **Drawing.** Tail, trunk and neck are drawn from the cuts in `cross_sections.csv`, the plates from
     `plate_outlines.csv` and the soles from `sole_outlines.csv`. Each file names its sources, their license and what
     was changed. `model.xml` grew from 0.43 to 1.28 MB and `limb_skins.xml` from 0.35 to 0.62 MB.

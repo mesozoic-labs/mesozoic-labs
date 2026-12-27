@@ -11,17 +11,18 @@ eyes: all this is chosen. Plates and spikes are drawn without their horn.
 Sources:
 
 - Bones, surface scan of the mounted skeleton, and all places taken from it: Maidment, Brassey and Barrett 2015,
-  doi:10.1371/journal.pone.0138352. Several bones of the mount are replicas, among them the left foreleg, both hands,
+  doi:10.1371/journal.pone.0138352. Parts of the mount are replicas, among them the head, the left foreleg, both hands,
   the left hip blade and tail vertebrae 4 to 19. Each cut through trunk, neck, tail and legs is drawn round the bones of
   the mount, and so are the soles. At hips and shoulders the cuts of the model have more muscle than the outlines close
   round the bones. The outlines of plates and spikes come from the photographs of the same paper.
 - Plate 14, which was never found: that of the skeleton USNM 4934 in Gilmore 1914, doi:10.5962/bhl.title.63658.
 - Flesh of the tail: Mallison 2011, Palaeontologia Electronica 14 (2) 10A, for the relative Kentrosaurus.
-- Head: Lautenschlager et al. 2016, doi:10.1038/srep26495.
-- Soles and hooves: footprints in Mateus et al. 2011, doi:10.4202/app.2009.0055, Guillaume et al. 2022,
-  doi:10.21695/cterraesj.v20i1.437, and Castanera et al. 2024, doi:10.1038/s41598-024-64298-9. No hand bone of this
-  animal was found. The bones in its fore hooves are taken half way in size between those of two skeletons in Gilmore
-  1914, the young USNM 7401 and the large USNM 4937.
+- Head: Lautenschlager et al. 2016, doi:10.1038/srep26495. They put the skull together on the computer from CT scans of
+  its loose bones, and the head of the model has its length. The shape follows the replica in the mount.
+- Soles and hooves: footprints that are thought to be of stegosaurs, in Mateus et al. 2011, doi:10.4202/app.2009.0055,
+  Guillaume et al. 2022, doi:10.21695/cterraesj.v20i1.437, and Castanera et al. 2024, doi:10.1038/s41598-024-64298-9.
+  No hand bone of this animal was found. The bones in its fore hooves are taken half way in size between those of two
+  skeletons in Gilmore 1914, the young USNM 7401 and the large USNM 4937.
 - Stops of elbow and knee: Kentrosaurus in Mallison 2010, doi:10.1007/s00015-010-0024-2. The knee stops at 175 instead
   of 180 degrees so that it does not lock.
 - Weight: Brassey, Maidment and Barrett 2015, doi:10.1098/rsbl.2014.0984.
