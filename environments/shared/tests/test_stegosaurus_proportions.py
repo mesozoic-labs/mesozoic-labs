@@ -131,14 +131,25 @@ CUTS = {
     2.30: (1.050, 1.306, 0.212, 0.0429),
     2.42: (1.092, 1.338, 0.196, 0.0381),
 }
-#: Half widths of four of these cuts at shares of their height, from the belly to the back. They show the shelf of the hip
-#: blades under a back shaped like a roof, the narrower flank below it, and the upper edge of the shoulder blades. Those
-#: at 0.50 and 1.10 include the added muscle.
+#: Half widths of some of these cuts at shares of their height, from the belly to the back. They show the shelf of the hip
+#: blades under a back shaped like a roof, the narrower flank below it, and the upper edge of the shoulder blades. The
+#: cuts from 0.20 to 1.18 are all those with added muscle. Their widths are the model's own choice.
 SHARES = (0.1, 0.25, 0.5, 0.7, 0.8, 0.9)
 SHAPES = {
     -0.20: (0.2890, 0.4057, 0.5025, 0.3675, 0.2533, 0.1394),
+    0.20: (0.3719, 0.4448, 0.5006, 0.5019, 0.4215, 0.2477),
+    0.32: (0.3942, 0.4703, 0.5417, 0.5728, 0.5078, 0.2805),
+    0.42: (0.4023, 0.4799, 0.5757, 0.6411, 0.5779, 0.3017),
+    0.465: (0.3991, 0.4791, 0.5777, 0.6577, 0.5914, 0.3069),
     0.50: (0.3966, 0.4791, 0.5738, 0.6589, 0.5871, 0.3110),
+    0.535: (0.3957, 0.4818, 0.5660, 0.6420, 0.5601, 0.3040),
+    0.57: (0.3948, 0.4863, 0.5564, 0.6117, 0.5118, 0.2970),
+    0.62: (0.3909, 0.4883, 0.5388, 0.5556, 0.4489, 0.2977),
+    0.66: (0.3877, 0.4899, 0.5266, 0.5116, 0.4141, 0.2982),
+    0.95: (0.3308, 0.4537, 0.4826, 0.4325, 0.3746, 0.2676),
+    1.02: (0.3225, 0.4430, 0.4733, 0.4331, 0.4050, 0.2639),
     1.10: (0.3128, 0.4311, 0.4612, 0.4253, 0.4132, 0.3428),
+    1.18: (0.2986, 0.4127, 0.4459, 0.4064, 0.3890, 0.3455),
     1.25: (0.2853, 0.3962, 0.4318, 0.3897, 0.3506, 0.3076),
 }
 #: The trunk without added muscle: outlines drawn close round the bones at x, as half widths in millimeters at LEVELS of
@@ -534,14 +545,14 @@ def test_each_proportion_lies_in_its_range_and_close_to_the_best_value(measured,
 
 
 @pytest.mark.parametrize("x", CUTS)
-def test_the_hide_follows_the_cuts_drawn_round_the_bones(hide, x):
+def test_each_cut_through_the_hide_has_its_height_width_and_area(hide, x):
     bottom, top, width, area = cut(hide, x)
     np.testing.assert_allclose((bottom, top, width), CUTS[x][:3], atol=0.01)
     assert area == pytest.approx(CUTS[x][3], rel=0.05)
 
 
 @pytest.mark.parametrize("x", SHAPES)
-def test_hips_and_shoulders_have_the_shape_of_the_bones_under_them(hide, x):
+def test_the_cuts_through_hips_and_shoulders_have_their_shape(hide, x):
     bottom, top, *_ = cut(hide, x)
     ends = transverse_section(hide, x)[..., 1:]
     for share, width in zip(SHARES, SHAPES[x], strict=True):
@@ -550,7 +561,8 @@ def test_hips_and_shoulders_have_the_shape_of_the_bones_under_them(hide, x):
 
 
 def test_added_muscle_moves_the_trunk_out_by_at_most_5_cm_and_nothing_lies_more_than_1_cm_inside(hide):
-    """Measured square to the outlines close round the bones, at every centimeter from the tail to the neck."""
+    """Measured square to the outlines close round the bones, at every centimeter from the tail to the neck. Round the
+    front corner of the hip blade each cut stands out by at least 2 cm, at the shoulder blade by at least 8 mm."""
     table = np.array([(*CUTS[x][:2], *np.divide(widths, 1000)) for x, widths in OUTLINES.items()])
     for x in np.arange(-45, 139) / 100:
         bottom, top, *widths = (np.interp(x, list(OUTLINES), column) for column in table.T)
@@ -558,7 +570,25 @@ def test_added_muscle_moves_the_trunk_out_by_at_most_5_cm_and_nothing_lies_more_
         around = np.concatenate((left, left[::-1] * (-1, 1)))
         close = np.stack((around, np.roll(around, -1, axis=0)), axis=1)
         ends = transverse_section(hide, x)[..., 1:]
-        assert stands_out(ends, close) <= 0.05 and stands_out(close, ends) <= 0.01, f"{x:.2f}"
+        # Without the added muscle the hide would stand out by at most 10 mm at the hips and 5 mm at the shoulders.
+        least = 0.02 if 0.15 <= x <= 0.66 else 0.008 if 0.95 <= x <= 1.10 else 0
+        assert least <= stands_out(ends, close) <= 0.05 and stands_out(close, ends) <= 0.01, f"{x:.2f}"
+
+
+def test_no_upright_line_shows_on_the_trunk(model, standing, hide):
+    """The skin is shaded with smooth normals, and an upright line shows where they turn quickly along the body. In trial
+    shapes with a line of 5 cm or more they turned by at least 8.9 degrees per centimeter."""
+    scene = mujoco.MjvScene(model, maxgeom=1000)
+    camera, everything = mujoco.MjvCamera(), mujoco.mjtCatBit.mjCAT_ALL
+    mujoco.mjv_updateScene(model, standing, mujoco.MjvOption(), None, camera, everything, scene)
+    normals = skin_triangles(model, "axial_hide", scene.skinnormal)
+    # The way along the body inside each triangle, made up of its edges.
+    along = np.linalg.pinv(np.diff(hide, axis=1))[:, :1]
+    way, turn = (np.linalg.norm(along @ np.diff(corners, axis=1), axis=-1)[:, 0] for corners in (hide, normals))
+    x = hide[..., 0].mean(axis=1)
+    trunk = (x > -0.45) & (x < 1.38)
+    turn, x = np.degrees(turn[trunk] / way[trunk]) / 100, x[trunk]
+    assert turn.max() < 8.8, f"{x[turn.argmax()]:.2f}"
 
 
 @pytest.mark.parametrize("x", HEAD)
