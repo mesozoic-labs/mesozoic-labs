@@ -3,8 +3,9 @@
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
-from .axial import add_axial
+from .axial import ROOT_HEIGHT, add_axial
 from .limbs import LEGS, add_limbs
+from .masses import body_parts, springs
 
 MODEL_PATH = Path(__file__).with_name("model.xml")
 
@@ -13,7 +14,7 @@ def build_model() -> ET.ElementTree:
     root = ET.Element("mujoco", model="Stegosaurus stenops")
     ET.SubElement(root, "compiler", angle="radian", autolimits="true")
     ET.SubElement(root, "option", timestep=".002", integrator="implicitfast", cone="elliptic")
-    ET.SubElement(root, "statistic", center="-.8 0 1.14", extent="3.8")
+    ET.SubElement(root, "statistic", center="-.65 0 1.05", extent="3.8")
     defaults = ET.SubElement(root, "default")
     ET.SubElement(defaults, "geom", friction="1 .008 .001", condim="3", solref=".012 1", solimp=".9 .98 .002")
     visual = ET.SubElement(root, "visual")
@@ -21,7 +22,9 @@ def build_model() -> ET.ElementTree:
     ET.SubElement(visual, "headlight", ambient=".36 .36 .36", diffuse=".39 .38 .36", specular=".04 .04 .04")
     ET.SubElement(visual, "rgba", haze=".80 .82 .79 1")
     ET.SubElement(visual, "quality", shadowsize="4096", offsamples="4")
-    ET.SubElement(visual, "map", fogstart=".9", fogend="5")
+    # The shadow map reaches shadowclip times the extent to each side of the light, which stands ahead of the animal.
+    # With 1.0 the shadow of the tail is cut off.
+    ET.SubElement(visual, "map", fogstart=".9", fogend="5", shadowclip="1.6")
     asset = ET.SubElement(root, "asset")
     ET.SubElement(
         asset,
@@ -80,11 +83,12 @@ def build_model() -> ET.ElementTree:
     ET.SubElement(
         world, "geom", name="ground", type="plane", size="0 0 .1", contype="1", conaffinity="2", material="floor_mat"
     )
-    torso = ET.SubElement(world, "body", name="torso", pos="0 0 1.2")
+    torso = ET.SubElement(world, "body", name="torso", pos=f"0 0 {ROOT_HEIGHT}")
     ET.SubElement(torso, "freejoint", name="root")
     actuator = ET.SubElement(root, "actuator")
-    add_axial(asset, torso, actuator)
-    add_limbs(torso, actuator, asset)
+    parts = body_parts()
+    add_axial(asset, torso, parts, springs(parts))
+    add_limbs(torso, actuator, asset, parts)
     ET.indent(root)
     return ET.ElementTree(root)
 

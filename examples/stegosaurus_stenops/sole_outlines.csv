@@ -1,0 +1,17 @@
+# The skin round the soles of the left feet of Stegosaurus stenops, seen from above, without the bare front of the hooves.
+# Each row is one foot, first the fore foot, then the hind foot: 48 points round it, counterclockwise from the front. x points
+# forward and y outward to the left. Both count from the middle of the whole sole with its hooves, in shares of half its
+# length and half its width.
+# Both soles are estimates. The hind sole is drawn round the foot bones of NHMUK PV R36730, some of which are replicas, with a
+# cushion and with horn on the hooves. No hand bone of this animal was found. The fore sole is drawn in the same way round the
+# replica hand of the mounted skeleton. Both were drawn with the feet turned 20 degrees outward, which is chosen after a
+# trackway thought to be of a stegosaur. Here the feet point forward.
+# Bones: Maidment S.C.R., Brassey C. and Barrett P.M. 2015, The postcranial skeleton of an exceptionally complete individual
+# of the plated dinosaur Stegosaurus stenops, PLOS ONE 10(10) e0138352, https://doi.org/10.1371/journal.pone.0138352,
+# supporting information S1, CC BY 4.0.
+# Footprints of similar feet, thought to be of stegosaurs: Mateus O. and others 2011, https://doi.org/10.4202/app.2009.0055;
+# Guillaume A.R.D., Costa F. and Mateus O. 2022, https://doi.org/10.21695/cterraesj.v20i1.437; Castanera D., Mampel L. and
+# Cobos A. 2024, https://doi.org/10.1038/s41598-024-64298-9.
+x1,y1,x2,y2,x3,y3,x4,y4,x5,y5,x6,y6,x7,y7,x8,y8,x9,y9,x10,y10,x11,y11,x12,y12,x13,y13,x14,y14,x15,y15,x16,y16,x17,y17,x18,y18,x19,y19,x20,y20,x21,y21,x22,y22,x23,y23,x24,y24,x25,y25,x26,y26,x27,y27,x28,y28,x29,y29,x30,y30,x31,y31,x32,y32,x33,y33,x34,y34,x35,y35,x36,y36,x37,y37,x38,y38,x39,y39,x40,y40,x41,y41,x42,y42,x43,y43,x44,y44,x45,y45,x46,y46,x47,y47,x48,y48
+0.58,0.012,0.614,0.098,0.707,0.168,0.802,0.235,0.836,0.303,0.81,0.377,0.735,0.473,0.611,0.586,0.463,0.69,0.293,0.781,0.107,0.858,-0.091,0.919,-0.302,0.965,-0.507,0.994,-0.628,1,-0.796,0.977,-0.891,0.927,-0.96,0.851,-1,0.719,-0.99,0.651,-0.936,0.538,-0.834,0.396,-0.745,0.26,-0.694,0.128,-0.678,-0.004,-0.695,-0.136,-0.747,-0.265,-0.839,-0.403,-0.938,-0.543,-0.991,-0.657,-0.996,-0.759,-0.959,-0.853,-0.889,-0.929,-0.793,-0.978,-0.628,-1,-0.516,-0.994,-0.383,-0.971,-0.291,-0.924,-0.232,-0.841,-0.165,-0.758,-0.041,-0.703,0.116,-0.636,0.248,-0.545,0.358,-0.466,0.465,-0.435,0.492,-0.357,0.553,-0.233,0.582,-0.107
+0.711,-0.014,0.706,0.055,0.677,0.169,0.623,0.294,0.586,0.405,0.527,0.491,0.511,0.582,0.505,0.701,0.474,0.805,0.425,0.887,0.363,0.946,0.279,0.974,0.14,0.991,-0.002,1,-0.138,0.985,-0.277,0.94,-0.438,0.876,-0.576,0.809,-0.686,0.731,-0.783,0.634,-0.863,0.52,-0.928,0.39,-0.972,0.251,-0.995,0.105,-1,-0.004,-0.985,-0.202,-0.95,-0.341,-0.894,-0.475,-0.82,-0.598,-0.728,-0.706,-0.611,-0.806,-0.479,-0.904,-0.368,-0.968,-0.26,-0.996,-0.177,-1,0.059,-0.99,0.23,-0.98,0.332,-0.969,0.394,-0.934,0.439,-0.865,0.477,-0.767,0.496,-0.653,0.488,-0.54,0.478,-0.46,0.511,-0.403,0.575,-0.351,0.641,-0.273,0.685,-0.175

@@ -7,7 +7,8 @@ import math
 import mujoco
 import numpy as np
 
-from .limbs import JOINTS, LEGS, ROOT_HEIGHT, link_angles, morphology
+from .axial import ROOT_HEIGHT
+from .limbs import JOINTS, LEGS, link_angles, morphology, resting_angles
 
 PERIOD = 1.85
 STRIDE = 0.46
@@ -15,6 +16,15 @@ DUTY = 0.76
 START = 1.0
 # Right hind, right fore, left hind, left fore, expressed in LEGS order.
 TOUCHDOWN = np.array((0.75, 0.25, 0.50, 0.0))
+# Before the first step the trunk sinks by SETTLE. The hind legs stand almost straight: with 0.04 the right knee runs
+# past its stop when this foot leaves the ground behind the hips for the first time.
+SETTLE = 0.06
+# The trunk also moves back by ADVANCE before the first step, and forward again over the next ones. At rest the wrists
+# stand behind the shoulder joints: without this a start from a roll of 2 degrees brings a shoulder motor to its limit.
+ADVANCE = 0.05
+# The trunk swings this far toward the planted hind leg. With 0.10 the first steps leave the animal on two feet for
+# moments.
+SWAY = 0.09
 
 
 class WalkController:
@@ -22,19 +32,22 @@ class WalkController:
 
     def __init__(self, model):
         self.model = model
-        self.homes = np.array([morphology(leg)[0][:2] for leg in LEGS])
+        self.homes = np.array([(joint[0] + offset, joint[1]) for joint, _, _, offset, _ in map(morphology, LEGS)])
         self.sites = [model.site(leg + "_sole").id for leg in LEGS]
         joint_ids = np.array([[model.joint(f"{leg}_{name}").id for name in JOINTS] for leg in LEGS])
         self.qidx = model.jnt_qposadr[joint_ids]
         self.vidx = model.jnt_dofadr[joint_ids]
         self.motor = np.array([[model.actuator(f"{leg}_{name}").id for name in JOINTS] for leg in LEGS])
-        self.rest = [link_angles(0, z - h, lengths, bend) for (_, _, z), lengths, h, bend in map(morphology, LEGS)]
+        self.rest = [resting_angles(leg) for leg in LEGS]
         self.mass = model.body_subtreemass[model.body("torso").id]
-        self.kp = np.array([[9000, 7500, 6000, 2400]] * 2 + [[14000, 12500, 10500, 3400]] * 2)
-        self.kd = np.array([[105, 90, 68, 25]] * 2 + [[220, 190, 145, 35]] * 2)
+        # Stiff enough for the weight of the legs: a hind foot that lands late leaves the animal on two feet for a
+        # moment.
+        self.kp = np.array([[16000, 13000, 10500, 4200]] * 2 + [[24500, 22000, 18500, 6000]] * 2)
+        self.kd = np.array([[185, 160, 120, 45]] * 2 + [[385, 330, 255, 60]] * 2)
         self.previous = None
         self.walk_start = None
         self.origin = None
+        self.risen = 0.0  # when the trunk has its full height again after a stop
         self.jac = np.zeros((4, 3, model.nv))
         self.inertia = np.zeros((model.nv, model.nv))
 
@@ -54,21 +67,17 @@ class WalkController:
         # Shift toward the planted hindlimb when its opposite number swings.
         angle = 2 * math.pi * (cycles - 0.85)
         ramp = np.clip(time / START, 0.0, 1.0)
-        sway = 0.10
-        # A small flexed-elbow posture leaves reach for forward progression.
-        # Move the trunk forward over the forefeet once the first steps begin.
-        settle = 0.015
         transition = np.clip((cycles - 1 / 3) / 0.75, 0.0, 1.0)
-        advance = 0.06 * transition**2 * (3 - 2 * transition)
-        root = np.array((STRIDE * cycles + advance, sway * math.cos(angle) * ramp, ROOT_HEIGHT - settle * ramp))
+        advance = ADVANCE * (transition**2 * (3 - 2 * transition) - ramp)
+        root = np.array((STRIDE * cycles + advance, SWAY * math.cos(angle) * ramp, ROOT_HEIGHT - SETTLE * ramp))
         velocity = np.zeros(3)
         if time >= START:
             velocity[:2] = [
-                STRIDE / PERIOD + 0.06 * 6 * transition * (1 - transition) / (0.75 * PERIOD),
-                -sway * math.sin(angle) * 2 * math.pi / PERIOD,
+                STRIDE / PERIOD + ADVANCE * 6 * transition * (1 - transition) / (0.75 * PERIOD),
+                -SWAY * math.sin(angle) * 2 * math.pi / PERIOD,
             ]
         elif time >= 0:
-            velocity[1:] = [sway * math.cos(angle) / START, -settle / START]
+            velocity[:] = np.array((-ADVANCE, SWAY * math.cos(angle), -SETTLE)) / START
         weights = np.ones(4)
         if time >= START:
             # Transfer load over the final and initial 4% of stance.
@@ -81,7 +90,7 @@ class WalkController:
     def _targets(self, feet, root):
         targets = []
         for i, leg in enumerate(LEGS):
-            (x, y, z), lengths, h, bend = morphology(leg)
+            (x, y, z), lengths, h, _, bend = morphology(leg)
             down = root[2] + z - ROOT_HEIGHT - feet[i, 2]
             dy = feet[i, 1] - root[1] - y
             roll = math.atan2(dy, down)
@@ -120,9 +129,15 @@ class WalkController:
             if self.walk_start is not None:
                 self.origin = data.qpos[:2].copy()
                 self.previous = None
+                self.risen = max(self.risen, data.time + min(START, data.time - self.walk_start))
             self.walk_start = None
             feet[:, :2] = self.homes
             feet[:, 2] = 0
+        # After a stop the trunk rises as slowly as it sank before the first step. Lifted at once, the animal falls over
+        # after some stops.
+        sunk = SETTLE * np.clip((self.risen - data.time) / START, 0, 1)
+        if root[2] > ROOT_HEIGHT - sunk:
+            root[2], velocity[2] = ROOT_HEIGHT - sunk, SETTLE / START
         desired = self._targets(feet, root)
         desired[:, 3] += foot_pitch
         if self.previous is None:

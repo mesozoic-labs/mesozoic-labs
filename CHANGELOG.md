@@ -27,6 +27,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of the earlier body is refused, so start fresh runs. Locomote and Follow command 0.16–0.32 m/s, up from
   0.135–0.27 m/s. The heading pilot uses goals up to ±4.3° and pushes up to ±250 N·m, up from ±4° and ±200 N·m. No policy
   has trained on this body yet. See the [review](docs/reviews/NANAIMOTEUTHIS_PROPORTIONS_2026_12.md).
+- The *Keuppia* octopus has a new body (decision D-D90). Its lengths follow the holotype, a flattened fossil, and its
+  width is an estimate for the living animal. The body is longer and narrower than before and the arms are shorter. The
+  swimmer weighs 186 g, down from 239 g. Every checkpoint of the earlier body is refused, so start fresh runs. The
+  commanded speeds and the limits are unchanged. No policy has trained on this body yet. See the
+  [review](docs/reviews/KEUPPIA_PROPORTIONS_2026_12.md).
+- The *Stegosaurus* example has a new body (decision D-D89). It follows the scanned skeleton NHMUK PV R36730. The
+  shoulder joints stand 0.84 m high, down from 0.95 m. When it stands, the hind feet carry 66% of the weight, down
+  from 80%. It still weighs 1,560 kg. No training task uses this model, so no checkpoint is refused. Joint angles,
+  states and walks saved for the first body do not fit this one. See the
+  [review](docs/reviews/STEGOSAURUS_PROPORTIONS_2026_12.md).
 - The anatomical T. rex has a new body, the evidence-based proportions of an adult the size of "Sue" at 21% scale
   (decision D-D85). It weighs the same and stands 0.63 m high at the hips, down from 0.88 m. Every T. rex checkpoint is
   refused. Start a fresh Hold run, then train Recover and Locomote from it. Locomote and Follow command 0.445–0.89 m/s,
@@ -3568,6 +3578,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `long_arm_…` and `curled_arm_…` names. The mantle, fins, actuators and sensors keep theirs.
   - The skins are `mantle_head_arms_and_web`, `funnel`, `eyeballs`, `eye_highlights`, `paired_fins`, `sucker_cups` and
     `paired_cirri`.
+
+- The plant fingerprint of the *Keuppia* swimmer changed (decision D-D90). Continue a run from before 2026-12-26 only
+  from its original checkout. Do not force an old checkpoint with `--allow-plant-change`. Seven of the arms stand in
+  other places, so 280 of its 340 inputs would describe joints that stand elsewhere.
+  - Bodies, joints, sites, tendons, actuators and sensors keep their names. `arm4` stands on the animal's right now
+    (was left), and the root of `arm0`, which still points straight ahead, lies 6.9 mm left of the midline.
+  - Of the skins, `orbital_folds_mantle` is gone, and `eye_highlights_glint` and `lips_cup` are new.
+  - `python -m examples.keuppia_levante.build` needs SciPy, which comes with the `test` extra. Loading the committed
+    `model.xml` does not.
+
+- The *Stegosaurus* example has a new resting pose and new geom numbers (decision D-D89). The model has no
+  fingerprint, so nothing refuses data of the first body.
+  - Zero is the resting pose of the file. A joint angle saved for the first body now means another place of the leg.
+    Record walks with `WalkController` again.
+  - Bodies, joints, sites, actuators and skins keep their names, number and order. The geom `lower_beak` is new, and
+    the order of the geoms has changed, so look them up by name.
+  - The meshes `manual_nail` and `pedal_hoof` are gone. `lf_nail0`, `lf_nail1`, `rf_nail0`, `rf_nail1`, `lh_ungual0`
+    to `lh_ungual2`, `rh_ungual0` to `rh_ungual2` and `lower_beak` are new.
+  - Plates 4 to 8 are now on the body `neck`, plate 14 on `tail_1`, 15 and 16 on `tail_2`, 17 and 18 on `tail_3`, and
+    19 and the front spikes on `tail_4`. Plates with odd numbers stand on the right (were on the left).
+  - The limits of the four `*_flex` joints are −75.1° to 34.9° in front (were −85.9° to 28.6°) and −10.4° to 104.6°
+    behind (were −28.6° to 91.7°).
+  - `limbs.morphology()` returns five values (was four). The fourth one is new: how far the wrist or ankle lies ahead
+    of the upper joint at rest. The direction of the bend is now the fifth. `axial.add_axial()` takes the parts and
+    springs of `masses.py` instead of the actuators, and `limbs.add_limbs()` takes the parts as a fourth argument. The
+    tables `TRUNK`, `NECK` and `TAIL` of `axial.py` are gone. `cross_sections.csv` replaces them.
+
 - The T. rex is on physics r13 and policy interface r19 (`configs/plant_versions.toml` note 30, decision D-D85). Every
   T. rex checkpoint and VecNormalize file from physics r12 or earlier is refused, and none can be widened. Continue an
   earlier run only from its original checkout.
@@ -4339,8 +4376,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     still card too. Both draw the narrow color ramps of the feathers at full resolution (`keep_ramps` in
     `environments/shared/review_media.py`). The turntable tool does this for every model. A new render of *Keuppia*
     comes out about 22 of 255 levels darker, in the tones that its 3D model on the website already uses. The anatomical
-    *Compsognathus*, the *Dibothrosuchus*, the *Stegosaurus* and the *Brachiosaurus* change far less. The website still
-    shows the earlier pictures of all five.
+    *Compsognathus*, the *Dibothrosuchus* and the *Brachiosaurus* change far less. The website still shows the earlier
+    pictures of these three. *Keuppia* and the *Stegosaurus* get new ones with their new bodies.
 - **The anatomical Triceratops is rebuilt to the evidence-based proportions of an adult** (physics r1 → r2, policy
   interface r2 → r3, visual r1 → r2; `configs/plant_versions.toml` note 32, decision D-D87).
   - **Body.** The old joints were about as far apart as whole bones are long, and the shoulders stood higher than the
@@ -4406,6 +4443,63 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **Limits.** The web has no mass and feels no water. The 2 s stroke is probably far too fast for an animal of this size.
     The arms pass through each other, and the fins do not bend. All four are open in
     [KNOWN_ISSUES](docs/KNOWN_ISSUES.md).
+
+- **The *Keuppia* octopus is rebuilt to the lengths of its holotype** (decision D-D90), in the tabletop model and in the
+  swimmer. The fossil is pressed flat. Lengths are read from it, and thicknesses are estimated or chosen.
+  - **Body.** It measures 112 mm from the rear end to the eyes (was 98) and 50 mm in width (was 63). The arms measure
+    188 mm from the mouth (was 218.5) and stand in four mirrored pairs, where one stood on the midline, four on the left
+    and three on the right. They no longer overlap at rest, and the untouched model comes to rest. The swimmer weighs
+    186 g (was 239). `proportions.py` holds the lengths for the simulated and the drawn body.
+    `test_keuppia_proportions.py` holds both to the ranges of the evidence, and to the chosen values where it gives none.
+  - **Joints and pulls.** The links of the arms are 17.2 mm long (was 20.2), so the stiffness and damping of the joints
+    and the pulls of the tabletop trial are 1.174 times as large. The trial pulls with 0.376 and 0.176 N (was 0.32 and
+    0.15). The swimmer keeps its 0.16 N, and its arm bends 17 to 20% less.
+  - **Tabletop trial.** The tip moves 123.6 mm (was 107.4) and ends 1.73 mm from its start (was 1.26). The trial fails at
+    more friction coefficients than before, from 0.26 to 0.42 and from 0.59 to 0.77 of those tried from 0.26 to 1.00. The
+    deck has 0.5.
+  - **Swimmer.** The net weight stays 0.05%, now 0.91 mN (was 1.17). The jet could hover at up to 0.82% (was 0.64). The
+    three lines of the jet follow a rule that `swim.py` now states, and `trim_command()` gives the upward command that
+    holds the animal, 0.061 (was 0.078). The scripted push of `swim_sensitivity` ends 205 mm from its start (was 182) and
+    crosses the 0.2 m drift limit after 4.91 s.
+  - **Drawing.** Mantle, head, eyelids and the bases of the arms are one closed surface without a neck. Each arm has 196
+    suckers in two rows (was 102), and the eye opening is 8.2 mm high (was 5.4). There is no web and there are no fins,
+    because no fossil shows the outline of either. `mesh.py` holds the geometry, and `render_review.py` draws the figures
+    of the review and the comparison in the README.
+  - **Records and tools.** `validation.json` and `arm.gif` show the new body, and a test compares the record with a fresh
+    run. The review scripts of both swimmers share `examples/shared/review_page.py`. `export_specimens` keeps 70% of the
+    triangles of *Keuppia* (was 56%), because its suckers turned into polygons. `render_turntables` draws it at twice
+    the size and averages, as it does for *Nanaimoteuthis* and the Velociraptor.
+  - **Limits.** The trial depends on the friction of the deck. The arms stay spread in one plane while the animal swims,
+    where a living octopus trails them. The bases of the hind arms lie inside the body. All are open in
+    [KNOWN_ISSUES](docs/KNOWN_ISSUES.md).
+
+- **The *Stegosaurus* example is rebuilt to the proportions of a scanned skeleton** (decision D-D89), NHMUK PV R36730
+  in London. The distances and shapes of its bones come from the scan and from photographs. Flesh, pose and the
+  missing bones are estimated or chosen.
+  - **Body.** The first body used the lengths of whole bones as distances between joints. Hip to knee is now 0.767 m
+    (was 0.868), knee to ankle 0.520 m (was 0.498), shoulder to elbow 0.355 m (was 0.450) and elbow to wrist 0.3845 m
+    (was 0.312). The shoulder joints stand 0.842 m high (was 0.950) and the hip joints 1.480 m (was 1.490). The back
+    is 1.895 m high (was 2.010), the trunk up to 1.315 m wide (was 1.010) and the animal 5.70 m long (was 5.79). The
+    highest of the 19 plates ends at 2.38 m (was 2.73). `test_stegosaurus_proportions.py` holds the main proportions
+    to the ranges of the evidence, and the model close to the values chosen for it.
+  - **Weights.** `masses.py` computes the weight of each part from its volume and a density, with one common factor of
+    0.9312. The total stays 1,560 kg. The center of mass lies 0.384 m ahead of the hip joints (was 0.282), and the
+    hind feet carry 65.8% of the weight when the animal stands (was 80.5).
+  - **Walk.** The order of the steps, the stride of 0.46 m in 1.85 s and the limits of the motors are unchanged. The
+    trunk sinks 6 cm before the first step (was 1.5), starts 5 cm farther back, moves 9 cm to each side (was 10) and
+    rises within 1 s after a stop. The leg motors have 1.7 to 1.8 times the stiffness and damping. From second 4 of a
+    walk of 60 s on, the center of mass stays above the area between the feet on the ground in every sample (was in
+    52.2% of them).
+  - **Drawing.** Tail, trunk and neck are drawn from the cuts in `cross_sections.csv`, the plates from
+    `plate_outlines.csv` and the soles from `sole_outlines.csv`. Each file names its sources, their license and what
+    was changed. `model.xml` grew from 0.43 to 1.28 MB and `limb_skins.xml` from 0.35 to 0.62 MB.
+  - **Records and tools.** `validation.json` now also holds the main proportions, and a test compares all of its
+    values with a fresh walk of 60 s. `render_review.py` draws the figures of the review, `gait.png`, and for the
+    website the film and a picture of the skeleton inside the body. `render_turntables` now writes the still card of this
+    model too.
+  - **Limits.** Hands and feet point straight ahead. The living animal probably turned them outward. The walk is slow
+    and short, and it has to begin with a forefoot. After a stop a motor of the legs reaches its limit. Added up over
+    one stop, this lasts up to 0.63 s. All are open in [KNOWN_ISSUES](docs/KNOWN_ISSUES.md).
 
 - **The anatomical T. rex is rebuilt to the evidence-based proportions of an adult** (physics r12 → r13, policy interface
   r18 → r19, visual r6 → r7; `configs/plant_versions.toml` note 30, decision D-D85).

@@ -1,10 +1,15 @@
-"""Guard the published proportions, artifact and measured motion of the free-root example."""
+"""Check the proportions, the committed files and the measured motion of the free-standing example."""
+
+import json
 
 import mujoco
 import numpy as np
+import pytest
 
+from examples.stegosaurus_stenops.axial import ROOT_HEIGHT
 from examples.stegosaurus_stenops.build import MODEL_PATH, write_model
 from examples.stegosaurus_stenops.validate import FEET, FloorProbe, run_validation, touchdowns
+from examples.stegosaurus_stenops.walk import WalkController
 
 
 def test_published_model_matches_builder(tmp_path):
@@ -28,22 +33,28 @@ def test_specimen_geometry_and_distinct_footprints():
     assert sum(name.startswith("plate_") for name in names) == 19
     assert sum(name.startswith("caudal_spike_") for name in names) == 4
 
-    areas = {}
+    soles = {}
     for leg, geom_ids in zip(FEET, probe.soles, strict=True):
         fore = leg.endswith("f")
         proximal = np.linalg.norm(data.body(f"{leg}_upper").xpos - data.body(f"{leg}_lower").xpos)
         distal = np.linalg.norm(data.body(f"{leg}_lower").xpos - data.body(f"{leg}_foot").xpos)
-        np.testing.assert_allclose((proximal, distal), (0.450, 0.312) if fore else (0.868, 0.498), atol=0.001)
+        # Distances between the joint centers, which were fitted to the joint ends of the scanned bones. The bones
+        # themselves have other lengths: 0.450 and 0.312 (upper arm and radius), 0.868 and 0.498 (thigh and shin).
+        np.testing.assert_allclose((proximal, distal), (0.355, 0.3845) if fore else (0.767, 0.520), atol=0.001)
         # Exact plan-view bounding rectangle of the oriented sole ellipsoids in the neutral pose.
         assert np.all(model.geom_type[geom_ids] == mujoco.mjtGeom.mjGEOM_ELLIPSOID)
         axis = data.geom_xmat[geom_ids].reshape(-1, 3, 3)[:, :2, :]
         radius = np.linalg.norm(axis * model.geom_size[geom_ids, None, :], axis=-1)
         centers = data.geom_xpos[geom_ids, :2]
-        toe_to_heel, width = (centers + radius).max(axis=0) - (centers - radius).min(axis=0)
-        assert (width > toe_to_heel) if fore else (toe_to_heel > width)
-        areas[leg] = toe_to_heel * width
+        soles[leg] = (centers + radius).max(axis=0) - (centers - radius).min(axis=0)
+        # Length and width of the soles, an estimate from the bones of the feet with flesh and horn round them.
+        np.testing.assert_allclose(soles[leg], (0.195, 0.290) if fore else (0.330, 0.297), atol=0.001)
     for side in ("l", "r"):
-        assert 0.25 < areas[side + "f"] / areas[side + "h"] < 0.50
+        fore, hind = soles[side + "f"], soles[side + "h"]
+        # The fore foot is broader than long and much shorter than the hind foot.
+        assert fore[1] > fore[0] and hind[0] > hind[1]
+        assert 0.50 < fore[0] / hind[0] < 0.65
+        assert 0.50 < np.prod(fore) / np.prod(hind) < 0.65
 
 
 def test_reloading_a_planted_foot_does_not_count_a_second_step():
@@ -52,6 +63,42 @@ def test_reloading_a_planted_foot_does_not_count_a_second_step():
     np.testing.assert_array_equal(touchdowns(load, clearance), [1, 6])
 
 
+def values(record, path=""):
+    """Every single value of a nested record under the path of its names."""
+    if isinstance(record, dict | list):
+        entries = record.items() if isinstance(record, dict) else enumerate(record)
+        return {name: value for key, entry in entries for name, value in values(entry, f"{path}/{key}").items()}
+    return {path: record}
+
+
 def test_stegosaurus_can_stand_and_repeat_a_four_beat_walk():
-    result = run_validation(walk_seconds=14)
+    result = run_validation(walk_seconds=60)
     assert result["passed"], [label for label, ok in result["checks"].items() if not ok]
+    # The checks ask for two feet on the ground. Three carry the animal at every moment of the steady walk.
+    assert result["walk"]["min_loaded_feet"] >= 3
+    # validation.json is the record of this run, and the README quotes it. The tolerance allows for rounding on another
+    # processor: noise of 1e-9 in the masses and the stiffness moves the measures of the motion by less than 1e-9.
+    measured, record = values(result), json.loads(MODEL_PATH.with_name("validation.json").read_text(encoding="utf-8"))
+    assert measured.keys() == values(record).keys()
+    for name, value in values(record).items():
+        same = value if isinstance(value, str) else pytest.approx(value, rel=1e-6, abs=1e-6)
+        assert measured[name] == same, name
+
+
+def test_the_animal_stays_on_its_feet_when_the_walk_stops_in_the_middle_of_a_step():
+    """The trunk has to rise slowly after a stop. If it rises at once, the animal falls over after this one."""
+    model = mujoco.MjModel.from_xml_path(str(MODEL_PATH))
+    data = mujoco.MjData(model)
+    mujoco.mj_forward(model, data)
+    controller = WalkController(model)
+    low, high = np.moveaxis(model.jnt_range[model.dof_jntid[controller.vidx]], -1, 0)
+    upright, spare = [], []
+    while data.time < 12.13:
+        controller.step(data, walking=data.time < 8.13)
+        mujoco.mj_step(model, data)
+        angles = data.qpos[controller.qidx]
+        upright.append(data.body("torso").xmat[8])
+        spare.append(np.minimum(angles - low, high - angles).min())
+    assert np.degrees(np.arccos(min(upright))) < 4
+    assert min(spare) > 0, "a joint of a leg runs past its stop"
+    np.testing.assert_allclose(data.qpos[2], ROOT_HEIGHT, atol=0.005)

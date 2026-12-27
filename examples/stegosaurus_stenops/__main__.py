@@ -36,7 +36,7 @@ def main() -> None:
         options.sitegroup[:] = 0
         camera = mujoco.MjvCamera()
         camera.azimuth, camera.elevation, camera.distance = 77, -9, 6.0
-        camera.lookat[:] = (-1.16, 0, 1.20)
+        camera.lookat[:] = (-0.98, 0, 1.20)
         frame_steps = max(1, round(1 / (60 * model.opt.timestep)))
         wall_start = time.monotonic()
         try:
@@ -46,7 +46,7 @@ def main() -> None:
                 for _ in range(frame_steps):
                     controller.step(data, walking=not args.stand)
                     mujoco.mj_step(model, data)
-                camera.lookat[0] = data.qpos[0] - 1.16
+                camera.lookat[0] = data.qpos[0] - 0.98
                 mujoco.mjv_updateScene(model, data, options, None, camera, mujoco.mjtCatBit.mjCAT_ALL, scene)
                 width, height = glfw.get_framebuffer_size(window)
                 mujoco.mjr_render(mujoco.MjrRect(0, 0, width, height), scene, context)

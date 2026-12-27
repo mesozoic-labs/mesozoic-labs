@@ -10,9 +10,15 @@ from pathlib import Path
 import mujoco
 import numpy as np
 
-from .build import MODEL_PATH
+from .build import JOINT_SCALE, MODEL_PATH
 
 FrameCallback = Callable[[mujoco.MjModel, mujoco.MjData], None]
+# Newtons. 0.32 and 0.15 were chosen for links of 20.2 mm. JOINT_SCALE carries them over to the present links together
+# with the stiffness of the joints, so that they ask each joint for the same angle. How well the tip returns depends on
+# the friction of the deck, which has a coefficient of 0.5. Of the coefficients tried from 0.26 to 1, those from 0.43 to
+# 0.58 and from 0.78 on bring it back within the 10 mm that the trial allows.
+CURL_N = 0.32 * JOINT_SCALE
+REOPEN_N = 0.15 * JOINT_SCALE
 
 
 def _ramp(t: float, start: float, end: float) -> float:
@@ -21,8 +27,8 @@ def _ramp(t: float, start: float, end: float) -> float:
 
 def tension_command(time: float) -> tuple[float, float, float]:
     """Pull A to curl sideways, then briefly pull the opposite pair for return."""
-    curl = 0.32 * _ramp(time, 0.50, 1.75) * (1 - _ramp(time, 2.60, 3.90))
-    reopen = 0.15 * _ramp(time, 3.20, 4.00) * (1 - _ramp(time, 4.15, 4.80))
+    curl = CURL_N * _ramp(time, 0.50, 1.75) * (1 - _ramp(time, 2.60, 3.90))
+    reopen = REOPEN_N * _ramp(time, 3.20, 4.00) * (1 - _ramp(time, 4.15, 4.80))
     return curl, reopen, reopen
 
 

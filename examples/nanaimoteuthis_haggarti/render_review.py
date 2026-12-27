@@ -21,11 +21,24 @@ from tempfile import TemporaryDirectory
 
 import mujoco
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw
 
 from environments.shared.paths import REPOSITORY_ROOT
 from environments.shared.review_media import add_site_option, site_checkout
 from examples.nanaimoteuthis_haggarti.build_surfaces import FIN_FRONT, FIN_REAR, STATIONS, SUCKERS
+from examples.shared.review_page import (
+    ACCENT,
+    EVIDENCE,
+    INK,
+    MUTED,
+    OVERSAMPLE,
+    PAGE,
+    PLATE,
+    font,
+    page,
+    publish,
+    strokes,
+)
 from tools.render_turntables import set_background, studio
 
 EXAMPLE = Path(__file__).resolve().parent.relative_to(REPOSITORY_ROOT)
@@ -57,23 +70,10 @@ CLOSED_CROWN = np.array(
     ]
 )
 
-PAGE, PLATE, INK, MUTED, RULE, ACCENT = "#f6f5ec", (234, 236, 224), "#14261b", "#494f44", "#b5bab4", "#19503e"
-EVIDENCE = "#0b6fa4"
-#: Every photograph is rendered at this multiple of its size and averaged, so that suckers and cirri stay clean.
-OVERSAMPLE = 3
 #: Azimuth, elevation, distance, look-at point and field of view. The deep, dark tube needs more light than the skin.
 CLOSE_UP = (4, -4, 1.25, (-4.6, 0, 0), 62)
 INSIDE = (0, 0, 1.1, (-4.4, 0, 0), 62)
 INSIDE_LIGHT = 1.5
-
-
-def font(size, style="Regular", family="LiberationSans"):
-    for name in (f"{family}-{style}.ttf", "DejaVuSans-Bold.ttf" if style == "Bold" else "DejaVuSans.ttf"):
-        try:
-            return ImageFont.truetype(name, size)
-        except OSError:
-            continue
-    return ImageFont.load_default(size=size)
 
 
 class Studio:
@@ -125,30 +125,10 @@ def restore_previous(directory):
     return Path(directory) / EXAMPLE / "model.xml"
 
 
-def page(size, title, note):
-    """An empty sheet with its heading."""
-    sheet = Image.new("RGB", size, PAGE)
-    draw = ImageDraw.Draw(sheet)
-    draw.text((46, 24), title, font=font(47, "Bold"), fill=INK)
-    draw.text((size[0] - 46, 48), note, font=font(20), fill=MUTED, anchor="ra")
-    draw.line((46, 96, size[0] - 46, 96), fill=RULE)
-    return sheet, draw
-
-
 def scale_bar(draw, left, bottom, meter):
     """Mark one meter, *meter* pixels long, in the lower left corner of a photograph."""
     draw.rectangle((left + 18, bottom - 20, left + 18 + meter, bottom - 17), fill=INK)
     draw.text((left + 18, bottom - 40), "1 m", font=font(15, "Bold"), fill=INK)
-
-
-def strokes(line, broken, dash):
-    """A line in one piece, or cut into dashes of the length *dash*. Each piece is a short line again."""
-    if not broken:
-        return [line]
-    along = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1))])
-    starts = np.arange(0, along[-1], 1.6 * dash)
-    places = [np.linspace(start, min(start + dash, along[-1]), 9) for start in starts]
-    return [np.column_stack([np.interp(place, along, axis) for axis in line.T]) for place in places]
 
 
 def outline(tip, half):
@@ -263,15 +243,6 @@ def crown(destination, previous, revised):
         if view is behind:
             scale_bar(draw, left, 148 + side, side / span)
     sheet.save(destination, optimize=True)
-
-
-def publish(picture, destination, *bodies, stage=None):
-    """Draw beside the published file and replace it at the end, so an interrupted run leaves it whole."""
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(dir=stage or destination.parent) as temp:
-        picture(Path(temp) / destination.name, *bodies)
-        (Path(temp) / destination.name).replace(destination)
-    print(f"{destination} {destination.stat().st_size:,} bytes")
 
 
 def main():

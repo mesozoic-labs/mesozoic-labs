@@ -3409,6 +3409,29 @@ it leaves open:
   knee, ankle and tail. The review names the most important sources that could
   not be opened.
 
+### Stegosaurus reference — open (2026-12 proportions review)
+
+The example has a new body with the proportions of the skeleton NHMUK PV R36730 (decision D-D89,
+[review](reviews/STEGOSAURUS_PROPORTIONS_2026_12.md)). It is not a registered species, and no policy has
+trained on it. What the review leaves open:
+
+- **LOW** — **after a stop a leg motor stays at its limit (measured 2026-12-27).** `WalkController` lifts the
+  trunk again within 1 s after a stop. The walk was stopped 111 times, once every 0.1 s from second 1 to
+  second 12. In 110 cases a motor of the legs reached its limit. Added up over one stop, this lasted 0.63 s at
+  most. The animal never fell, and no joint of a leg left its range. The 21 checks of `validate.py` never stop
+  the walk, so they do not show this.
+- **LOW** — **the scripted walk has to begin with a forefoot (measured 2026-12-27).** In six trials that began
+  with a hind foot, a joint ran 2.6 to 2.9° past its stop, and one of the 21 checks failed each time. No code
+  of the example starts this way.
+- **LOW (fidelity)** — **the legs bend in upright planes, and hands and feet point straight ahead.** The
+  evidence turns hands and feet about 20° outward and sets the knee 41 mm farther out than the hip joint.
+  Some of the scanned leg bones would therefore stand out of the drawn legs, by up to 29 mm. A correction
+  changes the axes of the joints and needs a new walk.
+- **LOW (fidelity)** — **the scripted walk is slow and short.** It covers 0.46 m in 1.85 s with each stride. The
+  living animal probably covered 1.15 m in 2.0 s. Slopes, turns and rough ground were not tried,
+  apart from one mound of 3.5 cm. A training task for this model needs commands and terrain from runs of its
+  own.
+
 ### Marine cephalopod references — open (2026-12 cephalopod physics review)
 
 The [swimmer solver](../examples/shared/hydrodynamics.py) now supplies the acceleration
@@ -3421,6 +3444,10 @@ The [recheck](investigations/swimmer_hydrodynamics_2026_12/README.md) covers the
 *Note 2026-12-23 (decision D-D88):* *Nanaimoteuthis* has a new body with the proportions of living
 finned octopuses ([review](reviews/NANAIMOTEUTHIS_PROPORTIONS_2026_12.md)). Measurements dated before
 that day belong to the earlier body, that of commit `5394b859`.
+
+*Note 2026-12-26 (decision D-D90):* *Keuppia* has a new body with the lengths of its holotype
+([review](reviews/KEUPPIA_PROPORTIONS_2026_12.md)). Measurements of it dated before that day belong to
+the earlier body, that of commit `e9f6c797`.
 
 - **HIGH** — **closed-loop Hold results are sensitive to roundoff as well as to the timestep.**
   Scaling the solver's added inertia by 1 ± 1e-15 to 1e-14, a few units in the last place and
@@ -3503,26 +3530,69 @@ that day belong to the earlier body, that of commit `5394b859`.
   [open-water model](../examples/keuppia_levante/OPEN_WATER.md) splits a simulated jet into
   three force components with different lines of action. This can produce turning moments
   beyond those of a single rigid nozzle. The dry tendon measurements below do not establish
-  achievable thrust, turn rate or station keeping in water. The 0.05% net weight (1.17 mN,
+  achievable thrust, turn rate or station keeping in water. The 0.05% net weight (0.91 mN,
   `NET_WEIGHT_FRACTION` in [`swim.py`](../examples/keuppia_levante/swim.py)) is an unsourced
   enabling assumption, set separately from *Nanaimoteuthis*'s lift-limited value. The
   [literature survey](investigations/swimmer_hold_2026_12/LITERATURE.md) found no measured
   octopus density (I1), and muscular coleoids that swim to stay up are 2–4% heavier than
-  seawater (answer 3). The jet can hover at most 15 mN / (0.23856 kg × 9.81 m/s²) = 0.64% of
+  seawater (answer 3). The jet can hover at most 15 mN / (0.18617 kg × 9.81 m/s²) = 0.82% of
   the weight in air. Re-screen Hold whenever the value changes. (2026-12-14)
-- **HIGH** — **the historical tabletop reference creeps and its passive arms interpenetrate.** Default soft
-  friction lets a loaded contact slide at a speed that rises with its load (about 0.3–1 mm/s across the task's
-  tensions), so the published 1.26 mm return error is the 6 s reading of a tip still moving about 1.2 mm/s. Six passive-arm pairs overlap by up to 1.9 mm at the neutral pose, so the
-  model never comes to rest. Fix: `impratio="1000"` in `build.py` (105.8 mm, 2.20 mm and a stationary
-  3.15 mm), and passive skins `contype="2" conaffinity="0"`, with a validator check for neutral-pose
-  overlaps. The free-swimming model has no deck. (2026-12 cephalopod
-  physics review: K1-K4)
+  *Update (2026-12-26):* the two numbers are those of the new body. The earlier one weighed 1.17 mN in
+  water, and the jet could hover at most at 0.64%. For the living animal the evidence estimates about 1%
+  (0.9 to 5.4%), more than the jet can carry.
+- **MEDIUM** — **nobody has trained a policy on *Keuppia*'s new body (2026-12-26).** Hold, `locomote`,
+  `follow_direction` and `recover` keep the limits and commands chosen for the earlier body. On that body no
+  pilot held station for 120 s ([hold
+  experiments](investigations/swimmer_hydrodynamics_2026_12/HOLD_PILOTS.md)). The new body is lighter, and
+  at the same 0.16 N its arm bends 17 to 20% less. The scripted push of the [sensitivity
+  sweep](../examples/shared/SWIMMING.md#buoyancy-and-drag-sensitivity) now crosses the 0.2 m drift limit
+  after 4.91 s. A run of 5,120 steps only confirmed that training starts. Checkpoints of the earlier body
+  are refused. ([review](reviews/KEUPPIA_PROPORTIONS_2026_12.md#what-has-not-been-trained))
+- **MEDIUM** — ***Keuppia* swims with its arms spread flat in one plane (2026-12-26).** The swimmer keeps the
+  pose of the tabletop model. A swimming octopus trails its arms, and it jets with the mantle ahead, while
+  a positive `jet_forward` moves the model with its arms ahead. The water model leaves out the shielding
+  between the arms. At 0.124 m/s, the estimated cruising speed of the living animal, the drag on the
+  resting shape is 78 mN. For an octopus of this size that trails its arms the evidence estimates 7.8 to
+  10.4 mN, with assumed drag coefficients. The speeds of the model therefore say nothing about the speed
+  of the animal. Trailing arms need another resting pose, new jet lines and new screens.
+  ([review](reviews/KEUPPIA_PROPORTIONS_2026_12.md#limits))
+- **LOW** — **the bases of *Keuppia*'s hind arms lie inside its body (2026-12-26).** The arms lie flat under
+  the body, so the first links of `arm3` and `arm4` reach up to 6.2 mm into the ellipsoid of mantle and
+  head. The shared part is 1.8% of the ellipsoid (0.5% on the earlier body, one arm only) and is counted
+  twice in mass and drag. Arms and body do not collide, as before. No fix was tried.
+  ([review](reviews/KEUPPIA_PROPORTIONS_2026_12.md#limits))
+- **LOW** — ***Keuppia*'s width is an estimate and its height a choice (2026-12-26).** Both fossils are
+  pressed flat. The model is 50 mm wide, the slender end of the 50 to 58 mm that the evidence supports
+  equally well, and 42 mm high (36 to 53 would be defensible). Fins are left out, although we judge
+  small ones slightly more likely than not. Revisit these when a better preserved fossil is described.
+  ([review](reviews/KEUPPIA_PROPORTIONS_2026_12.md#decisions))
+- **HIGH** — **the historical tabletop reference creeps.** Default soft friction lets a loaded contact slide
+  at a speed that rises with its load (about 0.3–1 mm/s across the tensions of the retired tabletop task), so
+  the published 1.73 mm return error is the 6 s reading of a tip still moving about 1.1 mm/s. The tip passes
+  its starting point after 8.5 s and lies 1.6 mm on the other side after 20 s. Fix: `impratio="1000"` in
+  `build.py`, which gives 122.3 mm, 2.89 mm and a stationary 2.4 mm. The free-swimming model has no deck.
+  (2026-12 cephalopod physics review: K1-K3)
+  *Update (2026-12-26):* apart from the 0.3–1 mm/s, the numbers are those of the new body. The earlier one
+  had a second fault: six pairs of links of its passive arms overlapped by up to 1.9 mm, so it never came to
+  rest (review K4). The arms of the new body stand 3.36 mm apart or more, and the untouched model comes to
+  rest.
+- **MEDIUM** — ***Keuppia*'s tabletop trial depends on the friction of the deck (2026-12-26).** At the
+  deck's coefficient of 0.5 the tip ends 1.73 mm from its start, and 10 mm are allowed. Of the coefficients
+  from 0.26 to 1.00, tried in steps of 0.01, those from 0.43 to 0.58 and from 0.78 to 1.00 stay within
+  10 mm. With the others the error reaches 26 mm. The earlier body passed from 0.29 to 0.34 and from 0.40 to
+  1.00. A curl pull of 0.282 N instead of 0.376 N passes at every coefficient tried from 0.43 to 0.99, but
+  at 0.5 it moves the tip only 79 mm, and it would follow from no rule.
+  ([review](reviews/KEUPPIA_PROPORTIONS_2026_12.md#the-tabletop-trial))
 - **MEDIUM** — **one tendon guide per link makes the distal moment arms depend on angle.** At the trial's
-  curl the B and C yaw arm at joint 7 reverses (−0.073 of neutral), and the B and C pair outreaches line A
-  by 19%. Fix: guide pairs 0.5 mm either side of each active joint (asymmetry 4%), or fixed tendons with
-  the neutral moment arms. In the retired tabletop task these changes shortened line A's full pull
-  from 56.2 to 49.5 or 47.6 mm, short of the task's 55 mm largest move. (2026-12 cephalopod
-  physics review: K5)
+  curl the moment arm of B and C about joint 7 shrinks to 0.09 of its neutral length, and that of A grows
+  to 1.26. A pull of 0.22 N on the deck, built up over 2 s and held for 2 s, moves the tip 56 mm with B and C
+  and 48 mm with A. Fix: guide pairs 0.5 mm either side of each active joint, or fixed tendons with the
+  neutral moment arms. (2026-12 cephalopod physics review: K5)
+  *Update (2026-12-26):* the numbers are those of the new body. On the earlier one the moment arm of B and C
+  reversed (−0.073 of neutral), and the same pulls moved the tip 78 and 63 mm. The two fixes were tried on
+  the earlier body only. In the retired tabletop task, after 3 s at full action, B and C had moved the tip
+  19% farther than A, and guide pairs cut this difference to 4%. Both fixes shortened line A's full pull
+  there from 56.2 to 49.5 or 47.6 mm, short of the task's 55 mm largest move.
 - **LOW** — **the original steering pilot allows a precomputed finish.** A one-second yaw
   couple of up to ±250 N·m begins between 4 and 8.5 s on *Nanaimoteuthis*. A policy can observe
   the change and then follow a precomputed sequence. The

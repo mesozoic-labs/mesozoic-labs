@@ -182,7 +182,8 @@ def export(name, path, temp, packer):
         # Keep the Brachiosaurus' sampled withers and neck outline visible in close-up, and the bars of the
         # Velociraptor's wings, which are colored vertex by vertex and smear when vertices are merged.
         sampling = ["-si", "1"]
-    elif name.startswith(("keuppia_", "nanaimoteuthis_")):
+    elif name.startswith("nanaimoteuthis_"):
+        # Keuppia keeps the usual share. At 0.56 the round rims of its largest suckers turn into polygons.
         sampling = ["-si", "0.56"]
     subprocess.run(
         [packer, "-i", raw, "-o", packed, *sampling, "-se", "0.001", "-vp", "16", "-cc", "-ce", "ext", "-ke"],

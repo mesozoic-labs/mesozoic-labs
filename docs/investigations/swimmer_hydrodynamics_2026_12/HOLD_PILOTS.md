@@ -5,6 +5,11 @@
 fault-free. Depth was the first limit crossed in every fin trial. In Keuppia
 the limiting factor depended on both the model and the training seed.
 
+*Note, 26 December 2026:* every number here belongs to the bodies of commit `5394b859`. Both animals have
+new bodies since then: *Nanaimoteuthis* since [23 December](../../reviews/NANAIMOTEUTHIS_PROPORTIONS_2026_12.md)
+and *Keuppia* since [26 December](../../reviews/KEUPPIA_PROPORTIONS_2026_12.md). The script loads the current
+models, so check out that commit to repeat the comparison.
+
 ## Seconds until the first Hold limit crossing
 
 For each reset, take the earlier crossing at 4 ms and 1 ms. Average those times

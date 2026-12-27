@@ -27,7 +27,7 @@ The [November review](VELOCIRAPTOR_ANATOMICAL_REFERENCE.md) kept the leg lengths
 
 ## Evidence
 
-"Measured" means that the paper or its data was opened and gives the number, or shows the bone with a scale bar on which we measured it. "Estimated" means that the number was scaled or computed from other measurements, and "chosen" that nothing settles it. The complete list of measurements, with the source, range and confidence of each, will be kept with the life-size sculpture of this animal in the [skins repository](https://github.com/mesozoic-labs/mesozoic-skins).
+"Measured" means that the paper or its data was opened and gives the number, or shows the bone with a scale bar on which we measured it. "Estimated" means that the number was scaled or computed from other measurements, and "chosen" that nothing settles it. The numbers of the life-size sculpture of this animal are in [`adult.json`](https://github.com/mesozoic-labs/mesozoic-skins/blob/main/velociraptor_mongoliensis/sculpt/adult.json) of the skins repository, with their sources and our confidence in them.
 
 | Feature of the adult | Value | Basis | Confidence |
 | --- | --- | --- | --- |

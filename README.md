@@ -152,7 +152,9 @@ See [aquatic modeling](https://mesozoiclabs.com/docs/aquatic-models) to add a sw
 ### Scripted walks and historical results
 
 - [Stegosaurus](examples/stegosaurus_stenops/README.md) stands and walks under scripted control.
-  Run `python -m examples.stegosaurus_stenops` with a display.
+  Run `python -m examples.stegosaurus_stenops` with a display. Its
+  [review](docs/reviews/STEGOSAURUS_PROPORTIONS_2026_12.md) compares the model with the scanned
+  skeleton that it follows.
 - Watch the [adult Triceratops walk](examples/triceratops_horridus/README.md) under scripted control.
   Its [anatomical review](docs/reviews/TRICERATOPS_ADULT_PROPORTIONS_2026_12.md) compares the
   model with the fossil evidence and shows measured foot loads.
@@ -172,7 +174,7 @@ See [aquatic modeling](https://mesozoiclabs.com/docs/aquatic-models) to add a sw
 | [`notebooks/`](notebooks) | Colab notebooks and setup helpers |
 | [`results/`](results) | Curated run artifacts and offline judgments |
 | [`docs/`](docs/README.md) | Model catalog, design decisions, investigations and reviews |
-| [mesozoic-skins](https://github.com/mesozoic-labs/mesozoic-skins) | A repository of its own: Blender sources of the adult T. rex, its full-size skin and the tools that export skins |
+| [mesozoic-skins](https://github.com/mesozoic-labs/mesozoic-skins) | A repository of its own: Blender sources of the life-size animals, their full-size skins and the tools that make and export them |
 | [triceratops-robot](https://github.com/mesozoic-labs/triceratops-robot) | A repository of its own: the physical build of the 60 cm Triceratops |
 
 The source of [mesozoiclabs.com](https://mesozoiclabs.com) is in

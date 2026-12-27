@@ -1,8 +1,9 @@
-"""Render the actual reference model and a time-stamped, contact-labelled walk."""
+"""Render the actual reference model and a time-stamped, contact-labeled walk."""
 
 from __future__ import annotations
 
 import argparse
+from copy import copy
 from pathlib import Path
 
 import mujoco
@@ -49,11 +50,11 @@ def render_study(path, model, data, options):
     draw = ImageDraw.Draw(sheet)
     draw.text((34, 16), "Stegosaurus stenops", font=_font(36), fill=ink)
     draw.text((35, 65), "Anatomical reference    /    NHMUK PV R36730 scale", font=_font(20), fill=ink)
-    sheet.paste(_view(model, data, width, 490, camera((-1.16, 0, 1.22), 4.12, 77, -9), options), (0, 110))
+    sheet.paste(_view(model, data, width, 490, camera((-0.98, 0, 1.22), 4.12, 77, -9), options), (0, 110))
     views = (
-        ("Skull and beak", data.site("snout").xpos + [-0.17, 0, 0.07], 0.71, 108, -10),
-        ("Forefoot   /   manus", data.body("rf_foot").xpos + [0.03, 0, -0.12], 0.77, 137, -18),
-        ("Hindfoot   /   pes", data.body("rh_foot").xpos + [0.04, 0, -0.13], 0.77, 137, -18),
+        ("Head and beak", data.site("snout").xpos + [-0.17, 0, 0.07], 0.71, 108, -10),
+        ("Forefoot", data.body("rf_foot").xpos + [0.05, 0, -0.08], 0.70, 158, -18),
+        ("Hind foot", data.body("rh_foot").xpos + [0.05, 0, -0.10], 0.77, 145, -18),
     )
     for column, (label, target, distance, azimuth, elevation) in enumerate(views):
         x = column * 401
@@ -62,11 +63,28 @@ def render_study(path, model, data, options):
     sheet.save(path)
 
 
+def _soft_shadows(renderer):
+    """The mean of four pictures, each with the light that casts the shadows turned by 1 degree to another side.
+
+    Under one light alone, dark specks flicker on the back where the skin lies nearly along the light.
+    """
+    light = next(light for light in renderer.scene.lights if light.castshadow)
+    middle, mean = light.dir.copy(), 0.0
+    for turn in ((0.0175, 0, 0), (-0.0175, 0, 0), (0, 0.0175, 0), (0, -0.0175, 0)):
+        light.dir[:] = (middle + turn) / np.linalg.norm(middle + turn)
+        mean = mean + renderer.render() / 4
+    light.dir[:] = middle
+    return np.uint8(mean + 0.5)
+
+
 def render_walk(path, model, options, seconds=10):
     import imageio.v2 as imageio
     from PIL import Image, ImageDraw
 
     fps, width, height = 25, 1080, 510
+    # The pictures are drawn at twice their size and reduced. Multisampling would put dark dots along the triangles.
+    model = copy(model)
+    model.vis.global_.offwidth, model.vis.global_.offheight, model.vis.quality.offsamples = 2 * width, 2 * height, 0
     data = mujoco.MjData(model)
     mujoco.mj_forward(model, data)
     measured = mujoco.MjData(model)
@@ -75,7 +93,7 @@ def render_walk(path, model, options, seconds=10):
     font = _font(19)
     history = []
     with (
-        mujoco.Renderer(model, height=height, width=width) as renderer,
+        mujoco.Renderer(model, height=2 * height, width=2 * width) as renderer,
         imageio.get_writer(path, fps=fps, codec="libx264", macro_block_size=2, quality=8) as writer,
     ):
         for frame in range(int(fps * seconds)):
@@ -85,10 +103,10 @@ def render_walk(path, model, options, seconds=10):
             mujoco.mj_copyData(measured, model, data)
             mujoco.mj_forward(model, measured)
             sample = probe.sample(measured)
-            cam = camera((0.84 * sample.root[0] - 1.03, 0, 1.19), 4.25, 77, -8.5)
+            cam = camera((0.84 * sample.root[0] - 0.85, 0, 1.19), 4.25, 77, -8.5)
             renderer.update_scene(measured, camera=cam, scene_option=options)
             sheet = Image.new("RGB", (width, height + 164), "#f6f5ee")
-            sheet.paste(Image.fromarray(renderer.render()), (0, 0))
+            sheet.paste(Image.fromarray(_soft_shadows(renderer)).reduce(2), (0, 0))
             draw = ImageDraw.Draw(sheet)
             draw.text((24, height + 9), "Loaded feet    /    previous 3 seconds", font=font, fill="#25352d")
             draw.text((width - 136, height + 9), f"{data.time:5.2f} s", font=font, fill="#25352d")

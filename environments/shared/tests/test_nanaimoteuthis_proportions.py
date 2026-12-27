@@ -21,8 +21,8 @@ Sources:
 - Eye and funnel: Ziegler and Sagorny 2023, doi:10.1007/s00227-023-04276-3; EX2104. Growth of the eye: Schmitz et al.
   2013, doi:10.1186/1471-2148-13-45.
 
-The complete list of measurements will be kept with the sculpted animal in the repository mesozoic-labs/mesozoic-skins,
-as nanaimoteuthis_haggarti/sculpt/adult.json.
+The sculpted animal in the repository mesozoic-labs/mesozoic-skins keeps its own numbers, with their sources, in
+nanaimoteuthis_haggarti/sculpt/adult.json.
 """
 
 import mujoco
