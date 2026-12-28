@@ -9,7 +9,7 @@ down; the right half is its mirror image.  Pigmentation is an artistic choice.
 import struct
 import zlib
 from bisect import bisect_right
-from math import acos, cos, exp, floor, hypot, pi, radians, sin, sqrt
+from math import acos, atan2, cos, exp, floor, hypot, pi, radians, sin, sqrt
 from pathlib import Path
 from typing import TYPE_CHECKING
 from xml.etree.ElementTree import SubElement
@@ -141,6 +141,9 @@ HIP_FLESH = (
     (-0.24, 0.23, 0.25, 0.09, 0.09),
     (-0.12, 0.262, 0.282, 0.11, 0.155),
 )
+# Where the thigh leaves the trunk, in meters down it: it comes up from under the hide, the hide begins to fall back to
+# the side of the trunk, and it has arrived there.
+LEAVE = (0.16, 0.2, 0.6)
 # The left arm: joints from the hip joints and the ground, then the flesh around upper arm, forearm and palm.
 ARM = ((1.31, 0.185, 1.423), (1.082, 0.255, 1.292), (1.191, 0.235, 1.07), (1.213, 0.233, 0.962))
 ARM_FLESH = (
@@ -163,12 +166,14 @@ ARM_FLESH = (
     ),
     (
         (0.0, 0.046, 0.046, 0.034, 0.036),
-        (0.3, 0.056, 0.052, 0.028, 0.029),
-        (0.6, 0.056, 0.052, 0.026, 0.027),
-        (0.8, 0.04, 0.046, 0.02, 0.021),
-        (0.95, 0.02, 0.028, 0.012, 0.013),
+        (0.33, 0.058, 0.05, 0.0275, 0.0285),
+        (0.6, 0.036, 0.05, 0.028, 0.029),
+        (0.88, 0.031, 0.0475, 0.0235, 0.024),
     ),
 )
+# Three cuts across the upper arm.  Trunk and arm have the same points on them: at the first the arm still lies under the
+# hide, at the second both meet, and at the third the hide lies under the arm.
+ARM_SEAM = (1.26, 1.22, 1.18)
 # Fingers: joints and middles of the bones with half width across the finger and half height in the plane of its bend;
 # then the claw: tip of the horn, half its depth at the root and in the middle, half its width.
 FINGERS = {
@@ -195,8 +200,10 @@ FINGERS = {
     ),
 }
 # Toes along the line of TOES: half width of a cut, then a point of its back and one of its sole, each by the way from
-# the start of that line and the height above the ground.  The uppermost cuts lie in the metatarsus and turn into the
-# toe at its base.  Pads lie under the joints, creases between them.
+# the start of that line and the height above the ground.  The first four cuts lie in the metatarsus and only lift the
+# skin of the instep; the next ones belong to the net of the foot, down to the first crease.  From there on each toe is a
+# skin of its own.  Pads lie under the joints, creases between them.
+INSTEP, CREASE = 4, {2: 6, 3: 6, 4: 5}
 TOE_CUTS = {
     2: (
         (0.022, -0.108, 0.175, -0.14, 0.12),
@@ -238,20 +245,32 @@ TOE_CUTS = {
         (0.017, 0.159, 0.027, 0.159, 0.005),
     ),
 }
-# The foot under the metatarsus: height, middle, and reach to front, rear, inner and outer side, from the base of the
-# middle toe.  The heel is the pad under the base of the outer toe; the bases of the other toes stay clear of the ground.
-FOOT_CUTS = (
-    (0.063, (-0.003, 0.002), 0.05, 0.078, 0.116, 0.119),
-    (0.038, (-0.014, 0.034), 0.055, 0.073, 0.094, 0.1),
-    (0.016, (-0.0195, 0.058), 0.057, 0.063, 0.068, 0.072),
-    (0.004, (-0.02, 0.064), 0.038, 0.043, 0.046, 0.049),
-)
-# Places on the ground plan of the foot that the points of its cuts look toward, from the outer side over the rear and
-# the inner side to the front: the lines of the three toes and the skin between them get points of their own.
-FOOT_PLAN = (
-    *((0.0, 0.112), (-0.045, 0.098), (-0.07, 0.066), (-0.078, 0.024), (-0.075, -0.022), (-0.07, -0.062)),
-    *((-0.042, -0.098), (0.0, -0.112), (0.022, -0.104), (0.035, -0.081), (0.035, -0.06), (0.03, -0.04)),
-    *((0.04, -0.02), (0.045, 0.002), (0.04, 0.022), (0.03, 0.043), (0.035, 0.064), (0.035, 0.085), (0.022, 0.106)),
+# The foot in millimeters from the base of the middle toe, along the 20 lines that run down the leg, from the front over
+# the outer side, the rear and the inner side.  Each line: x and y at 107 mm above the ground, for the lines beside the
+# toes also at 78 and 45 mm, then x, y and height at the rim of the sole.  The heel is the pad under the base of the outer
+# toe; the bases of the other toes stay clear of the ground.  The toes grow out of the gaps between lines 14 and 18, 18
+# and 2, 2 and 6.
+FOOT = (
+    (77, -2, 62, -2, 12),
+    (69, 20, 60, 22, 13),
+    (45, 46, 48, 47, 48, 47, 45, 48, 18),
+    (40, 66, 37, 66, 11),
+    (40, 88, 32, 88, 9),
+    (25, 104, 20, 107, 11),
+    (5, 119, 4, 124, 1, 127, -5, 125, 16),
+    (-35, 105, -41, 112, -48, 117, -49, 113, 14),
+    (-58, 75, -68, 84, -76, 88, -75, 87, 14),
+    (-70, 38, -78, 45, -84, 52, -81, 54, 14),
+    (-73, 0, -77, 5, -79, 14, -72, 22, 15),
+    (-70, -35, -70, -36, -64, -28, -52, -8, 26),
+    (-55, -75, -53, -78, -45, -72, -32, -52, 38),
+    (-20, -108, -17, -113, -10, -109, 0, -92, 38),
+    (28, -120, 29, -128, 32, -129, 37, -122, 24),
+    (52, -108, 48, -110, 15),
+    (65, -90, 55, -91, 13),
+    (62, -69, 57, -68, 13),
+    (51, -44, 55, -44, 57, -44, 55, -45, 19),
+    (69, -22, 61, -24, 13),
 )
 # Horn of the toes: tip from the base of the middle toe, length from the claw joint, half width at the root.
 TOE_CLAWS = {2: ((0.299, -0.153), 0.126, 0.018), 3: ((0.386, 0.030), 0.123, 0.018), 4: ((0.266, 0.174), 0.094, 0.0155)}
@@ -264,8 +283,13 @@ TOE_CLAW_CUTS = (
     (0.25, 0.58, 0.031, 0.0035),
     (0.08, 0.36, 0.018, 0.0025),
 )
-# The first toe from the ankle: its root in the metatarsus (middle, radius), its joint there and the joint of its claw.
-FIRST_TOE_ROOT = (((0.036, -0.048, -0.172), 0.018), ((0.033, -0.082, -0.222), 0.0265))
+# The first toe from the ankle: a ridge on the metatarsus that runs down to it (middle, radius), its joint with the
+# metatarsus and the joint of its claw.
+FIRST_TOE_ROOT = (
+    ((0.03, -0.034, -0.104), 0.008),
+    ((0.0325, -0.05, -0.165), 0.0165),
+    ((0.033, -0.082, -0.222), 0.0235),
+)
 FIRST_TOE = ((0.026, -0.112, -0.273), (-0.005, -0.138, -0.329))
 
 
@@ -454,8 +478,10 @@ def coat(x, z, column, limbs):
             * (1 - smooth(way / k / 0.15 - 3.4))
         )
         if part:
-            olive += (limb_pigment(way, limb.around(aside), k)[0] - olive) * part
-            dark *= 1 - part  # The bands begin on the limb itself, so that none stays behind when the leg swings.
+            tone, bands = limb_pigment(way, limb.around(aside), k)
+            olive += (tone - olive) * part
+            # The bands of the leg begin on the leg itself, so that none stays behind when it swings.  The arm is still.
+            dark += ((bands if k < 1 else 0) - dark) * part
     return olive, dark
 
 
@@ -664,12 +690,9 @@ class Net:
 class Limb:
     """A chain of joints with flesh around it: front, rear, inner and outer reach at shares of every bone."""
 
-    def __init__(self, joints, flesh, turns, strip, scale, leave):
+    def __init__(self, joints, flesh, turns, strip, scale):
         self.joints, self.flesh, self.turns, self.strip = joints, flesh, turns, strip
         self.scale = scale  # of everything that happens over the length of the root: 1 for the leg
-        # Where the limb leaves the trunk, as start and length of three changes down the limb in that scale: the hide
-        # falls back to the side of the trunk; the limb comes up from under it on its broad side, and at its edges.
-        self.leave = leave
         self.lengths = [size(minus(b, a)) for a, b in zip(joints, joints[1:])]
         self.axes = [unit(minus(b, a)) for a, b in zip(joints, joints[1:])]
 
@@ -710,19 +733,16 @@ class Limb:
                     reach[k] = sqrt(behind * behind - away * away + ball * ball) - behind
         return mix(self.joints[bone], self.joints[bone + 1], share), front, cross(front, axis), reach
 
-    def ring(self, bone, share, count, aside=0.0, ahead_too=0.0):
-        """Points of a cut from the outer side over the rear, each with its way around and its outward share.
-
-        The cut may be made broader (aside) and deeper from front to rear (ahead_too).
-        """
+    def ring(self, bone, share, count):
+        """Points of a cut from the front over the outer side, each with its way around and its outward share."""
         middle, front, outer, (ahead, behind, inside, outside) = self.frame(bone, share)
         points, sides = [], []
         for j in range(count):
-            out, forward = cos(TAU * j / count), -sin(TAU * j / count)
+            out, forward = sin(TAU * j / count), cos(TAU * j / count)
             sides.append((acos(forward) / pi, out))
             c, s = bend(out, LEG_SQUARENESS), bend(forward, LEG_SQUARENESS)
-            forward = s * ((ahead if s > 0 else behind) + ahead_too)
-            points.append(along(middle, (c * ((outside if c > 0 else inside) + aside), outer), (forward, front)))
+            c, s = c * (outside if c > 0 else inside), s * (ahead if s > 0 else behind)
+            points.append(along(middle, (c, outer), (s, front)))
         return points, sides
 
     def girth(self, way):
@@ -805,6 +825,7 @@ class Surface:
     def __init__(self, asset, bodies, directory):
         self.asset, self.bodies = asset, bodies
         self.origins = {}
+        self.strips = []  # the triangles of the trunk between two of its cuts, for hide_side()
 
         def record_origin(node, parent=(0, 0, 0)):
             pos = tuple(a + float(b) for a, b in zip(parent, node.get("pos", "0 0 0").split()))
@@ -835,9 +856,8 @@ class Surface:
             (0.11, 0.08),
             LEG_STRIP,
             1.0,
-            ((0.12, 0.43), (0.04, 0.16), (0.08, 0.2)),
         )
-        self.arm = Limb(ARM, ARM_FLESH, (0.07, 0.03), ARM_STRIP, 0.4, ((0.2, 0.6), (0.1, 0.25), (0.15, 0.4)))
+        self.arm = Limb(ARM, ARM_FLESH, (0.07, 0.03), ARM_STRIP, 0.4)
         write_hide(texture_dir / "hide.png", (self.leg, self.arm))
 
     def both(self, net, name, material):
@@ -877,36 +897,64 @@ class Surface:
         toes = smooth(0.5 + (0.8 * max(0.0, x) - z) / 0.13)
         return {"l_metatarsus": 1 - toes, "l_foot": toes}
 
-    def flank(self, x, z):
-        """The side of the trunk in side view: half width with the swelling over a limb, and how far the leg moves it."""
+    def flank(self, x, z, whole=False):
+        """The side of the trunk in side view: half width with the swelling over a limb, and how far the leg moves it.
+
+        Where a limb has come out of the hide, the hide falls back to the side of the trunk, unless the whole form of
+        trunk and arm is asked for.
+        """
         cut = between(STATIONS, x)
         level, share = cut_level(cut, z), 0.0
         if abs(level) == 1:
             return 0.0, 0.0
         side = y = half_width(cut, level)
-        for limb, blend in ((self.leg, 0.06), (self.arm, 0.035)):
-            k = limb.scale
-            if abs(x - limb.joints[0][0]) > 0.9 * k:
-                continue
-            over, way, aside = limb.cover(x, z)
-            # Below the root the hide falls back to the side of the trunk, and the limb comes out of it.
-            start, length = limb.leave[0]
-            y += (swell(y, over, blend) - y) * smooth((way / k + 0.5) / 0.4) * (1 - smooth((way / k - start) / length))
-            if limb is self.leg:
-                share = (1 - self.leg_bones(way)["pelvis"]) * (1 - smooth((way - 0.35) / 0.35))
-                share *= (1 - smooth(0.7 * (abs(aside) - 1))) * smooth(side / 0.12)
+        if abs(x - self.leg.joints[0][0]) < 0.9:
+            over, way, aside = self.leg.cover(x, z)
+            _, falls, gone = LEAVE
+            y += (swell(y, over, 0.06) - y) * smooth((way + 0.5) / 0.4) * (1 - smooth((way - falls) / (gone - falls)))
+            share = (1 - self.leg_bones(way)["pelvis"]) * (1 - smooth((way - 0.35) / 0.35))
+            share *= (1 - smooth(0.7 * (abs(aside) - 1))) * smooth(side / 0.12)
+        if abs(x - self.arm.joints[0][0]) < 0.4:
+            over, way, _ = self.arm.cover(x, z)
+            rise = (swell(y, over, 0.035) - y) * smooth((way + 0.2) / 0.16)
+            if not whole:
+                _, meet, under = ARM_SEAM
+                rise *= 1 - smooth((under - x) / 0.09)
+                rise -= 0.0025 * smooth(rise / 0.01) * clamp((meet - x) / (meet - under))
+            y += rise
         return y, share
 
-    def trunk_row(self, net, x, levels):
-        """One half cut of the body, with the swellings over thigh and upper arm."""
+    def arm_columns(self, x):
+        """Lines of the hide over the upper arm: along its middle, its edges and the grooves beside them."""
+        x = max(1.09, min(1.34, x))
+        arm, cut = self.arm, between(STATIONS, x)
+        (sx, _, sz), (ax, _, az) = arm.joints[0], arm.axes[0]
+        lines = []
+        for i, aside in enumerate((-1.4, -1.06, -0.84, -0.45, 0, 0.45, 0.84, 1.06, 1.4)):
+            z = sz + (x - sx) * az / ax
+            for _ in range(4):
+                _, front, rear, _, _ = between(arm.flesh[0], arm.beside(x, z)[0] / arm.lengths[0])
+                z = sz + (aside * (front if aside > 0 else rear) * hypot(ax, az) + (x - sx) * az) / ax
+            lines.append(min(0.78 + 0.022 * i, acos(bend(cut_level(cut, z), 4 / SQUARENESS)) / pi))
+        low = lines[-1]
+        return [lines[0] * j / 8 for j in range(8)] + lines + [low + (1 - low) * j / 3 for j in (1, 2, 3)]
+
+    def trunk_point(self, x, column, whole=False):
+        """A point of a cut of the body, and how far the leg moves it; columns run from the back 0 to the belly 1."""
         _, back, belly, _, middle = between(STATIONS, x)
+        level = bend(cos(pi * column), SQUARENESS)
+        z = middle + level * (back - middle if level > 0 else middle - belly)
+        y, leg = self.flank(x, z, whole)
+        return (x, round(y + relief(x, z) * smooth(y / 0.08), 3), round(z, 3)), leg
+
+    def trunk_row(self, net, x, columns, spots=None):
+        """One half cut of the body, with the swellings over thigh and upper arm."""
         base = smooth(0.5 + (x - self.origins["tail_base"][0]) / 0.7)
         tip = smooth(0.5 + (x - self.origins["tail_distal"][0]) / 0.6)
         points, bones = [], []
-        for level in levels:
-            z = middle + level * (back - middle if level > 0 else middle - belly)
-            y, leg = self.flank(x, z)
-            points.append((x, round(y + relief(x, z) * smooth(y / 0.08), 3), round(z, 3)))
+        for column in columns:
+            point, leg = self.trunk_point(x, column)
+            points.append(point)
             bones.append(
                 {
                     "l_thigh": leg,
@@ -915,7 +963,7 @@ class Surface:
                     "tail_distal": (1 - tip) * (1 - leg),
                 }
             )
-        return net.row(points, [place(x, j / (len(levels) - 1)) for j in range(len(levels))], bones)
+        return net.row(points, [place(x, column) for column in spots or columns], bones)
 
     def head_point(self, x, y, z):
         """From the frame of the head in millimeters to the world."""
@@ -927,15 +975,15 @@ class Surface:
     def body_hide(self):
         net = Net()
 
-        def levels(count):
-            return [bend(cos(pi * j / count), SQUARENESS) for j in range(count + 1)]
+        def even(count):
+            return [j / count for j in range(count + 1)]
 
         ox, _, oz = self.origins["tail_distal"]
         tip = (ox + TAIL_TIP[0], 0, oz + TAIL_TIP[2])
         rows = [net.row([tip], [place(tip[0], 0.5)], {"tail_distal": 1.0})]
-        rows += [self.trunk_row(net, x, levels(7)) for x in (-4.88, -4.72, -4.4, -4.0, -3.6, -3.2, -2.85, -2.5)]
-        rows += [self.trunk_row(net, x, levels(11)) for x in (-2.2, -1.95, -1.7, -1.45, -1.2, -1.0, -0.82)]
-        trunk = levels(COLUMNS)
+        rows += [self.trunk_row(net, x, even(7)) for x in (-4.88, -4.72, -4.4, -4.0, -3.6, -3.2, -2.85, -2.5)]
+        rows += [self.trunk_row(net, x, even(11)) for x in (-2.2, -1.95, -1.7, -1.45, -1.2, -1.0, -0.82)]
+        trunk = even(COLUMNS)
         cuts = [self.skull_cut(cut) for cut in SKULL_CUTS]
         heads = [
             net.row(
@@ -948,12 +996,18 @@ class Surface:
         middle = STATIONS[-1][4]
         first = [net.points[i][2] for i in heads[0]]
         nape = [(z - middle) / (first[0] - middle if z > middle else middle - first[-1]) for z in first]
+        nape = [acos(bend(level, 4 / SQUARENESS)) / pi for level in nape]
         for x in (
             *(-0.66, -0.53, -0.42, -0.32, -0.23, -0.14, -0.05, 0.04, 0.13, 0.22, 0.31, 0.42, 0.53, 0.65, 0.77, 0.89),
-            *(1.0, 1.1, 1.18, 1.235, 1.275, 1.315, 1.355, 1.4, 1.47, 1.55, 1.64, 1.73, 1.82, 1.91, 2.0, 2.07, 2.13),
+            *(0.97, 1.04, 1.09, 1.135, *ARM_SEAM[::-1], 1.3, 1.34, 1.385, 1.44, 1.51),
+            *(1.6, 1.69, 1.78, 1.87, 1.96, 2.05, 2.13),
         ):
-            plain = -1 < x < -0.3 or 0.5 < x < 1.05
-            rows.append(self.trunk_row(net, x, levels(15) if plain else mix(trunk, nape, smooth((x - 1.55) / 0.6))))
+            if -1 < x < -0.3 or 0.5 < x < 0.7:
+                rows.append(self.trunk_row(net, x, even(15)))
+                continue
+            to_head, arm = smooth((x - 1.55) / 0.6), smooth((x - 0.66) / 0.4) * (1 - smooth((x - 1.36) / 0.16))
+            columns = mix(mix(trunk, self.arm_columns(x), arm) if arm else trunk, nape, to_head)
+            rows.append(self.trunk_row(net, x, columns, mix(columns, trunk, to_head)))
         holes = {}
         for rings, (r0, r1), (c0, c1), ((ox, oz), _, _) in (
             (self.eye_rings, (6, 12), (5, 7), OPENINGS[0]),
@@ -975,9 +1029,14 @@ class Surface:
                     spots.append(place(HEAD_PLACE + snout(x) / 1000, head_side(x, z)[1] / COLUMNS))
                 nets.append(net.row([self.head_point(*p) for p in points], spots, {"pelvis": 1.0}))
             net.loft(nets)
+        body = len(rows)
         rows += heads
         for i, (a, b) in enumerate(zip(rows, rows[1:])):
+            first = len(net.faces)
             net.strip(a, b, holes.get(i, ()))
+            if 0 < i < body - 1:
+                corners = [[net.points[k] for k in face] for face in net.faces[first:]]
+                self.strips.append((net.points[a[0]][0], net.points[b[0]][0], corners))
         front = [self.head_point(x, 0, z) for x, z in SNOUT]
         spots = [place(HEAD_PLACE + 0.722, j / COLUMNS) for j in range(COLUMNS + 1)]
         net.strip(rows[-1], net.row(front, spots, {"pelvis": 1.0}))
@@ -1054,16 +1113,37 @@ class Surface:
     def ear_rings(self, loop):
         return self.pit_rings(EAR, 8, ((5, 0.3, 0.5), (0.5, 1, 1), (-1.5, -7, 0)))
 
+    def hide_side(self, x, z):
+        """Half width of the finished hide of the trunk at a place in side view, or 0 outside its outline."""
+        side = 0.0
+        for near, far, faces in self.strips:
+            if near <= x <= far:
+                for (ax, ay, az), (bx, by, bz), (cx, cy, cz) in faces:
+                    area = (bx - ax) * (cz - az) - (cx - ax) * (bz - az)
+                    if area:
+                        u = ((x - ax) * (cz - az) - (cx - ax) * (z - az)) / area
+                        v = ((bx - ax) * (z - az) - (x - ax) * (bz - az)) / area
+                        if u >= 0 and v >= 0 and u + v <= 1:
+                            side = max(side, ay + u * (by - ay) + v * (cy - ay))
+        return side
+
     def limb_rings(self, net, limb, cuts, bones):
-        """Cuts of a limb: the uppermost lie under the hide of the trunk, and the others come out of it."""
-        rows = []
+        """Cuts of a limb: the uppermost lie just under the hide of the trunk, and the others come out of it."""
+        rows, (rises, falls, _) = [], LEAVE
         for bone, share, count in cuts:
-            way, k = limb.way(bone, share), limb.scale
-            sunk = [-0.013 * (1 - smooth((way / k - start) / length)) for start, length in limb.leave[1:]]
-            points, sides = limb.ring(bone, share, count, *sunk)
+            way = limb.way(bone, share)
+            points, sides = limb.ring(bone, share, count)
             lift = 1.0 if limb is self.leg else 1 - smooth((way - 0.14) / 0.08)
             for j, ((x, y, z), (_, out)) in enumerate(zip(points, sides)):
-                points[j] = tuple(round(v, 3) for v in (x, y + relief(x, z) * lift * smooth(2 * out), z))
+                y += relief(x, z) * lift * smooth(2 * out)
+                if bone == 0 and limb is self.leg:
+                    hide = self.hide_side(x, z)
+                    if way < rises:
+                        y = min(y, hide - 0.001 - 0.01 * (1 - way / rises))
+                    else:  # Where both lie close together the limb follows the hide, so that its beginning does not show.
+                        near = max(0.0, min(0.006, hide + 0.0015 - y))
+                        y += near * smooth(3 * out) * (1 - smooth((way - falls) / 0.2))
+                points[j] = tuple(round(v, 3) for v in (x, y, z))
             rows.append(net.row(points, [limb.place(way, around) for around, _ in sides], bones(way)))
         return rows
 
@@ -1072,52 +1152,82 @@ class Surface:
         cuts = [(0, s, 20) for s in (0.12, 0.23, 0.34, 0.45, 0.57, 0.68, 0.78, 0.87, 0.95)]
         cuts += [(1, s, 20) for s in (0.02, 0.08, 0.15, 0.23, 0.32, 0.42, 0.52)]
         cuts += [(1, s, 16) for s in (0.62, 0.72, 0.81, 0.875, 0.93, 0.97)]
-        cuts += [(2, s, 16) for s in (0.0, 0.06, 0.13, 0.21, 0.32, 0.46)]
+        cuts += [(2, s, 16) for s in (0.0, 0.06, 0.13, 0.21)] + [(2, 0.32, 20)]
         rows = [net.row([leg.frame(0, 0.04)[0]], [leg.place(0.03, 0.5)], self.leg_bones(0.03))]
         rows += self.limb_rings(net, leg, cuts, self.leg_bones)
-        base = self.origins["l_foot"]
-        for z in (0.212, 0.18, 0.153, 0.129, 0.107, 0.086):
-            share = 1 - (z - base[2]) / -METATARSUS[2]
-            _, *reach = between(LEG_FLESH["metatarsus"], share)
-            rows.append(self.foot_ring(net, z, ((1 - share) * -METATARSUS[0], 0.0), *reach))
-        rows += [self.foot_ring(net, *cut) for cut in FOOT_CUTS]
-        px, py = HEEL_PAD[0][:2]
-        end = (base[0] + px, base[1] + py, 0.001)
-        rows.append(net.row([end], [leg.place(leg.way(2, 1) + base[2], 0.8)], {"l_foot": 1.0}))
-        net.loft(rows)
+        self.foot(net, rows)
         self.both(net, "hindlimb_hide", "dermis")
 
-    def foot_ring(self, net, z, middle, ahead, behind, inside, outside):
-        """A level cut of the foot from the outer side over the rear; it swells over the roots of the toes."""
+    def foot(self, net, rows):
+        """The lower end of the leg: metatarsus, heel, and the roots of the toes in the gaps between its lines."""
+        bx, by, bz = self.origins["l_foot"]
+        end = self.leg.way(2, 1) + bz
+        rows += [self.foot_ring(net, z) for z in (0.268, 0.24, 0.212, 0.183, 0.158, 0.132)]
+        lines = []
+        for i, (*sides, x, y, z) in enumerate(FOOT):
+            places = *zip(sides[::2], sides[1::2], (107, 78, 45)), (x, y, z)
+            points = [(round(bx + x / 1000, 4), round(by + y / 1000, 4), z / 1000) for x, y, z in places]
+            spots = [self.leg.place(end - z, min(i, 20 - i) / 10) for _, _, z in points]
+            lines.append(net.row(points, spots, [self.foot_bones(p) for p in points]))
+        # The first toe grows out of the gap between lines 12 and 14 and the third and the last of the level cuts.
+        ridge = rows[-4:]
+        gap = [ridge[0][13], *(row[14] for row in ridge), ridge[-1][13], *(row[12] for row in ridge[::-1])]
+        net.loft(rows[:-3])
+        for a, b in zip(ridge, ridge[1:]):
+            net.strip(a + a[:1], b + b[:1], (12, 13))
+        net.loft([rows[-1], [line[0] for line in lines]])
+        self.first_toe(net, gap)
+        for level in range(3):
+            net.strip(*([line[k] for line in lines[6:15]] for k in (level, level + 1)))
+        # Under the foot the skin runs to the lower side of the heel.
+        px, py = HEEL_PAD[0][:2]
+        ways = [unit((x / 1000 - px, y / 1000 - py)) for *_, x, y, _ in FOOT]
+        sole = [(bx + px + 0.044 * dx, by + py + 0.044 * dy, 0.004) for dx, dy in ways]
+        spots = [self.leg.place(end - 0.004, min(i, 20 - i) / 10) for i in range(20)]
+        foot = {"l_foot": 1.0}
+        middle = net.row([(bx + px, by + py, 0.001)], [self.leg.place(end, 0.8)], foot)
+        net.loft([[line[-1] for line in lines], net.row(sole, spots, foot), middle])
+        for toe, first in ((2, 14), (3, 18), (4, 22)):
+            a, b, c, d, e = (lines[(first + i) % 20] for i in range(5))
+            rows, spots, side = self.toe_cuts(toe, INSTEP, CREASE[toe] + 1, 1)
+            self.tube(
+                rows, side, self.foot_bones, 12, 2.2, spots, net, [c[0], d[0], *e, d[-1], c[-1], b[-1], *a[::-1], b[0]]
+            )
+
+    def foot_ring(self, net, z):
+        """A level cut of the metatarsus from the front over the outer side; it swells over the roots of the toes."""
         base = self.origins["l_foot"]
-        points, spots = [], []
-        # Farther down the toes come out of it.
-        cover = {1: 0.003 - 0.012 * smooth((0.212 - z) / 0.03)}
-        cover |= dict.fromkeys(TOES, 0.003 - 0.016 * smooth((0.135 - z) / 0.05))
-        for x, y in FOOT_PLAN:
-            dx, dy = unit((x - middle[0], y - middle[1]))
+        share = 1 - (z - base[2]) / -METATARSUS[2]
+        _, ahead, behind, inside, outside = between(LEG_FLESH["metatarsus"], share)
+        middle, turn = (1 - share) * -METATARSUS[0], smooth((0.3 - z) / 0.19)
+        cover = {1: 0.0, **dict.fromkeys(TOES, 0.002)}
+        points = []
+        for i, (x, y, *_) in enumerate(FOOT):
+            # The lines are evenly spread at the ankle and turn toward their places at the toes.
+            level = TAU * i / 20
+            angle = level + turn * ((atan2(y, x + 6.5) - level + pi) % TAU - pi)
+            dx, dy = cos(angle), sin(angle)
             a, b = dx / (ahead if dx > 0 else behind), dy / (outside if dy > 0 else inside)
             whole = reach = (abs(a) ** 2.2 + abs(b) ** 2.2) ** (-1 / 2.2)
             for toe, lift in cover.items():
                 if toe == 1 or dx > -0.4:
                     steps = (whole - 0.02 + 0.004 * step for step in range(20))
-                    far = max(
-                        (r for r in steps if self.in_toe(toe, middle[0] + r * dx, middle[1] + r * dy, z)), default=0
-                    )
-                    reach = swell(reach, far + lift, 0.016)
-            points.append(
-                tuple(round(v, 3) for v in (base[0] + middle[0] + reach * dx, base[1] + middle[1] + reach * dy, z))
-            )
-            spots.append(self.leg.place(self.leg.way(2, 1) + base[2] - z, acos(a / hypot(a, b)) / pi))
+                    far = max((r for r in steps if self.in_toe(toe, middle + r * dx, r * dy, z)), default=0)
+                    reach = swell(reach, far + lift, 0.012)
+            points.append(tuple(round(v, 3) for v in (base[0] + middle + reach * dx, base[1] + reach * dy, z)))
+        spots = [self.leg.place(self.leg.way(2, 1) + base[2] - z, min(i, 20 - i) / 10) for i in range(20)]
         return net.row(points, spots, [self.foot_bones(p) for p in points])
 
     @staticmethod
     def in_toe(toe, x, y, z):
         """Whether a place at height z, given from the base of the middle toe, lies in the root of a toe."""
         if toe == 1:
-            (a, thin), (b, thick) = FIRST_TOE_ROOT
-            middle, half = mix(a, b, (a[2] - (z - SOLE + METATARSUS[2])) / (a[2] - b[2])), mix((thin,), (thick,), 1)[0]
-            return z > 0.17 and hypot(x + METATARSUS[0] - middle[0], y - middle[1]) < half
+            for (a, thin), (b, thick) in zip(FIRST_TOE_ROOT, FIRST_TOE_ROOT[1:]):
+                t = (z - SOLE + METATARSUS[2] - a[2]) / (b[2] - a[2])
+                if 0 <= t <= 1:
+                    mx, my, _ = mix(a, b, t)
+                    return z > 0.2 and hypot(x + METATARSUS[0] - mx, y - my) < thin + (thick - thin) * t
+            return False
         start, end, _ = TOES[toe]
         way = unit(minus(end, start))
         aside, ahead = (
@@ -1133,13 +1243,14 @@ class Surface:
             above = here
         return False
 
-    def tube(self, rows, side, bones, count, power=2.0, spots=None):
+    def tube(self, rows, side, bones, count, power=2.0, spots=None, net=None, start=None):
         """A closed loft around a curved line: middle, half width along side, reach up and down; ends are points.
 
         A row may name its own way up, for a cut that leans.  Places in the picture count for a whole cut, and the
-        shares of the bones for the whole tube, unless they come from a function of the place.
+        shares of the bones for the whole tube, unless they come from a function of the place.  In a net that is given
+        the tube grows out of a ring of its points instead of beginning in a point.
         """
-        net, rings, fixed = Net(), [], isinstance(bones, dict)
+        net, rings, fixed = net or Net(), [start] if start else [], isinstance(bones, dict)
         for i, (middle, half, up, down, *rise) in enumerate(rows):
             limb, way = (spots[0], spots[1][i]) if spots else (None, 0)
             if not half:
@@ -1148,8 +1259,8 @@ class Surface:
             axis = unit(minus(rows[min(i + 1, len(rows) - 1)][0], rows[max(i - 1, 0)][0]))
             above = rise[0] if rise else unit(cross(axis, side))
             points, places = [], []
-            for j in range(count):
-                c, s = cos(TAU * j / count), -sin(TAU * j / count)
+            for j in range(count):  # from the upper side toward side
+                c, s = sin(TAU * j / count), cos(TAU * j / count)
                 places.append(limb.place(way, acos(s) / pi) if limb else (0, 0))
                 c, s = bend(c, power), bend(s, power)
                 points.append(along(middle, (c * half, side), (s * (up if s > 0 else down), above)))
@@ -1157,31 +1268,44 @@ class Surface:
         net.loft(rings)
         return net
 
+    def lean_cut(self, start, way, half, top, high, low, deep, waist=0.42):
+        """A cut through a toe between a point of its back and one of its sole, each by way and height."""
+        bx, by, _ = self.origins["l_foot"]
+        under = bx + start[0] + low * way[0], by + start[1] + low * way[1], deep
+        over = bx + start[0] + top * way[0], by + start[1] + top * way[1], high
+        tall = size(minus(over, under))
+        return mix(under, over, waist), half, (1 - waist) * tall, waist * tall, unit(minus(over, under))
+
+    def toe_cuts(self, toe, first, last, ahead):
+        """Cuts first to last of a toe with a point 80 mm beyond one end, their places in the picture, and its side.
+
+        Skins of the toes meet in a crease.  Each runs on into the other as a slim cone, so that no edge shows there.
+        """
+        start, end, _ = TOES[toe]
+        way = unit(minus(end, start))
+        cuts = TOE_CUTS[toe][first:last]
+        rows, ways = [self.lean_cut(start, way, *row) for row in cuts], [1.8 + (row[1] + row[3]) / 2 for row in cuts]
+        k = -1 if ahead > 0 else 0
+        cone = (along(rows[k][0], (0.08 * ahead, (*way, 0))), 0, 0, 0), ways[k] + 0.08 * ahead
+        if ahead > 0:
+            rows, ways = [*rows, cone[0]], [*ways, cone[1]]
+        else:
+            rows, ways = [cone[0], *rows], [cone[1], *ways]
+        return rows, (self.leg, ways), (-way[1], way[0], 0.0)
+
     def toes(self):
         bx, by, _ = self.origins["l_foot"]
         bones = {"l_foot": 1.0}
-
-        def cut(start, way, half, top, high, low, deep, waist=0.42):
-            """A cut through a toe between a point of its back and one of its sole, each by way and height."""
-            under = bx + start[0] + low * way[0], by + start[1] + low * way[1], deep
-            over = bx + start[0] + top * way[0], by + start[1] + top * way[1], high
-            tall = size(minus(over, under))
-            return mix(under, over, waist), half, (1 - waist) * tall, waist * tall, unit(minus(over, under))
-
-        for toe, (start, end, _) in TOES.items():
-            way = unit(minus(end, start))
-            side = (-way[1], way[0], 0.0)
-            rows = [cut(start, way, *row) for row in TOE_CUTS[toe]]
-            rows.insert(0, (rows[0][0], 0, 0, 0))
-            rows.append((along(rows[-1][0], (0.008, (*way, 0))), 0, 0, 0))
-            ways = [1.8 + (row[1] + row[3]) / 2 for row in TOE_CUTS[toe]]
-            net = self.tube(rows, side, self.foot_bones, 12, 2.2, (self.leg, [ways[0], *ways, ways[-1] + 0.01]))
+        for toe, (_, end, _) in TOES.items():
+            rows, (leg, ways), side = self.toe_cuts(toe, CREASE[toe], None, -1)
+            rows.append((along(rows[-1][0], (0.008, cross(side, (0, 0, 1)))), 0, 0, 0))
+            net = self.tube(rows, side, self.foot_bones, 12, 2.2, (leg, [*ways, ways[-1] + 0.01]))
             self.both(net, f"digit_{toe}", "dermis")
             tip, length, half = TOE_CLAWS[toe]
             way = unit(minus(tip, end))
             side = (-way[1], way[0], 0.0)
             rows = [
-                cut(tip, way, half * wide, -share * length, top, -share * length, low, 0.35)
+                self.lean_cut(tip, way, half * wide, -share * length, top, -share * length, low, 0.35)
                 for share, wide, top, low in TOE_CLAW_CUTS
             ]
             rows.insert(0, (along(rows[0][0], (-0.01, (*way, 0))), 0, 0, 0))
@@ -1190,23 +1314,10 @@ class Surface:
         # The skin of the heel hides this cushion but for its lower side.
         px, py = HEEL_PAD[0][:2]
         self.oval("l_foot", "plantar_hide", "sole", (px - 0.004, py, -SOLE + 0.0195), (0.046, 0.052, 0.02))
-        # The first toe comes out of the inner side of the metatarsus and hangs free.
         ankle = self.origins["l_metatarsus"]
-        base, claw, tip = [along(ankle, (1, spot)) for spot in (*FIRST_TOE, FIRST_TOE_TIP)]
+        claw, tip = (along(ankle, (1, spot)) for spot in (FIRST_TOE[1], FIRST_TOE_TIP))
         bones = {"l_metatarsus": 1.0}
-        way = unit(minus(claw, base))
-        side = unit(cross((0.5, -0.7, 0.3), way))
-        rows = [
-            (along(ankle, (1, (0.036, -0.036, -0.155))), 0, 0, 0),
-            *((along(ankle, (1, spot)), half, half, half) for spot, half in FIRST_TOE_ROOT),
-            (base, 0.0255, 0.026, 0.026),
-            (mix(base, claw, 0.5), 0.019, 0.02, 0.0215),
-            (claw, 0.0175, 0.02, 0.0205),
-            (along(claw, (0.01, way)), 0.0145, 0.017, 0.0165),
-            (along(claw, (0.012, way)), 0, 0, 0),
-        ]
-        spots = (self.leg, [1.5, 1.52, 1.58, 1.64, 1.67, 1.7, 1.71, 1.715])
-        self.both(self.tube(rows, side, bones, 10, 2.0, spots), "hallux_hide", "dermis")
+        self.both(self.tube(*self.first_toe_cuts(False)), "hallux_hide", "dermis")
         way = unit(minus(tip, claw))
         side = unit(cross((0.5, -0.7, 0.3), way))
         end = along(tip, (0.009, way))
@@ -1220,23 +1331,64 @@ class Surface:
         ]
         self.both(self.tube(rows, side, bones, 8), "hallux_claw", "claw")
 
+    def first_toe(self, net, gap):
+        """The root of the first toe: it comes out of the inner side of the metatarsus and hangs free."""
+        self.tube(*self.first_toe_cuts(True), net, gap)
+
+    def first_toe_cuts(self, root):
+        """What tube() needs for the root of the first toe or for its end; like the other toes both meet in a crease."""
+        base, claw = (along(self.origins["l_metatarsus"], (1, spot)) for spot in FIRST_TOE)
+        way = unit(minus(claw, base))
+        side = unit(cross(way, cross((1, 0, 0), way)))
+        middle, ways = mix(base, claw, 0.45), [1.62, 1.665]
+        rows = [(base, 0.0255, 0.0255, 0.0255), (middle, 0.0195, 0.0195, 0.0205)]
+        if root:
+            rows, ways = [*rows, (mix(base, claw, 1.0), 0, 0, 0)], [*ways, 1.7]
+        else:
+            rows = [(base, 0, 0, 0), rows[1], (claw, 0.0175, 0.0205, 0.02)]
+            rows += [(along(claw, (0.01, way)), 0.0145, 0.0165, 0.017), (along(claw, (0.012, way)), 0, 0, 0)]
+            ways = [*ways, 1.7, 1.71, 1.715]
+        return rows, side, {"l_metatarsus": 1.0}, 10, 2.0, (self.leg, ways)
+
     def arms(self):
         net, arm = Net(), self.arm
         bones = {"pelvis": 1.0}
-        cuts = [(0, s, 14) for s in (0.18, 0.32, 0.46, 0.6, 0.73, 0.84, 0.93)]
+        rows = [net.row([arm.frame(0, 0.02)[0]], [arm.place(0.03, 0.5)], bones)]
+        for x, sunk in zip(ARM_SEAM, (0.003, 0, 0)):
+            # Its outer side has the points of the hide, from the groove below the arm to the one above it.
+            points = [self.trunk_point(x, column, True)[0] for column in self.arm_columns(x)[16:7:-1]]
+            below, above, (way, _) = points[0], points[-1], arm.beside(x, points[4][2])
+            inside = arm.joints[0][1] + way * arm.axes[0][1] - 0.04
+            # In the grooves it dips under the hide.
+            points = [(px, py - (0.005 if j in (0, 8) else sunk), pz) for j, (px, py, pz) in enumerate(points)]
+            for j in range(1, 8):
+                z = above[2] + (below[2] - above[2]) * (1 - cos(pi * j / 8)) / 2
+                points.append((x, below[1] - 0.015 + (inside - below[1]) * sin(pi * j / 8), z))
+            places = [arm.beside(px, pz) for px, _, pz in points]
+            rows.append(net.row(points, [arm.place(way, arm.around(aside)) for way, aside in places], bones))
+        cuts = [(0, s, 16) for s in (0.86, 0.94)]
         cuts += [(1, s, 14) for s in (0.0, 0.08, 0.18, 0.31, 0.49, 0.67, 0.84)]
-        cuts += [(2, s, 14) for s in (0.0, 0.17, 0.36, 0.56, 0.74, 0.88)]
-        rows = [net.row([arm.frame(0, 0.1)[0]], [arm.place(0.03, 0.5)], bones)]
+        cuts += [(2, s, 16) for s in (0.0, 0.18, 0.33, 0.6, 0.88)]
         rows += self.limb_rings(net, arm, cuts, lambda way: bones)
-        rows.append(net.row([arm.frame(2, 0.93)[0]], [arm.place(0.62, 0.5)], bones))
-        net.loft(rows)
-        self.both(net, "forelimb_hide", "dermis")
+        # Below the third cut of the palm the thumb grows out of its front, below the last one the two other fingers out
+        # of its end, with a point of skin between them.
+        a, b, c = rows[-3:]
+        net.loft(rows[:-2])
+        net.strip(a[2:15], b[2:15])
+        net.strip(b[2:15], c[2:15])
+        web = net.row([mix(net.points[c[5]], net.points[c[11]], 0.5)], [arm.place(arm.way(2, 0.88), 0.6)], bones)
+        gaps = {
+            1: [b[2], c[2], c[1], c[0], c[15], c[14], b[14], a[14], a[15], a[0], a[1], a[2]],
+            2: [*c[3:6], *web, *c[11:], *c[:3]],
+            3: [*c[6:12], *web, c[5]],
+        }
         wrist = ARM[2]
         for finger, (*joints, (tip, root, middle, wide)) in FINGERS.items():
-            knuckle, claw = joints[0], joints[-1]
+            claw = joints[-1]
             chord = minus(tip, claw[0])
             length = size(chord)
-            side = unit(cross(minus(claw[0], joints[-2][0]), chord))
+            way = unit(minus(claw[0], joints[-2][0]))
+            side = unit(cross(way, chord))
             back = cross(unit(chord), side)  # the outer side of the curve
             horn = []
             for share, rise, deep, half in (
@@ -1249,24 +1401,33 @@ class Surface:
                 (0.9, 0.048, 0.28 * middle, 0.34),
             ):
                 horn.append((along(claw[0], (share, chord), (rise * length, back)), half * wide, deep, deep))
-            # The skin covers the bones of the palm and ends in a fold around the root of the horn.
-            rows = [(p, half, up, up) for p, half, up in joints]
-            for share, thick in ((0.68, 0.84), (0.34, 0.62)):
-                _, half, up = knuckle
-                rows.insert(0, (mix(wrist, knuckle[0], share), thick * half, thick * up, thick * up))
-            rows.insert(0, (mix(wrist, knuckle[0], 0.2), 0, 0, 0))
+
+            def between_joints(p, q, share):
+                return mix(p[0], q[0], share), *mix(p[1:], q[1:], share)
+
+            def places(rows):
+                return arm, [arm.way(2, 0) + size(minus(row[0], wrist)) for row in rows]
+
+            # Down to a crease before its last joint the finger belongs to the arm; there two slim cones overlap.
+            crease = between_joints(joints[-2], claw, 0.55)
+            start = between_joints(*joints[:2], 0.4) if finger == 1 else joints[0]
+            rows = [(p, half, up, up) for p, half, up in (start, *joints[1:-1], crease)]
+            rows.append((along(claw[0], (0.02, way)), 0, 0, 0))
+            count = 8 if finger == 3 else 10
+            self.tube(rows, side, bones, count, 2.0, places(rows), net, gaps[finger])
+            rows = [(along(crease[0], (-0.035, way)), 0, 0, 0)] + [(p, half, up, up) for p, half, up in (crease, claw)]
+            # The skin ends in a fold around the root of the horn.
             half, deep = 1.3 * wide, 0.98 * root
             fold = along(claw[0], (0.075, chord), (0.045 * length, back))
             lean = unit(along(back, (-0.45, unit(chord))))
             rows.append((fold, half + 0.0045, deep + 0.0035, deep + 0.0035, lean))
             rows.append((along(fold, (0.004, unit(chord))), half + 0.0015, deep + 0.0005, deep + 0.0005, lean))
             rows.append((mix(claw[0], fold, 0.3), 0, 0, 0))
-            ways = [arm.way(2, 0) + size(minus(row[0], wrist)) for row in rows]
-            net = self.tube(rows, side, bones, 8 if finger == 3 else 10, 2.0, (arm, ways))
-            self.both(net, f"finger_{finger}", "dermis")
+            self.both(self.tube(rows, side, bones, count, 2.0, places(rows)), f"finger_{finger}", "dermis")
             horn.insert(0, (claw[0], 0, 0, 0))
             horn.append((tip, 0, 0, 0))
             self.both(self.tube(horn, side, bones, 8), f"hand_claw_{finger}", "claw")
+        self.both(net, "forelimb_hide", "dermis")
 
     def face(self):
         """Eyeballs, and the dark insides of nostrils and ears, behind the openings of the hide."""
