@@ -263,8 +263,8 @@ FOOT = (
     (-70, 38, -78, 45, -84, 52, -76, 54, 19),
     (-73, 0, -77, 5, -79, 14, -69, 24, 19),
     (-70, -35, -70, -36, -64, -28, -52, -8, 26),
-    (-55, -75, -53, -78, -45, -72, -32, -52, 38),
-    (-20, -108, -17, -113, -10, -109, 0, -92, 38),
+    (-57, -80, -57, -85, -49, -78, -34, -56, 38),
+    (-22, -112, -20, -118, -13, -113, 0, -94, 38),
     (28, -120, 29, -128, 32, -129, 37, -122, 24),
     (52, -108, 48, -110, 15),
     (65, -90, 55, -91, 13),
@@ -818,7 +818,7 @@ class Limb:
         return acos(bend(max(-1.0, min(1.0, aside)), 4 / LEG_SQUARENESS)) / pi
 
     def cover(self, x, z):
-        """The outer side of the first bone at a place in side view: y there, meters down the bone, and how far aside."""
+        """The outer side of the first bone at a place in side view: y there, and how far down the bone and beyond its flesh."""
         axis, flat = self.axes[0], hypot(self.axes[0][0], self.axes[0][2])
         level, aside = self.beside(x, z)
         way = level
@@ -826,7 +826,9 @@ class Limb:
             _, front, rear, _, outer = between(self.flesh[0], way / self.lengths[0])
             out = outer * (1 - min(1.0, abs(aside)) ** LEG_SQUARENESS) ** (1 / LEG_SQUARENESS)
             way = level + out * axis[1] / flat
-        return self.joints[0][1] + way * axis[1] + out * flat - 1.5 * max(0.0, abs(aside) - 1) * front, way, aside
+        off = max(0.0, abs(aside) - 1)
+        side = self.joints[0][1] + way * axis[1] + out * flat - 1.5 * off * front
+        return side, way, off * (front if aside > 0 else rear)
 
 
 def cut_level(cut, z):
@@ -951,11 +953,11 @@ class Surface:
             return 0.0, 0.0
         side = y = half_width(cut, level)
         if abs(x - self.leg.joints[0][0]) < 0.9:
-            over, way, aside = self.leg.cover(x, z)
+            over, way, beyond = self.leg.cover(x, z)
             _, falls, gone = LEAVE
             y += (swell(y, over, 0.06) - y) * smooth((way + 0.5) / 0.4) * (1 - smooth((way - falls) / (gone - falls)))
             share = (1 - self.leg_bones(way)["pelvis"]) * (1 - smooth((way - 0.35) / 0.35))
-            share *= (1 - smooth(0.7 * (abs(aside) - 1))) * smooth(side / 0.25)
+            share *= (1 - smooth(beyond / 0.44)) * smooth(side / 0.25)
         if abs(x - self.arm.joints[0][0]) < 0.4:
             over, way, _ = self.arm.cover(x, z)
             rise = (swell(y, over, 0.035) - y) * smooth((way + 0.2) / 0.16)
