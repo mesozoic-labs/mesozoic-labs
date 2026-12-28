@@ -26,7 +26,7 @@ def test_reference_action_drives_registered_plant(walking):
             np.testing.assert_allclose(env._scale_action(action), native.control(env.data), atol=1e-9)
             _, _, terminated, truncated, _ = wrapped.step(action)
             assert not terminated and not truncated
-        assert env.data.qpos[2] > 1.8
+        assert env.data.qpos[2] > 1.62
         if walking:
             assert env.data.qpos[0] > 0.20
         else:

@@ -15,13 +15,12 @@ import numpy as np
 from environments.allosaurus_fragilis.base_env import AllosaurusFragilisEnv
 
 SIDES = ("r", "l")
-PERIOD = 1.0
-STRIDE = 0.35
-MEDIAL_STEP = 0.008
-PRESSURE_FORWARD = 0.065
-DUTY = 0.81
-LIFT = 0.060
-START = 1.2
+PERIOD = 0.95
+STRIDE = 0.317
+PRESSURE_FORWARD = 0.09
+DUTY = 0.82
+LIFT = 0.055
+START = 1.15
 CONTROL_INTERVAL = 0.010
 PLAN_INTERVAL = 0.005
 
@@ -53,7 +52,11 @@ class ReferenceWalk:
         self.sites = [model.site(f"{s}_foot").id for s in SIDES]
         self.pelvis = model.body("pelvis").id
         self.mass = model.body_subtreemass[self.pelvis]
-        self.pads = [[model.geom(f"{side}_pad{suffix}").id for suffix in ("", "_d2", "_d3", "_d4")] for side in SIDES]
+        self.pads = [model.geom(f"{side}_pad").id for side in SIDES]
+        self.toes = [
+            [(model.geom(f"{side}_pad_d{k}").id, model.site(f"{side}_toe_d{k}").id) for k in (2, 3, 4)]
+            for side in SIDES
+        ]
         self.placement_offset = np.zeros((2, 2))
         # Plan the course in the initial pelvis heading. Keep the pressure
         # and placement calculations in world coordinates for ground contact.
@@ -82,13 +85,7 @@ class ReferenceWalk:
         before = np.where(touchdown > 0, _progress(touchdown + DUTY / 2), 0)
         after = np.where(touchdown + 1 > 0, _progress(touchdown + 1 + DUTY / 2), 0)
         feet = np.broadcast_to(self.home, touchdown.shape + (3,)).copy()
-        blend = _smoothstep(swing)
-        feet += (before + (after - before) * blend)[..., None] * self.course[0]
-        # Step gradually inward from the wider bilateral reset stance.
-        medial_before = _smoothstep((touchdown - 0.25) / 2.5)
-        medial_after = _smoothstep((touchdown + 0.75) / 2.5)
-        medial = MEDIAL_STEP * (medial_before + (medial_after - medial_before) * blend)
-        feet += (medial * np.array([1, -1]))[..., None] * self.course[1]
+        feet += (before + (after - before) * _smoothstep(swing))[..., None] * self.course[0]
         feet[..., 2] += LIFT * 16 * (swing * (1 - swing)) ** 2
         ramp = _smoothstep((time - 0.2) / (START - 0.2)) if self.walking else np.zeros_like(time)
         shares = np.where(phase < 0.5, _smoothstep(phase / (DUTY - 0.5)), 1 - _smoothstep((phase - 0.5) / (DUTY - 0.5)))
@@ -172,7 +169,7 @@ class ReferenceWalk:
         weights = [3, 3, 5, 4, 4, 3] + [0.2] * len(self.dofs)
         contact_rows: list[np.ndarray] = []
         prior = []
-        for i, (site, share, geoms) in enumerate(zip(self.sites, shares, self.pads, strict=True)):
+        for i, (site, share) in enumerate(zip(self.sites, shares, strict=True)):
             jac = np.zeros((3, n))
             angular = np.zeros_like(jac)
             mujoco.mj_jacSite(m, data, jac, angular, site)
@@ -199,19 +196,18 @@ class ReferenceWalk:
             weights.extend([6, 5, 9, 2] if share > 0.001 else [5, 4, 6, 2])
             if share <= 1e-5:
                 continue
-            # Sample the rear cushion and the distal part of each pad. These
-            # force generators are used only inside the inverse dynamics solve.
-            for geom in geoms:
-                point = data.geom_xpos[geom].copy()
+            # Let the floor push at the rear of the pad and near the end of each
+            # toe. These points are used only inside the inverse dynamics solve.
+            pad = self.pads[i]
+            points = [data.geom_xpos[pad] - 0.55 * m.geom_size[pad, 0] * self.course[0]]
+            for toe, end in self.toes[i]:
+                points.append(0.1 * data.geom_xpos[toe] + 0.9 * data.site_xpos[end])
+            for point in points:
                 point[2] = 0
-                if geom == geoms[0]:
-                    point -= 0.045 * self.course[0]
-                else:
-                    point[:2] += 0.65 * (point[:2] - data.geom_xpos[geoms[0], :2])
                 reaction = np.zeros_like(jac)
                 mujoco.mj_jac(m, data, reaction, None, point, body)
                 contact_rows.extend(reaction)
-                prior.extend([0, 0, -m.opt.gravity[2] * share / len(geoms)])
+                prior.extend([0, 0, -m.opt.gravity[2] * share / len(points)])
 
         mass = np.empty((n, n))
         mujoco.mj_fullM(m, data, mass)

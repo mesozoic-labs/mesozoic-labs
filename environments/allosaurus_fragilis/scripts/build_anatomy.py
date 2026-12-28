@@ -254,6 +254,8 @@ def make_legs(pelvis, asset, actuator, sensors, bodies):
         "foot": size.METATARSUS,
     }
     vectors = {"thigh": size.FEMUR, "shank": size.TIBIA, "metatarsus": size.METATARSUS}
+    # How far the ground lies below the base of the toes at home.
+    ground = size.HIP_Z + size.FEMUR[2] + size.TIBIA[2] + size.METATARSUS[2]
     pieces = [
         (name, part, leg_piece(segment, vectors[segment], start, end, inset))
         for name, part, segment, start, end, inset in LEG_PIECES
@@ -329,13 +331,14 @@ def make_legs(pelvis, asset, actuator, sensors, bodies):
             group="4",
         )
         # The touch sensor counts the contacts inside this box, so it reaches
-        # around the pad and all three toes.
+        # around the pad and all three toes. Its center lies on the ground at
+        # home, because the scripted walk plans the steps of this point.
         ET.SubElement(
             leg["foot"],
             "site",
             name=f"{prefix}_foot",
-            pos=".12 0 -.07",
-            size=".236 .18 .085",
+            pos=vec((0.095, 0, -ground)),
+            size=".245 .18 .085",
             type="box",
             group="4",
             rgba="0 0 0 0",

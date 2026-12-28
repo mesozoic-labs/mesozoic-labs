@@ -76,7 +76,7 @@ class FootShifts(ReferenceWalk):
         return feet, shares, swing
 
     def _targets(self, time):
-        # The reference recycles one second of its preview after 15 s.
+        # The reference recycles one stride of its preview after 15 s.
         # Repeating in-place shifts need a full right/left cycle instead.
         if time >= 15 and self.pairs is None:
             time -= int((time - 5) / self.period) * self.period

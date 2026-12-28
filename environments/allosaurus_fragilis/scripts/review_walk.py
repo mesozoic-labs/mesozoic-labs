@@ -48,7 +48,7 @@ def _stage(case):
     if case == "matched":
         kwargs = stage["env_kwargs"]
         kwargs["command_config"] = replace(
-            kwargs["command_config"], speed_range=(0.345, 0.345), initial_heading_offset_max=0.0
+            kwargs["command_config"], speed_range=(0.33, 0.33), initial_heading_offset_max=0.0
         )
     return stage
 
