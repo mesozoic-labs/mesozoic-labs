@@ -1,9 +1,9 @@
 """Generate textured surface meshes in meters around a separately defined rigid plant.
 
 Every part is a closed net of triangles through measured cuts.  One hide runs from the tail tip to the snout.  Legs and
-arms are nets of their own that begin inside the trunk.  The hide of the trunk swells over the root of each limb, so that
-limb and flank share one surface there, and both follow the same share of the moving bone.  Only the left half is written
-down; the right half is its mirror image.  Pigmentation is an artistic choice.
+arms are nets of their own that begin inside the trunk.  The hide of the trunk swells over the root of each limb, so
+that limb and flank share one surface there, and both follow the same share of the moving bone.  Only the left half is
+written down; the right half is its mirror image.  Pigmentation is an artistic choice.
 """
 
 import struct
@@ -47,8 +47,8 @@ TAU = 2 * pi
 
 # Cuts of the head in millimeters: x along the upper tooth row from the jaw joint, z up from it.  Each row is one cut:
 # x, middle of the roof, half width at the edge of the roof, roof at 0.54, 0.78 and 0.91 of that width and at the edge,
-# half widths at six heights between edge and lip, lip or cheek edge (y, z), half widths of the lower jaw at 0.3, 0.62 and
-# 0.92 of its depth, its lower edge (y, z), middle of the throat.
+# half widths at six heights between edge and lip, lip or cheek edge (y, z), half widths of the lower jaw at 0.3, 0.62
+# and 0.92 of its depth, its lower edge (y, z), middle of the throat.
 SKULL_CUTS = (
     (-30, 357, 104, 341, 324, 308, 290, 110, 125, 128, 131, 137, 140, 136, -8, 130, 112, 82, 52, -71, -72),
     (-10, 354, 106, 340, 324, 308, 293, 113, 130, 128, 127, 141, 148, 145, -8, 139, 124, 96, 60, -71, -71),
@@ -171,8 +171,8 @@ ARM_FLESH = (
         (0.88, 0.031, 0.0475, 0.0235, 0.024),
     ),
 )
-# Three cuts across the upper arm.  Trunk and arm have the same points on them: at the first the arm still lies under the
-# hide, at the second both meet, and at the third the hide lies under the arm.
+# Three cuts across the upper arm.  Trunk and arm have the same points on them: at the first the arm still lies under
+# the hide, at the second both meet, and at the third the hide lies under the arm.
 ARM_SEAM = (1.26, 1.22, 1.18)
 # Fingers: joints and middles of the bones with half width across the finger and half height in the plane of its bend;
 # then the claw: tip of the horn, half its depth at the root and in the middle, half its width.
@@ -201,8 +201,8 @@ FINGERS = {
 }
 # Toes along the line of TOES: half width of a cut, then a point of its back and one of its sole, each by the way from
 # the start of that line and the height above the ground.  The first four cuts lie in the metatarsus and only lift the
-# skin of the instep; the next ones belong to the net of the foot, down to the first crease.  From there on each toe is a
-# skin of its own.  Pads lie under the joints, creases between them.
+# skin of the instep; the next ones belong to the net of the foot, down to the first crease.  From there on each toe is
+# a skin of its own.  Pads lie under the joints, creases between them.
 INSTEP, CREASE = 4, {2: 6, 3: 6, 4: 5}
 TOE_CUTS = {
     2: (
@@ -247,9 +247,9 @@ TOE_CUTS = {
 }
 # The foot in millimeters from the base of the middle toe, along the 20 lines that run down the leg, from the front over
 # the outer side, the rear and the inner side.  Each line: x and y at 107 mm above the ground, for the lines beside the
-# toes also at 78 and 45 mm, then x, y and height at the rim of the sole.  The heel is the pad under the base of the outer
-# toe; the bases of the other toes stay clear of the ground.  The toes grow out of the gaps between lines 14 and 18, 18
-# and 2, 2 and 6.
+# toes also at 78 and 45 mm, then x, y and height at the rim of the sole.  The heel is the pad under the base of the
+# outer toe; the bases of the other toes stay clear of the ground.  The toes grow out of the gaps between lines 14 and
+# 18, 18 and 2, 2 and 6.
 FOOT = (
     (77, -2, 62, -2, 12),
     (69, 20, 60, 22, 13),
@@ -617,7 +617,7 @@ def numbers(values, digits=4):
 
 
 class Net:
-    """Points with their place in the picture of the hide and their share of each bone, and the triangles between them."""
+    """Points with their place in the picture of the hide and their share of each bone, and triangles between them."""
 
     def __init__(self):
         self.points, self.places, self.bones, self.faces = [], [], [], []
@@ -784,7 +784,7 @@ class Limb:
         return x, z
 
     def beside(self, x, z):
-        """The reverse, for the middle plane of the bone: meters down it, and how far aside, 1 at the edge of the flesh."""
+        """The reverse, for the middle plane of the bone: meters down it, and how far aside, 1 at the flesh's edge."""
         (sx, _, sz), axis = self.joints[0], self.axes[0]
         flat = axis[0] ** 2 + axis[2] ** 2
         way = ((x - sx) * axis[0] + (z - sz) * axis[2]) / flat
@@ -819,7 +819,7 @@ class Limb:
         return acos(bend(max(-1.0, min(1.0, aside)), 4 / LEG_SQUARENESS)) / pi
 
     def cover(self, x, z):
-        """The outer side of the first bone at a place in side view: y there, and how far down the bone and beyond its flesh."""
+        """The outer side of the first bone in side view: y at a place, how far down the bone and beyond its flesh."""
         axis, flat = self.axes[0], hypot(self.axes[0][0], self.axes[0][2])
         level, aside = self.beside(x, z)
         way = level
@@ -1186,7 +1186,7 @@ class Surface:
                     hide = self.hide_side(x, z)
                     if way < rises:
                         y = min(y, hide - 0.001 - 0.01 * (1 - way / rises))
-                    else:  # Where both lie close together the limb follows the hide, so that its beginning does not show.
+                    else:  # Where both lie close together the limb follows the hide, so its beginning does not show.
                         near = max(0.0, min(0.006, hide + 0.0015 - y))
                         y += near * smooth(3 * out) * (1 - smooth((way - falls) / 0.2))
                 points[j] = tuple(round(v, 3) for v in (x, y, z))
@@ -1471,17 +1471,19 @@ class Surface:
             self.tube(rows, side, bones, count, 2.0, places(rows), net, gaps[finger])
             rows = [(mix(joints[-2][0], crease[0], -0.4), 0, 0, 0)]
             rows += [(p, half, up, up) for p, half, up in (crease, claw)]
-            # The skin ends in a fold around the root of the horn.
+            # The skin swells over the root of the horn and dips under it at its edge.
             half, deep = 1.3 * wide, 0.98 * root
-            fold = along(claw[0], (0.075, chord), (0.045 * length, back))
+            fold = along(claw[0], (0.068, chord), (0.041 * length, back))
             lean = unit(along(back, (-0.45, unit(chord))))
-            rows.append((fold, half + 0.003, deep + 0.002, deep + 0.002, lean))
-            rows.append((along(fold, (0.004, unit(chord))), half + 0.0005, deep - 0.0005, deep - 0.0005, lean))
+            rows.append((fold, half + 0.003, deep + 0.001, deep + 0.001, lean))
+            fold = along(fold, (0.067, chord), (0.039 * length, back))
+            rows.append((fold, half - 0.001, deep - 0.003, deep - 0.003, lean))
             rows.append((mix(claw[0], fold, 0.3), 0, 0, 0))
             self.both(self.tube(rows, side, bones, count, 2.0, places(rows)), f"finger_{finger}", "dermis")
             horn.insert(0, (claw[0], 0, 0, 0))
             horn.append((tip, 0, 0, 0))
-            self.both(self.tube(horn, side, bones, 8), f"hand_claw_{finger}", "claw")
+            # With as many corners as the finger both meet in a clean line.
+            self.both(self.tube(horn, side, bones, count), f"hand_claw_{finger}", "claw")
         self.both(net, "forelimb_hide", "dermis")
 
     def face(self):

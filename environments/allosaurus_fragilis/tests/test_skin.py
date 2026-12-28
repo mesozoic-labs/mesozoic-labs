@@ -5,15 +5,15 @@ An outline may lie 10 mm beside its table and a cut may differ from it by 5 perc
 the trunk the skin bridges the crease between both, so cuts through such a place are left out. The flesh of trunk and
 legs stands in scripts/proportions.py. Head, arms, feet and claws follow here for the left side.
 
-How sure these numbers are: the bones in the claws of the hand are measured. Those in the claws of toes II to IV are lost
-and come from other skeletons. Skull, crest, flesh, creases of the sole, eyeball, iris and the way the eyes look are
-estimates, and so are the places of nostrils and ears. Lids, lips, pupil, the size of nostrils and ears, the thickness of
-skin and pads and all horn on crest and claws are chosen.
+How sure these numbers are: the bones in the claws of the hand are measured. Those in the claws of toes II to IV are
+lost and come from other skeletons. Skull, crest, flesh, creases of the sole, eyeball, iris and the way the eyes look
+are estimates, and so are the places of nostrils and ears. Lids, lips, pupil, the size of nostrils and ears, the
+thickness of skin and pads and all horn on crest and claws are chosen.
 
 Sources:
 
-- Skull, crest, hands and the bones of the toes: Gilmore 1920, doi:10.5479/si.03629236.110.i, who describes this skeleton,
-  and Madsen 1976, Utah Geological and Mineral Survey Bulletin 109.
+- Skull, crest, hands and the bones of the toes: Gilmore 1920, doi:10.5479/si.03629236.110.i, who describes this
+  skeleton, and Madsen 1976, Utah Geological and Mineral Survey Bulletin 109.
 - Widths of the skull, ring of the eye, outline of arms and legs: Chure and Loewen 2020, doi:10.7717/peerj.7803.
 - Nostrils: Witmer 2001, doi:10.1126/science.1062681.
 - Pads of the feet: footprints of a theropod of this size, Razzolini et al. 2017, doi:10.1371/journal.pone.0180289.
@@ -61,7 +61,7 @@ HEAD = {
 }
 #: Height of the crest over the eye with its horn at x, from its rear edge to its end on the nose.
 CREST = {177: 327, 186: 339, 199: 341, 214: 337, 230: 330, 245: 324, 260: 318.5, 275: 315, 290: 311, 305: 306, 325: 302}
-#: Eyeball, iris and pupil: middle and diameters. It looks 72 degrees outward and 4 up through lids 38 mm long and 30 high.
+#: Eyeball, iris and pupil: middle and diameters. It looks 72 degrees outward and 4 up through lids 38 by 30 mm wide.
 EYE, EYEBALL, IRIS, PUPIL, LIDS = (162, 78, 251), 55, 32, 12, (38, 30)
 GAZE = np.radians(72), np.radians(4)
 #: Nostril and ear: middle, half axes along and up, and how far the long one leans back.
@@ -77,7 +77,7 @@ ARM_FLESH = (
     ((0.75, 0.060, 0.062, 0.046, 0.051),),
     ((0.5, 0.056, 0.058, 0.042, 0.045), (0.75, 0.050, 0.050, 0.039, 0.042), (1.0, 0.048, 0.048, 0.038, 0.040)),
 )
-#: The palm in the middle of its bones: breadth and thickness. Then the hand over the knuckles: breadth, lowest, highest.
+#: The palm in the middle of its bones: breadth and thickness. Then the breadth over the knuckles: best, least, most.
 PALM, KNUCKLES = (0.115, 0.055), (0.125, 0.115, 0.140)
 #: Joints of the fingers with half width and half height of the flesh there, from the knuckle to the joint of the claw.
 FINGERS = {
@@ -100,8 +100,8 @@ HAND_CLAWS = {
     2: ((1.274, 0.066, 0.740), 0.057, 0.029, 0.014),
     3: ((1.193, 0.105, 0.818), 0.036, 0.019, 0.010),
 }
-#: From here on x and y count from the base of the middle toe. Joints of the toes: half width of the flesh, and its height
-#: above the joint. The first toe hangs free.
+#: From here on x and y count from the base of the middle toe. Joints of the toes: half width of the flesh, and its
+#: height above the joint. The first toe hangs free.
 TOES = {
     1: (((-0.045, -0.112, 0.159), 0.022, 0.024), ((-0.076, -0.138, 0.104), 0.018, 0.020)),
     2: (((0.108, -0.102, 0.047), 0.0275, 0.030), ((0.183, -0.122, 0.038), 0.0295, 0.028)),
@@ -125,8 +125,8 @@ TOE_CLAWS = {
     4: ((0.266, 0.174, 0.006), 0.094),
 }
 FIRST_CLAW_CLEARANCE = 0.040, 0.120
-#: Middles of the pads: the heel under the base of the outer toe, two under toe II, three under toe III, three more under
-#: toe IV. Under the bases of toes II and III the sole is hollow.
+#: Middles of the pads: the heel under the base of the outer toe, two under toe II, three under toe III, three more
+#: under toe IV. Under the bases of toes II and III the sole is hollow.
 PADS = {
     "heel": ((-0.020, 0.064),),
     "II": ((0.108, -0.102), (0.197, -0.126)),
@@ -337,8 +337,8 @@ def test_legs_follow_their_cuts(skin, home):
     joints = np.array([data.body("l_" + name).xpos for name in ("thigh", "shin", "metatarsus", "foot")])
     joints[:, 0] -= joints[0, 0]
     triangles = corners(skin, "l_hindlimb_hide")
-    # In a bend a plane square to one bone cuts the next one too. The thigh ends in the flank above, and from 0.75 on the
-    # first toe grows out of the metatarsus.
+    # In a bend a plane square to one bone cuts the next one too. The thigh ends in the flank above, and from 0.75 on
+    # the first toe grows out of the metatarsus.
     for i, (name, first, last) in enumerate((("thigh", 0.2, 0.8), ("shank", 0.1, 0.95), ("metatarsus", 0.2, 0.6))):
         flesh = [row for row in LEG_FLESH[name] if first < row[0] < last]
         assert len(flesh) >= 2, name
