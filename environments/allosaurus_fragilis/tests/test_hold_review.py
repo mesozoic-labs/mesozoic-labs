@@ -54,7 +54,7 @@ def test_unilateral_support_can_sustain_both_positive_terms():
     with build_env(MODEL, "hold") as env:
         row = episode(env, "asymmetric", seed=1, settle_steps=200)
     assert row["truncated"] and not row["terminated"]
-    # Physics r3's 3,000-point hold ceiling: it returns 2344.5 here (2026-12-28).
+    # Physics r3's 3,000-point hold ceiling: it returns 2343.8 here (2026-12-28).
     assert row["length"] == 1000 and row["return"] > 2300
     assert row["settle"]["steps"] == 200
     steady = row["steady"]

@@ -129,7 +129,8 @@ def run(mode, seconds, warmup, trace_path=None, *, skin_clearance=False):
     dt = model.opt.timestep
     pads = np.array([[model.geom(f"{s}_{p}").id for p in PADS] for s in SIDES])
     lookup = {int(g): i for i, g in enumerate(pads.flat)}
-    pad_index = pads[:, 0]
+    # A foot stands where the base of its middle toe is; the pad lies to its side.
+    feet = [model.body(f"{s}_foot").id for s in SIDES]
     tip_ids = [model.site(n).id for n in ("head_tip", "tail_tip", "l_hallux", "r_hallux")]
     floor = model.geom("floor").id
     n = round(seconds / dt)
@@ -180,7 +181,7 @@ def run(mode, seconds, warmup, trace_path=None, *, skin_clearance=False):
         root[k] = data.xpos[pelvis]
         quat[k] = data.xquat[pelvis]
         com[k] = data.subtree_com[pelvis]
-        foot[k] = data.geom_xpos[pad_index]
+        foot[k] = data.xpos[feet]
         tips[k] = data.site_xpos[tip_ids, 2]
         clear[k] = [sole_height(model, data, row) for row in pads]
         speed_sum = 0.0

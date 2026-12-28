@@ -394,6 +394,17 @@ def test_the_contact_shapes_have_the_density_of_flesh(model, standing):
     assert 700 < min(density.values()) and max(density.values()) < 1150, density
 
 
+def test_the_pads_are_no_larger_than_the_flesh_of_the_foot(model):
+    """The heel is 0.125 wide at rest, and where their capsules end toes II to IV are 0.066, 0.062 and 0.060 high.
+
+    These sizes are estimated from the footprints of a smaller theropod (Razzolini et al. 2017).
+    """
+    heel = 2 * model.geom("l_pad").size
+    assert 0.110 < heel[1] < 0.128 and heel[0] < 0.130
+    for digit, height in ((2, 0.066), (3, 0.062), (4, 0.060)):
+        assert height - 0.010 < 2 * model.geom(f"l_pad_d{digit}").size[0] < height + 1e-6
+
+
 @pytest.mark.parametrize("body", ("pelvis", "neck", "tail_base", "tail_distal"))
 def test_the_contact_shapes_of_the_body_stay_close_under_the_skin(model, standing, body):
     """At every row of STATIONS, from which the skin is made as well, they end 0 to 0.08 under it."""

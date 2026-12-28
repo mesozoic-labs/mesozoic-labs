@@ -26,11 +26,13 @@ TAIL_DISTAL = (-1.497, 0.0, -0.113)
 TAIL_TIP = (-3.142, 0.0, -0.012)
 
 # The foot, from the base of the middle toe: the pad under the base of toe IV is the heel (center, half axes); each toe
-# is a capsule (start, end, radius) that lies on the ground.  The tip of the first toe counts from the ankle.
-HEEL_PAD = ((-0.020, 0.064, -0.035), (0.064, 0.071, 0.040))
+# is a capsule (start, end, radius) that lies on the ground.  The pad is as wide as the heel at rest, 125 mm, not as its
+# print under load, 142 mm, and a capsule is no thicker than the end of its toe.  The tip of the first toe counts from
+# the ankle.
+HEEL_PAD = ((-0.020, 0.064, -0.035), (0.060, 0.0625, 0.040))
 TOES = {
     2: ((0.108, -0.102), (0.197, -0.126), 0.029),
-    3: ((0.115, 0.0), (0.287, 0.014), 0.035),
+    3: ((0.115, 0.0), (0.287, 0.014), 0.030),
     4: ((0.059, 0.095), (0.170, 0.138), 0.030),
 }
 FIRST_TOE_TIP = (-0.02476, -0.156, -0.3824)

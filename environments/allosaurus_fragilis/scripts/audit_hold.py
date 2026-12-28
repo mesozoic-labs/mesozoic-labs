@@ -38,7 +38,7 @@ MODEL = ModelId("allosaurus_fragilis", "anatomical")
 class UnevenBalance(ReferenceWalk):
     """Plan nearly all of the load on the right foot, a little outward of its middle, with both feet planted.
 
-    Measure the actual split from floor contacts: on 28 December 2026 the left foot kept 29 to 31 percent of the load
+    Measure the actual split from floor contacts: on 28 December 2026 the left foot kept 28 to 31 percent of the load
     over the hold of three seeds.
     """
 
