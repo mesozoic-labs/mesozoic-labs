@@ -259,9 +259,9 @@ FOOT = (
     (25, 104, 20, 107, 11),
     (5, 119, 4, 124, 1, 127, -5, 125, 16),
     (-35, 105, -41, 112, -48, 117, -49, 113, 14),
-    (-58, 75, -68, 84, -76, 88, -75, 87, 14),
-    (-70, 38, -78, 45, -84, 52, -81, 54, 14),
-    (-73, 0, -77, 5, -79, 14, -72, 22, 15),
+    (-58, 75, -68, 84, -76, 88, -71, 84, 18),
+    (-70, 38, -78, 45, -84, 52, -76, 54, 19),
+    (-73, 0, -77, 5, -79, 14, -69, 24, 19),
     (-70, -35, -70, -36, -64, -28, -52, -8, 26),
     (-55, -75, -53, -78, -45, -72, -32, -52, 38),
     (-20, -108, -17, -113, -10, -109, 0, -92, 38),
@@ -462,7 +462,7 @@ def limb_pigment(way, around, scale):
     for middle, half, depth in ((0.4, 0.04, 0.6), (0.63, 0.042, 0.62), (0.88, 0.036, 0.5), (1.12, 0.03, 0.32)):
         dark = max(dark, depth * smooth(1.5 - abs(at - middle) / half))
     # Where the limb still lies against the body, the bands end before they reach its edges.
-    dark *= max(smooth((way - 0.5) / 0.2), smooth(around / 0.2) * smooth((0.75 - around) / 0.25))
+    dark *= max(smooth((way - 0.5) / 0.2), smooth((around - 0.06) / 0.3) * smooth((0.75 - around) / 0.25))
     return olive, max(dark * (1 - 0.7 * smooth((around - 0.45) / 0.45)), 0.14 * smooth((way - 1.5) / 0.3))
 
 
@@ -519,19 +519,34 @@ def write_hide(file, limbs):
         # Grains of 7 mm on the body, 4 mm on the head and 5 mm on the limbs.
         grain = (0.004, 162) if x > 2.15 else (0.007, 1.3 * (back - belly + half) / 0.007)
         girth, flat = limb.girth(way)
-        grains.append((floor(x / grain[0]), grain[1], floor(way / 0.005), girth / 0.005, flat))
+        lines = limbs[1].lines(x)
+        steps = [grain[1] * (b - a) for a, b in zip(lines, lines[1:])]
+        if lines[-4] > 0.9:  # The last three lines cross the breast, 5 cm apart.
+            steps[-3:] = [7.5] * 3
+        grains.append(
+            (
+                floor(x / grain[0]),
+                [sum(steps[:j]) for j in range(COLUMNS)],
+                steps,
+                floor(way / 0.005),
+                girth / 0.005,
+                flat,
+            )
+        )
         if col % across:
             continue
         near = [limb for limb in limbs if abs(x - limb.joints[0][0]) < 0.9 * limb.scale + 0.1]
         head = smooth((x - 2.14) / 0.12)
         for row, line in enumerate(sheet):
             if row * down < HIDE_ROWS:
-                column = clamp((row * down - 4.5) / 246)
+                line_no = COLUMNS * clamp((row * down - 4.5) / 246)
+                j = min(int(line_no), COLUMNS - 1)
+                column = lines[j] + (lines[j + 1] - lines[j]) * (line_no - j)
                 level = bend(cos(pi * column), SQUARENESS)
                 z = middle + level * (back - middle if level > 0 else middle - belly)
                 color = coat(x, z, column, near) if head < 1 else (0, 0)
                 if head:
-                    color = mix(color, face_pigment(unroll(1000 * (x - HEAD_PLACE)), column * COLUMNS), head)
+                    color = mix(color, face_pigment(unroll(1000 * (x - HEAD_PLACE)), line_no), head)
                 root = 0, 0, 0
             else:
                 around = clamp((row * down - HIDE_ROWS - 2.5) / 90)
@@ -554,12 +569,14 @@ def write_hide(file, limbs):
         limb = row >= HIDE_ROWS
         around = (row - HIDE_ROWS - 2.5) / 90 if limb else (row - 4.5) / 246
         lean = sin(TAU * around) / TAU
+        j = max(0, min(COLUMNS - 1, floor(around * COLUMNS)))
+        beyond = around * COLUMNS - j
         for col in range(WIDTH):
             near, far, t = line[col // across], line[col // across + 1], col % across / across
             olive, dark = near[0] + (far[0] - near[0]) * t, near[1] + (far[1] - near[1]) * t
             if (row, col) in openings:
                 dark = max(dark, openings[row, col])
-            place, count, fine, turns, flat = grains[col]
+            place, starts, steps, fine, turns, flat = grains[col]
             if limb:
                 speck = noise[(fine + 977 * int((around + flat * lean) * turns + 9)) & 8191]
                 if near[2] and far[2]:  # On the root of a limb lies the grain of the trunk beside it.
@@ -568,7 +585,7 @@ def write_hide(file, limbs):
                     cell = floor(x / 0.007) + 977 * int(column * 1.3 * (back - belly + half) / 0.007 + 9)
                     speck += (noise[cell & 8191] - speck) * part
             else:
-                speck = noise[(place + 977 * int(around * count + 9)) & 8191]
+                speck = noise[(place + 977 * int(starts[j] + beyond * steps[j] + 9)) & 8191]
             speck -= 0.5
             olive = 15 * olive + (0.4 + 1.5 * olive) * speck + noise[(col * 353 + row * 1613) & 8191]
             dark = 15 * dark + 1.5 * speck + 0.5
@@ -771,6 +788,28 @@ class Limb:
         _, front, rear, _, _ = between(self.flesh[0], way / self.lengths[0])
         return way, forward / (front if forward > 0 else rear)
 
+    def lines(self, x):
+        """The lines of the hide on a cut of the trunk, from the back 0 to the belly 1.
+
+        Beside the upper arm they run along its middle, its edges and the grooves beside them.
+        """
+        even = [j / COLUMNS for j in range(COLUMNS + 1)]
+        near = smooth((x - 0.66) / 0.4) * (1 - smooth((x - 1.36) / 0.16))
+        if not near:
+            return even
+        x = max(1.09, min(1.34, x))
+        cut, (sx, _, sz), (ax, _, az) = between(STATIONS, x), self.joints[0], self.axes[0]
+        lines = []
+        for i, aside in enumerate((-1.4, -1.06, -0.84, -0.45, 0, 0.45, 0.84, 1.06, 1.4)):
+            z = sz + (x - sx) * az / ax
+            for _ in range(4):
+                _, front, rear, _, _ = between(self.flesh[0], self.beside(x, z)[0] / self.lengths[0])
+                z = sz + (aside * (front if aside > 0 else rear) * hypot(ax, az) + (x - sx) * az) / ax
+            lines.append(min(0.78 + 0.022 * i, acos(bend(cut_level(cut, z), 4 / SQUARENESS)) / pi))
+        low = lines[-1]
+        lines = [lines[0] * j / 8 for j in range(8)] + lines + [low + (1 - low) * j / 3 for j in (1, 2, 3)]
+        return mix(even, lines, near)
+
     def around(self, aside):
         """The way around a cut, 0 in front and 1 behind, of a point so far aside."""
         return acos(bend(max(-1.0, min(1.0, aside)), 4 / LEG_SQUARENESS)) / pi
@@ -843,7 +882,7 @@ class Surface:
             "iris": (0.57, 0.403, 0.187),
             "pupil": (0.052, 0.046, 0.034),
             "nostril": (0.208, 0.168, 0.115),
-            "sole": (0.47, 0.373, 0.266),
+            "sole": (0.545, 0.462, 0.335),
             "claw": (0.302, 0.252, 0.181),
         }
         for name, c in colors.items():
@@ -913,7 +952,7 @@ class Surface:
             _, falls, gone = LEAVE
             y += (swell(y, over, 0.06) - y) * smooth((way + 0.5) / 0.4) * (1 - smooth((way - falls) / (gone - falls)))
             share = (1 - self.leg_bones(way)["pelvis"]) * (1 - smooth((way - 0.35) / 0.35))
-            share *= (1 - smooth(0.7 * (abs(aside) - 1))) * smooth(side / 0.12)
+            share *= (1 - smooth(0.7 * (abs(aside) - 1))) * smooth(side / 0.25)
         if abs(x - self.arm.joints[0][0]) < 0.4:
             over, way, _ = self.arm.cover(x, z)
             rise = (swell(y, over, 0.035) - y) * smooth((way + 0.2) / 0.16)
@@ -923,21 +962,6 @@ class Surface:
                 rise -= 0.0025 * smooth(rise / 0.01) * clamp((meet - x) / (meet - under))
             y += rise
         return y, share
-
-    def arm_columns(self, x):
-        """Lines of the hide over the upper arm: along its middle, its edges and the grooves beside them."""
-        x = max(1.09, min(1.34, x))
-        arm, cut = self.arm, between(STATIONS, x)
-        (sx, _, sz), (ax, _, az) = arm.joints[0], arm.axes[0]
-        lines = []
-        for i, aside in enumerate((-1.4, -1.06, -0.84, -0.45, 0, 0.45, 0.84, 1.06, 1.4)):
-            z = sz + (x - sx) * az / ax
-            for _ in range(4):
-                _, front, rear, _, _ = between(arm.flesh[0], arm.beside(x, z)[0] / arm.lengths[0])
-                z = sz + (aside * (front if aside > 0 else rear) * hypot(ax, az) + (x - sx) * az) / ax
-            lines.append(min(0.78 + 0.022 * i, acos(bend(cut_level(cut, z), 4 / SQUARENESS)) / pi))
-        low = lines[-1]
-        return [lines[0] * j / 8 for j in range(8)] + lines + [low + (1 - low) * j / 3 for j in (1, 2, 3)]
 
     def trunk_point(self, x, column, whole=False):
         """A point of a cut of the body, and how far the leg moves it; columns run from the back 0 to the belly 1."""
@@ -964,6 +988,18 @@ class Surface:
                 }
             )
         return net.row(points, [place(x, column) for column in spots or columns], bones)
+
+    def breast(self, net, x, row):
+        """Between the grooves under the two upper arms the hide lies on the trunk itself."""
+        _, _, belly, half, middle = between(STATIONS, x)
+
+        def under(y):
+            return middle - (middle - belly) * (1 - min(1.0, y / half) ** SQUARENESS) ** (1 / SQUARENESS)
+
+        _, side, low = net.points[row[-4]]
+        for k, share, sag in ((-3, 0.68, 0.25), (-2, 0.34, 0.05)):
+            z = under(share * side) - sag * (under(side) - low)
+            net.points[row[k]] = (x, round(share * side, 3), round(z, 3))
 
     def head_point(self, x, y, z):
         """From the frame of the head in millimeters to the world."""
@@ -1005,9 +1041,10 @@ class Surface:
             if -1 < x < -0.3 or 0.5 < x < 0.7:
                 rows.append(self.trunk_row(net, x, even(15)))
                 continue
-            to_head, arm = smooth((x - 1.55) / 0.6), smooth((x - 0.66) / 0.4) * (1 - smooth((x - 1.36) / 0.16))
-            columns = mix(mix(trunk, self.arm_columns(x), arm) if arm else trunk, nape, to_head)
-            rows.append(self.trunk_row(net, x, columns, mix(columns, trunk, to_head)))
+            to_head, lines = smooth((x - 1.55) / 0.6), mix(self.arm.lines(x), nape, smooth((x - 1.55) / 0.6))
+            rows.append(self.trunk_row(net, x, lines, mix(lines, trunk, to_head) if to_head else trunk))
+            if 0.66 < x < 1.52:
+                self.breast(net, x, rows[-1])
         holes = {}
         for rings, (r0, r1), (c0, c1), ((ox, oz), _, _) in (
             (self.eye_rings, (6, 12), (5, 7), OPENINGS[0]),
@@ -1356,7 +1393,7 @@ class Surface:
         rows = [net.row([arm.frame(0, 0.02)[0]], [arm.place(0.03, 0.5)], bones)]
         for x, sunk in zip(ARM_SEAM, (0.003, 0, 0)):
             # Its outer side has the points of the hide, from the groove below the arm to the one above it.
-            points = [self.trunk_point(x, column, True)[0] for column in self.arm_columns(x)[16:7:-1]]
+            points = [self.trunk_point(x, column, True)[0] for column in arm.lines(x)[16:7:-1]]
             below, above, (way, _) = points[0], points[-1], arm.beside(x, points[4][2])
             inside = arm.joints[0][1] + way * arm.axes[0][1] - 0.04
             # In the grooves it dips under the hide.
@@ -1415,13 +1452,14 @@ class Surface:
             rows.append((along(claw[0], (0.02, way)), 0, 0, 0))
             count = 8 if finger == 3 else 10
             self.tube(rows, side, bones, count, 2.0, places(rows), net, gaps[finger])
-            rows = [(along(crease[0], (-0.035, way)), 0, 0, 0)] + [(p, half, up, up) for p, half, up in (crease, claw)]
+            rows = [(mix(joints[-2][0], crease[0], -0.4), 0, 0, 0)]
+            rows += [(p, half, up, up) for p, half, up in (crease, claw)]
             # The skin ends in a fold around the root of the horn.
             half, deep = 1.3 * wide, 0.98 * root
             fold = along(claw[0], (0.075, chord), (0.045 * length, back))
             lean = unit(along(back, (-0.45, unit(chord))))
-            rows.append((fold, half + 0.0045, deep + 0.0035, deep + 0.0035, lean))
-            rows.append((along(fold, (0.004, unit(chord))), half + 0.0015, deep + 0.0005, deep + 0.0005, lean))
+            rows.append((fold, half + 0.003, deep + 0.002, deep + 0.002, lean))
+            rows.append((along(fold, (0.004, unit(chord))), half + 0.0005, deep - 0.0005, deep - 0.0005, lean))
             rows.append((mix(claw[0], fold, 0.3), 0, 0, 0))
             self.both(self.tube(rows, side, bones, count, 2.0, places(rows)), f"finger_{finger}", "dermis")
             horn.insert(0, (claw[0], 0, 0, 0))
