@@ -48,43 +48,43 @@ TAU = 2 * pi
 # half widths at six heights between edge and lip, lip or cheek edge (y, z), half widths of the lower jaw at 0.3, 0.62 and
 # 0.92 of its depth, its lower edge (y, z), middle of the throat.
 SKULL_CUTS = (
-    (-30, 357, 104, 341, 324, 308, 290, 114, 125, 130, 134, 138, 140, 136, -8, 130, 112, 82, 52, -71, -72),
-    (-10, 354, 106, 340, 324, 308, 293, 118, 130, 131, 131, 142, 148, 145, -8, 139, 124, 96, 60, -71, -71),
-    (10, 351, 108, 338, 323, 308, 295, 121, 134, 134, 133, 145, 154, 152, -8, 147, 134, 108, 66, -72, -71),
-    (40, 345, 113, 341, 327, 314, 301, 127, 137, 138, 140, 147, 155, 155, -3, 152, 139, 115, 66, -75, -73),
-    (65, 337, 115, 337, 324, 312, 303, 131, 139, 138, 140, 147, 154, 153, 0, 151, 137, 113, 65, -82, -79),
-    (90, 318, 118, 321, 318, 314, 307, 134, 139, 137, 139, 144, 152, 150, 2, 148, 135, 111, 64, -92, -88),
-    (115, 306, 117, 312, 315, 312, 309, 129, 134, 132, 134, 141, 148, 146, 5, 144, 132, 108, 62, -102, -97),
-    (140, 301, 108, 305, 307, 307, 306, 113, 116, 116, 124, 136, 143, 141, 10, 139, 127, 104, 60, -105, -100),
-    (158, 299, 92, 299, 300, 301, 301, 97, 102, 99, 107, 125, 138, 136, 15, 134, 123, 100, 58, -106, -101),
-    (169, 298, 89, 299, 302, 307, 309, 95, 99, 96, 100, 117, 135, 133, 18, 131, 120, 97, 57, -107, -102),
-    (177, 297, 90, 299, 307, 320, 327, 96, 97, 95, 94, 111, 132, 130, 20, 128, 118, 95, 56, -108, -103),
-    (188, 297, 93, 300, 314, 331, 339, 98, 96, 94, 92, 108, 129, 126, 25, 125, 115, 93, 55, -107, -102),
-    (200, 296, 96, 301, 317, 334, 341, 101, 95, 94, 91, 106, 125, 122, 31, 121, 112, 90, 54, -106, -101),
-    (214, 296, 96, 301, 317, 331, 338, 101, 94, 93, 93, 105, 120, 117, 38, 115, 107, 87, 52, -105, -101),
-    (228, 295, 94, 300, 314, 325, 331, 98, 93, 93, 95, 103, 114, 111, 44, 109, 102, 83, 52, -103, -100),
-    (243, 294, 93, 299, 311, 320, 325, 96, 90, 90, 94, 101, 108, 106, 52, 103, 96, 80, 52, -102, -101),
-    (260, 294, 90, 298, 307, 314, 318, 92, 87, 86, 90, 97, 103, 100, 61, 97, 91, 76, 52, -101, -100),
-    (278, 293, 86, 296, 302, 310, 314, 88, 81, 78, 82, 91, 98, 95, 72, 94, 88, 72, 55, -96, -97),
+    (-30, 357, 104, 341, 324, 308, 290, 110, 125, 130, 134, 138, 140, 136, -8, 130, 112, 82, 52, -71, -72),
+    (-10, 354, 106, 340, 324, 308, 293, 113, 130, 131, 131, 142, 148, 145, -8, 139, 124, 96, 60, -71, -71),
+    (10, 351, 108, 338, 323, 308, 295, 116, 134, 134, 133, 145, 154, 152, -8, 147, 134, 108, 66, -72, -71),
+    (40, 345, 113, 341, 327, 314, 301, 121, 137, 138, 140, 147, 155, 155, -3, 152, 139, 115, 66, -75, -73),
+    (65, 337, 115, 337, 324, 312, 303, 125, 139, 138, 140, 147, 154, 153, 0, 151, 137, 113, 65, -82, -79),
+    (90, 318, 118, 321, 318, 314, 307, 128, 139, 137, 139, 144, 152, 150, 2, 148, 135, 111, 64, -92, -88),
+    (115, 306, 117, 312, 315, 312, 309, 124, 134, 132, 134, 141, 148, 146, 5, 144, 132, 108, 62, -102, -97),
+    (140, 301, 108, 305, 307, 307, 306, 111, 116, 116, 124, 136, 143, 141, 10, 139, 127, 104, 60, -105, -100),
+    (158, 299, 92, 299, 300, 301, 301, 95, 102, 99, 107, 125, 138, 136, 15, 134, 123, 100, 58, -106, -101),
+    (169, 298, 89, 299, 302, 307, 309, 93, 99, 96, 100, 117, 135, 133, 18, 131, 120, 97, 57, -107, -102),
+    (177, 297, 90, 299, 307, 322, 327, 97, 97, 95, 94, 111, 132, 130, 20, 128, 118, 95, 56, -108, -103),
+    (188, 297, 93, 300, 314, 335, 339, 100, 96, 94, 92, 108, 129, 126, 25, 125, 115, 93, 55, -107, -102),
+    (200, 296, 96, 301, 317, 338, 341, 102, 95, 94, 91, 106, 125, 122, 31, 121, 112, 90, 54, -106, -101),
+    (214, 296, 96, 301, 317, 335, 338, 102, 94, 93, 93, 105, 120, 117, 38, 115, 107, 87, 52, -105, -101),
+    (228, 295, 94, 300, 314, 328, 331, 99, 93, 93, 95, 103, 114, 111, 44, 109, 102, 83, 52, -103, -100),
+    (243, 294, 93, 299, 311, 322, 325, 97, 90, 90, 94, 101, 108, 106, 52, 103, 96, 80, 52, -102, -101),
+    (260, 294, 90, 298, 307, 316, 318, 93, 87, 86, 90, 97, 103, 100, 61, 97, 91, 76, 52, -101, -100),
+    (278, 293, 86, 296, 302, 310, 314, 87, 81, 78, 82, 91, 98, 95, 72, 94, 88, 72, 55, -96, -97),
     (297, 292, 81, 294, 299, 306, 309, 82, 74, 73, 77, 85, 94, 92, 75, 90, 85, 69, 56, -89, -91),
     (318, 290, 74, 292, 296, 300, 303, 75, 69, 71, 74, 81, 91, 90, 74, 87, 82, 66, 53, -81, -83),
     (340, 289, 71, 290, 293, 295, 297, 71, 65, 66, 71, 80, 90, 89, 68, 86, 80, 64, 51, -72, -74),
     (370, 287, 68, 288, 291, 295, 298, 68, 62, 64, 69, 78, 88, 87, 61, 85, 79, 61, 49, -58, -59),
     (400, 285, 60, 286, 289, 290, 291, 61, 57, 61, 66, 75, 87, 86, 53, 84, 78, 59, 47, -46, -47),
     (430, 283, 50, 285, 288, 292, 294, 51, 52, 58, 63, 75, 86, 85, 46, 83, 77, 56, 44, -39, -40),
-    (460, 279, 37, 281, 283, 284, 285, 40, 49, 60, 70, 78, 84, 83, 44, 81, 74, 52, 41, -35, -36),
-    (490, 271, 31, 273, 275, 277, 278, 34, 41, 49, 65, 71, 81, 80, 45, 79, 72, 48, 37, -31, -32),
-    (515, 263, 28, 265, 266, 267, 267, 30, 34, 42, 60, 70, 77, 76, 48, 75, 67, 46, 34, -27, -29),
+    (460, 279, 37, 281, 283, 284, 285, 39, 49, 60, 70, 78, 84, 83, 44, 81, 74, 52, 41, -35, -36),
+    (490, 271, 31, 273, 275, 277, 278, 33, 41, 49, 65, 71, 81, 80, 45, 79, 72, 48, 37, -31, -32),
+    (515, 263, 28, 265, 266, 267, 267, 29, 34, 42, 60, 70, 77, 76, 48, 75, 67, 46, 34, -27, -29),
     (540, 254, 27, 255, 255, 256, 257, 28, 29, 38, 51, 66, 72, 71, 53, 70, 64, 42, 30, -23, -24),
     (565, 245, 22, 243, 242, 241, 241, 23, 26, 34, 51, 62, 65, 64, 58, 64, 57, 37, 24, -19, -20),
     (585, 235, 18, 233, 232, 231, 231, 19, 21, 30, 49, 56, 61, 60, 59, 59, 51, 33, 18, -15, -16),
     (605, 223, 14, 221, 220, 219, 218, 15, 18, 29, 44, 52, 56, 55, 59, 54, 47, 30, 14, -7, -8),
-    (625, 201, 12, 198, 196, 196, 195, 15, 20, 32, 40, 45, 47, 46, 58, 46, 43, 26, 11, 14, 13),
-    (640, 169, 15, 165, 163, 162, 161, 17, 23, 28, 33, 35, 35, 34, 58, 34, 33, 20, 9, 24, 23),
-    (650, 129, 9, 126, 124, 124, 123, 12, 15, 17, 17, 17, 17, 16, 59, 16, 15, 11, 6, 29, 28),
+    (625, 201, 12, 198, 196, 196, 195, 14, 20, 32, 40, 45, 47, 46, 58, 46, 43, 26, 11, 14, 13),
+    (640, 169, 15, 165, 163, 162, 161, 16, 23, 28, 33, 35, 35, 34, 58, 34, 33, 20, 9, 24, 23),
+    (650, 129, 9, 126, 124, 124, 123, 11, 15, 17, 17, 17, 17, 16, 59, 16, 15, 11, 6, 29, 28),
 )
 ROOF = (0.54, 0.78, 0.91)
-SIDE = (0.06, 0.2, 0.36, 0.53, 0.7, 0.86)
+SIDE = (0.035, 0.2, 0.36, 0.53, 0.7, 0.86)
 JAW = (0.3, 0.62, 0.92)
 # The snout closes on the middle plane: x and z of every column.
 SNOUT = (
@@ -196,9 +196,9 @@ FINGERS = {
 # toe at its base.  Pads lie under the joints, creases between them.
 TOE_CUTS = {
     2: (
-        (0.029, -0.096, 0.215, -0.15, 0.155),
-        (0.042, -0.08, 0.18, -0.15, 0.1),
-        (0.048, -0.068, 0.148, -0.135, 0.055),
+        (0.014, -0.112, 0.21, -0.14, 0.16),
+        (0.029, -0.092, 0.182, -0.15, 0.1),
+        (0.043, -0.072, 0.15, -0.135, 0.055),
         (0.045, -0.047, 0.119, -0.09, 0.026),
         (0.036, -0.021, 0.096, -0.045, 0.01),
         (0.0305, 0.002, 0.081, 0.0, 0.001),
@@ -208,8 +208,8 @@ TOE_CUTS = {
         (0.019, 0.136, 0.03, 0.136, 0.005),
     ),
     3: (
-        (0.03, -0.098, 0.215, -0.15, 0.155),
-        (0.043, -0.081, 0.178, -0.15, 0.095),
+        (0.022, -0.104, 0.215, -0.15, 0.155),
+        (0.04, -0.084, 0.18, -0.15, 0.095),
         (0.049, -0.068, 0.145, -0.135, 0.05),
         (0.046, -0.046, 0.117, -0.092, 0.022),
         (0.038, -0.02, 0.099, -0.045, 0.01),
@@ -222,9 +222,9 @@ TOE_CUTS = {
         (0.021, 0.224, 0.029, 0.224, 0.005),
     ),
     4: (
-        (0.028, -0.048, 0.21, -0.11, 0.15),
-        (0.04, -0.033, 0.178, -0.11, 0.09),
-        (0.045, -0.021, 0.147, -0.095, 0.045),
+        (0.013, -0.066, 0.205, -0.1, 0.16),
+        (0.027, -0.047, 0.18, -0.11, 0.09),
+        (0.041, -0.026, 0.149, -0.095, 0.045),
         (0.042, -0.006, 0.115, -0.055, 0.018),
         (0.036, 0.01, 0.0945, -0.012, 0.002),
         (0.03, 0.029, 0.082, 0.024, 0.007),
@@ -265,6 +265,10 @@ def mix(a, b, t):
 
 def minus(a, b):
     return tuple(x - y for x, y in zip(a, b))
+
+
+def dot(a, b):
+    return sum(x * y for x, y in zip(a, b))
 
 
 def size(v):
@@ -383,7 +387,7 @@ def face_pigment(x, column, openings):
     stripe *= smooth(1.4 - abs(column - 6.6 + 0.004 * (150 - x)) / 0.75)
     tear = smooth((x - 170) / 20) * smooth((330 - x) / 110) * smooth(1.35 - abs(column - 6.7 - 0.011 * (x - 170)) / 0.7)
     saddle = smooth((x - 415) / 45) * smooth((575 - x) / 60) * smooth((6.4 - column + 2 * blotch) / 2.4)
-    lips = smooth((x - MOUTH_CORNER) / 30) * smooth(1.5 - abs(column - 11.2) / 0.7) * cloud(x / 6, 7)
+    lips = smooth((x - MOUTH_CORNER) / 30) * smooth(1.5 - abs(column - 11.2) / 0.7) * cloud(x / 11, 7)
     line = smooth((x - MOUTH_CORNER) / 10) * smooth(3.6 - 6 * abs(column - 12))
     dark = max(0.62 * horn, 0.5 * stripe, 0.42 * tear, 0.46 * saddle * (0.5 + blotch), 0.3 * lips, line)
     for middle, height, long, wide in openings:
@@ -434,41 +438,57 @@ def coat(x, z, column, limbs):
 def write_hide(file, limbs):
     """Paint the hide with fine grain, in 16 steps from sand to olive times 16 steps toward dark."""
     openings = [(snout(x), head_side(x, z)[1], long, wide) for x, z, long, wide in OPENINGS]
-    rows = [bytearray(1) for _ in range(HIDE_ROWS + LIMB_ROWS)]  # Each begins with the PNG filter None.
-
-    def dab(row, color, grain, ring):
-        olive, dark = color
-        speck = chance(grain, ring) - 0.5
-        step = clamp(olive + 0.13 * speck * (0.35 + 0.65 * clamp(olive))) * 15 + chance(len(rows[row]) + 7919, row)
-        rows[row].append(16 * min(15, int(step)) + min(15, int(clamp(dark + 0.1 * speck) * 15 + 0.5)))
-
-    for col in range(WIDTH):
+    height, across, down = HIDE_ROWS + LIMB_ROWS, 4, 2
+    # The pigment on every fourth column and every second row, and for all columns the grains along and around.
+    sheet, grains = [[] for _ in range(height // down + 1)], []
+    for col in range(WIDTH + across):
         x = chart((col + 0.5) / WIDTH, 1)
-        _, back, belly, half, middle = between(STATIONS, x)
-        near = [limb for limb in limbs if abs(x - limb.joints[0][0]) < 0.9 * limb.scale + 0.1]
-        head = smooth((x - 2.14) / 0.12)
-        # Grains of 7 mm on the body and 4 mm on the head, and how many of them go around half a cut.
-        size, around = (0.004, 162) if x > 2.15 else (0.007, 1.3 * (back - belly + half) / 0.007)
-        for row in range(HIDE_ROWS):
-            column = clamp((row - 4.5) / 246)
-            level = bend(cos(pi * column), SQUARENESS)
-            z = middle + level * (back - middle if level > 0 else middle - belly)
-            color = coat(x, z, column, near) if head < 1 else (0, 0)
-            if head:
-                color = mix(color, face_pigment(1000 * (x - HEAD_PLACE), column * COLUMNS, openings), head)
-            dab(row, color, floor(x / size), floor(column * around))
+        cut = between(STATIONS, x)
+        _, back, belly, half, middle = cut
         limb = limbs[col > 1301]
         first, last, start, end = limb.strip
         way = start + (col + 0.5 - first) / (last - first) * (end - start)
+        # Grains of 7 mm on the body, 4 mm on the head and 5 mm on the limbs.
+        grain = (0.004, 162) if x > 2.15 else (0.007, 1.3 * (back - belly + half) / 0.007)
+        grains.append((floor(x / grain[0]), grain[1], floor(way / 0.005), limb.girth(way) / 0.005))
+        if col % across:
+            continue
+        near = [limb for limb in limbs if abs(x - limb.joints[0][0]) < 0.9 * limb.scale + 0.1]
+        head = smooth((x - 2.14) / 0.12)
         merge = 1 - smooth((way / limb.scale - 0.25) / 0.2)
-        for row in range(LIMB_ROWS):
-            around = clamp((row - 2.5) / 90)
-            color = limb_pigment(way, around, limb.scale)
-            if merge:
-                x, z = limb.side(way, around)
-                column = acos(bend(cut_level(between(STATIONS, x), z), 4 / SQUARENESS)) / pi
-                color = mix(color, coat(x, z, column, limbs), merge)
-            dab(HIDE_ROWS + row, color, floor(way / 0.006), floor(around * 40))
+        for row, line in enumerate(sheet):
+            if row * down < HIDE_ROWS:
+                column = clamp((row * down - 4.5) / 246)
+                level = bend(cos(pi * column), SQUARENESS)
+                z = middle + level * (back - middle if level > 0 else middle - belly)
+                color = coat(x, z, column, near) if head < 1 else (0, 0)
+                if head:
+                    color = mix(color, face_pigment(1000 * (x - HEAD_PLACE), column * COLUMNS, openings), head)
+            else:
+                around = clamp((row * down - HIDE_ROWS - 2.5) / 90)
+                color = limb_pigment(way, around, limb.scale)
+                if merge:
+                    x_side, z = limb.side(way, around)
+                    column = acos(bend(cut_level(between(STATIONS, x_side), z), 4 / SQUARENESS)) / pi
+                    color = mix(color, coat(x_side, z, column, limbs), merge)
+            line.append((clamp(color[0]), clamp(color[1])))
+    noise = [chance(i, 0) for i in range(8192)]
+    pixels = bytearray()
+    for row in range(height):
+        pixels.append(0)  # PNG filter None
+        above, below = sheet[row // down], sheet[row // down + 1 if row % down else row // down]
+        line = [((a + c) / 2, (b + d) / 2) for (a, b), (c, d) in zip(above, below)]
+        limb = row >= HIDE_ROWS
+        around = (row - HIDE_ROWS - 2.5) / 90 if limb else (row - 4.5) / 246
+        for col in range(WIDTH):
+            (olive, dark), (o, d) = line[col // across], line[col // across + 1]
+            t = col % across / across
+            olive, dark = olive + (o - olive) * t, dark + (d - dark) * t
+            place, count = grains[col][2:] if limb else grains[col][:2]
+            speck = noise[(place + 977 * int(around * count + 9)) & 8191] - 0.5
+            olive = 15 * olive + (0.4 + 1.5 * olive) * speck + noise[(col * 353 + row * 1613) & 8191]
+            dark = 15 * dark + 1.5 * speck + 0.5
+            pixels.append(16 * max(0, min(15, int(olive))) + max(0, min(15, int(dark))))
     palette = bytes(
         round(c) for step in range(16) for dark in range(16) for c in mix(mix(SAND, OLIVE, step / 15), DARK, dark / 15)
     )
@@ -476,8 +496,8 @@ def write_hide(file, limbs):
     def chunk(tag, data):
         return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data))
 
-    header = struct.pack(">IIBBBBB", WIDTH, len(rows), 8, 3, 0, 0, 0)
-    body = chunk(b"IHDR", header) + chunk(b"PLTE", palette) + chunk(b"IDAT", zlib.compress(b"".join(rows), 9))
+    header = struct.pack(">IIBBBBB", WIDTH, height, 8, 3, 0, 0, 0)
+    body = chunk(b"IHDR", header) + chunk(b"PLTE", palette) + chunk(b"IDAT", zlib.compress(pixels, 9))
     file.write_bytes(b"\x89PNG\r\n\x1a\n" + body + chunk(b"IEND", b""))
 
 
@@ -600,23 +620,35 @@ class Limb:
         return column / WIDTH, (HIDE_ROWS + 3 + 90 * around) / (HIDE_ROWS + LIMB_ROWS)
 
     def frame(self, bone, share):
-        """Middle, front and outer direction of a cut; the cuts turn evenly over a stretch around each joint."""
-        axis = self.axes[bone]
-        way = share * self.lengths[bone]
+        """Middle, front and outer direction of a cut, and its reach to front, rear, inner and outer side.
+
+        The cuts turn evenly over a stretch around each joint.  The flesh is measured square to the bone, so a cut that
+        leans is longer in the plane of the bend, and beyond the joint it ends on a ball that fills the bend.
+        """
+        axis, way = self.axes[bone], share * self.lengths[bone]
+        near = []
         if bone + 1 < len(self.axes):
-            t = 0.5 - (self.lengths[bone] - way) / (2 * self.turns[bone])
-            axis = mix(axis, self.axes[bone + 1], max(0.0, t))
+            near.append((bone + 1, 1, self.lengths[bone] - way, self.turns[bone]))
         if bone:
-            t = 0.5 - way / (2 * self.turns[bone - 1])
-            axis = mix(axis, self.axes[bone - 1], max(0.0, t))
+            near.append((bone - 1, -1, way, self.turns[bone - 1]))
+        for other, _, away, turn in near:
+            axis = mix(axis, self.axes[other], max(0.0, 0.5 - away / (2 * turn)))
         axis = unit(axis)
         front = unit((-axis[2], 0, axis[0]))
-        return mix(self.joints[bone], self.joints[bone + 1], share), front, cross(front, axis)
+        reach = between(self.flesh[bone], share)[1:]
+        lean = dot(axis, self.axes[bone])
+        for k, sign in ((0, 1), (1, -1)):
+            reach[k] /= lean
+            for _, end, away, _ in near:
+                if sign * end * reach[k] * dot(front, self.axes[bone]) > away:
+                    ball = self.flesh[bone][-1 if end > 0 else 0][1 + k]
+                    behind = -sign * end * away * dot(front, self.axes[bone])
+                    reach[k] = sqrt(behind * behind - away * away + ball * ball) - behind
+        return mix(self.joints[bone], self.joints[bone + 1], share), front, cross(front, axis), reach
 
     def ring(self, bone, share, count, grow=0.0):
         """Points of a cut from the outer side over the rear, each with its way around and its outward share."""
-        middle, front, outer = self.frame(bone, share)
-        _, ahead, behind, inside, outside = between(self.flesh[bone], share)
+        middle, front, outer, (ahead, behind, inside, outside) = self.frame(bone, share)
         points, sides = [], []
         for j in range(count):
             out, forward = cos(TAU * j / count), -sin(TAU * j / count)
@@ -626,10 +658,17 @@ class Limb:
             points.append(along(middle, (c * ((outside if c > 0 else inside) + grow), outer), (forward, front)))
         return points, sides
 
+    def girth(self, way):
+        """Half the way around the limb in meters; toes and fingers count as the same."""
+        for bone, length in enumerate(self.lengths):
+            if way < length:
+                return pi / 4 * sum(between(self.flesh[bone], way / length)[1:])
+            way -= length
+        return 0.09
+
     def side(self, way, around):
         """The outer side of the first bone in side view: x and z at a way down and around."""
-        middle, front, outer = self.frame(0, way / self.lengths[0])
-        _, ahead, behind, _, outside = between(self.flesh[0], way / self.lengths[0])
+        middle, front, outer, (ahead, behind, _, outside) = self.frame(0, way / self.lengths[0])
         s, c = bend(cos(pi * around), LEG_SQUARENESS), bend(sin(pi * around), LEG_SQUARENESS)
         x, _, z = along(middle, (c * outside, outer), (s * (ahead if s > 0 else behind), front))
         return x, z
@@ -656,7 +695,7 @@ class Limb:
             _, front, rear, _, outer = between(self.flesh[0], way / self.lengths[0])
             out = outer * (1 - min(1.0, abs(aside)) ** LEG_SQUARENESS) ** (1 / LEG_SQUARENESS)
             way = level + out * axis[1] / flat
-        return self.joints[0][1] + way * axis[1] + out * flat - 0.4 * max(0.0, abs(aside) - 1) * front, way, aside
+        return self.joints[0][1] + way * axis[1] + out * flat - 1.5 * max(0.0, abs(aside) - 1) * front, way, aside
 
 
 def cut_level(cut, z):
@@ -710,13 +749,11 @@ class Surface:
         SubElement(asset, "texture", name="scale_field", type="2d", file="textures/hide.png")
         SubElement(asset, "material", name="dermis", texture="scale_field", specular=".12", shininess=".18")
         colors = {
-            "fold": (0.35, 0.311, 0.222),
             "orbit": (0.37, 0.324, 0.225),
             "iris": (0.57, 0.403, 0.187),
             "pupil": (0.052, 0.046, 0.034),
             "nostril": (0.208, 0.168, 0.115),
             "sole": (0.47, 0.373, 0.266),
-            "toe": (0.55, 0.462, 0.323),
             "claw": (0.302, 0.252, 0.181),
         }
         for name, c in colors.items():
@@ -779,7 +816,7 @@ class Surface:
                 continue
             over, way, aside = limb.cover(x, z)
             # Below the root the hide falls back to the side of the trunk, and the limb comes out of it.
-            y += (swell(y, over, blend) - y) * (1 - smooth((way / k - 0.1) / 0.5))
+            y += (swell(y, over, blend) - y) * smooth((way / k + 0.55) / 0.3) * (1 - smooth((way / k - 0.1) / 0.5))
             if limb is self.leg:
                 share = smooth((way + 0.1) / 0.45) * (1 - smooth((way - 0.35) / 0.35))
                 share *= (1 - smooth(0.7 * (abs(aside) - 1))) * smooth(side / 0.12)
@@ -862,7 +899,7 @@ class Surface:
         holes = {}
         for rings, (r0, r1), (c0, c1), (ox, oz, _, _) in (
             (self.eye_rings, (6, 12), (5, 7), OPENINGS[0]),
-            (self.nostril_rings, (29, 31), (6, 8), OPENINGS[1]),
+            (self.nostril_rings, (29, 32), (6, 8), OPENINGS[1]),
             (self.ear_rings, (0, 2), (7, 9), OPENINGS[2]),
         ):
             for r in range(r0, r1):
@@ -975,17 +1012,17 @@ class Surface:
         net, leg = Net(), self.leg
         cuts = [(0, s, 20) for s in (0.05, 0.19, 0.32, 0.45, 0.57, 0.68, 0.78, 0.87, 0.95)]
         cuts += [(1, s, 20) for s in (0.02, 0.08, 0.15, 0.23, 0.32, 0.42, 0.52)]
-        cuts += [(1, s, 16) for s in (0.62, 0.72, 0.81, 0.88, 0.94, 0.98)]
-        cuts += [(2, s, 16) for s in (0.03, 0.1, 0.18, 0.29, 0.43, 0.57, 0.7, 0.82, 0.92)]
+        cuts += [(1, s, 16) for s in (0.62, 0.72, 0.81, 0.875, 0.93, 0.97)]
+        cuts += [(2, s, 16) for s in (0.0, 0.06, 0.13, 0.21, 0.31, 0.44, 0.57, 0.7, 0.82, 0.92)]
         rows = [net.row([leg.frame(0, 0.0)[0]], [leg.place(0, 0.5)], self.leg_bones(0))]
         rows += self.limb_rings(net, leg, cuts, self.leg_bones)
         # The front of the lowest cuts gives way to the toes, which begin inside of them; the rear runs out into the heel.
         bx, by, bz = self.origins["l_foot"]
         for dx, dy, z, ahead, behind, inside, outside in (
             (-0.004, 0.0, 0.074, 0.038, 0.076, 0.114, 0.116),
-            (-0.013, 0.008, 0.05, 0.016, 0.076, 0.095, 0.114),
-            (-0.02, 0.03, 0.026, 0.01, 0.069, 0.085, 0.1),
-            (-0.022, 0.044, 0.008, 0.008, 0.055, 0.066, 0.072),
+            (-0.012, 0.012, 0.049, 0.03, 0.076, 0.098, 0.112),
+            (-0.018, 0.046, 0.024, 0.045, 0.07, 0.085, 0.086),
+            (-0.02, 0.062, 0.007, 0.046, 0.054, 0.056, 0.058),
         ):
             points = []
             for j in range(16):
@@ -996,7 +1033,7 @@ class Surface:
             way = leg.way(2, 1) + bz - z
             spots = [leg.place(way, acos(-sin(TAU * j / 16)) / pi) for j in range(16)]
             rows.append(net.row(points, spots, self.leg_bones(way)))
-        rows.append(net.row([(bx - 0.03, by + 0.046, 0.002)], [leg.place(leg.way(2, 1) + bz, 0.8)], {"l_foot": 1.0}))
+        rows.append(net.row([(bx - 0.024, by + 0.062, 0.002)], [leg.place(leg.way(2, 1) + bz, 0.8)], {"l_foot": 1.0}))
         net.loft(rows)
         self.both(net, "hindlimb_hide", "dermis")
 
@@ -1123,14 +1160,15 @@ class Surface:
                 horn.append((along(claw[0], (share, chord), (rise * length, back)), half * wide, deep, deep))
             # The skin covers the bones of the palm and ends in a fold around the root of the horn.
             rows = [(p, half, up, up) for p, half, up in joints]
-            for share, thick in ((0.68, 0.9), (0.34, 0.74)):
+            for share, thick in ((0.68, 0.84), (0.34, 0.62)):
                 _, half, up = knuckle
                 rows.insert(0, (mix(wrist, knuckle[0], share), thick * half, thick * up, thick * up))
             rows.insert(0, (mix(wrist, knuckle[0], 0.2), 0, 0, 0))
             half, deep = 1.3 * wide, 0.98 * root
             fold = along(claw[0], (0.075, chord), (0.045 * length, back))
-            rows.append((fold, half + 0.0045, deep + 0.0035, deep + 0.0035))
-            rows.append((along(fold, (0.004, unit(chord))), half + 0.0015, deep + 0.0005, deep + 0.0005))
+            lean = unit(along(back, (-0.45, unit(chord))))
+            rows.append((fold, half + 0.0045, deep + 0.0035, deep + 0.0035, lean))
+            rows.append((along(fold, (0.004, unit(chord))), half + 0.0015, deep + 0.0005, deep + 0.0005, lean))
             rows.append((mix(claw[0], fold, 0.3), 0, 0, 0))
             ways = [arm.way(2, 0) + size(minus(row[0], wrist)) for row in rows]
             net = self.tube(rows, side, bones, 8 if finger == 3 else 10, 2.0, (arm, ways))
@@ -1153,7 +1191,7 @@ class Surface:
             depth = sqrt(radius * radius - half * half)
             pos = along(middle, (depth, gaze))
             self.oval("head", name, material, pos, (half, half, radius + rise - depth), zaxis=gaze)
-        for name, material, ((x, z), (long, wide), slope) in (("naris", "nostril", NOSTRIL), ("ear", "fold", EAR)):
+        for name, material, ((x, z), (long, wide), slope) in (("naris", "nostril", NOSTRIL), ("ear", "nostril", EAR)):
             pos = local((x, head_side(x, z)[0] - 9, z))
             self.oval("head", name, material, pos, (0.0008 * long, 0.003, 0.0008 * wide), euler=(0, -slope, 0))
 
