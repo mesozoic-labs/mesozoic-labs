@@ -85,7 +85,9 @@ STATIONS = (
 SQUARENESS = 2.25
 
 # The flesh of the left leg: share of the way from the upper to the lower joint, and how far the skin reaches from the
-# line between them to the front, the rear, the inner and the outer side.
+# line between them to the front, the rear, the inner and the outer side.  Each quarter of a cut, square to that line,
+# has the form |a| ** LEG_SQUARENESS + |b| ** LEG_SQUARENESS = 1.
+LEG_SQUARENESS = 2.1
 LEG_FLESH = {
     "thigh": (
         (0.0, 0.272, 0.292, 0.12, 0.2),
@@ -115,6 +117,15 @@ LEG_FLESH = {
         (1.0, 0.056, 0.068, 0.122, 0.12),
     ),
 }
+
+
+def station(x):
+    """The cut of the body at any x between the first and the last row of STATIONS, in the form of such a row."""
+    for behind, ahead in zip(STATIONS, STATIONS[1:]):
+        if behind[0] <= x <= ahead[0]:
+            share = (x - behind[0]) / (ahead[0] - behind[0])
+            return x, *(a + (b - a) * share for a, b in zip(behind[1:], ahead[1:]))
+    raise ValueError(f"x = {x} m lies outside the stations of the body.")
 
 
 def half_width(station, share):
