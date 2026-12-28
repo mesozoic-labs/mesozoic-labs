@@ -82,8 +82,8 @@ SKULL_CUTS = (
     (585, 235, 18, 233, 232, 231, 231, 19, 21, 30, 49, 56, 61, 60, 59, 59, 51, 33, 18, -15, -16),
     (605, 223, 14, 221, 220, 219, 218, 15, 18, 29, 44, 52, 56, 55, 59, 54, 47, 30, 14, -7, -8),
     (625, 201, 12, 198, 196, 196, 195, 14, 20, 32, 40, 45, 47, 46, 58, 46, 43, 26, 11, 14, 13),
-    (640, 169, 15, 165, 163, 162, 161, 16, 23, 28, 33, 35, 35, 34, 58, 34, 33, 26, 14, 26, 23),
-    (650, 129, 9, 126, 124, 124, 123, 11, 15, 17, 17, 17, 17, 16, 59, 16, 15, 11, 6, 29, 28),
+    (640, 169, 15, 165, 163, 162, 161, 16, 23, 28, 33, 35, 35, 34, 58, 38, 38, 35, 22, 26, 24),
+    (650, 129, 9, 126, 124, 124, 123, 11, 15, 17, 17, 17, 17, 16, 59, 25, 24, 21, 13, 28.5, 28),
 )
 ROOF = (0.54, 0.78, 0.91)
 SIDE = (0.035, 0.2, 0.36, 0.53, 0.7, 0.86)
@@ -124,7 +124,7 @@ MUSCLES = (
     ),  # thigh
     (60, ((60, 1830, 105, 2), (100, 1600, 105, 5), (160, 1380, 90, 8), (220, 1200, 65, 6), (260, 1080, 42, 2))),
     (60, ((-230, 1660, 70, 2), (-150, 1470, 75, 7), (-40, 1320, 68, 9), (80, 1190, 52, 8), (160, 1090, 38, 3))),
-    (90, ((-1750, 1620, 42, 1), (-1350, 1620, 72, 5), (-950, 1600, 98, 8), (-620, 1560, 112, 9), (-340, 1490, 100, 8))),
+    (90, ((-1750, 1620, 42, 1), (-1350, 1620, 72, 4), (-950, 1600, 98, 5), (-620, 1560, 112, 6), (-340, 1490, 100, 6))),
     (60, ((188, 1102, 52, 4), (100, 1021, 60, 8), (53, 929, 56, 9), (34, 832, 44, 6), (30, 745, 28, 2))),  # calf
     (60, ((314, 986, 40, 3), (246, 872, 44, 6), (170, 745, 37, 6), (96, 616, 27, 4), (40, 496, 18, 2))),  # shin
     (70, ((1400, 1470, 46, 3), (1310, 1385, 66, 8), (1190, 1315, 62, 7), (1050, 1265, 38, 2))),  # breast
@@ -162,10 +162,10 @@ ARM_FLESH = (
         (0.25, 0.062, 0.062, 0.047, 0.05),
         (0.5, 0.056, 0.058, 0.042, 0.045),
         (0.75, 0.05, 0.05, 0.039, 0.042),
-        (1.0, 0.046, 0.046, 0.034, 0.036),
+        (1.0, 0.048, 0.048, 0.037, 0.039),
     ),
     (
-        (0.0, 0.046, 0.046, 0.034, 0.036),
+        (0.0, 0.048, 0.048, 0.037, 0.039),
         (0.33, 0.058, 0.05, 0.0275, 0.0285),
         (0.6, 0.036, 0.05, 0.028, 0.029),
         (0.88, 0.031, 0.0475, 0.0235, 0.024),
@@ -727,7 +727,8 @@ class Limb:
         """Middle, front and outer direction of a cut, and its reach to front, rear, inner and outer side.
 
         The cuts turn evenly over a stretch around each joint.  The flesh is measured square to the bone, so a cut that
-        leans is longer in the plane of the bend, and beyond the joint it ends on a ball that fills the bend.
+        leans is longer in the plane of the bend and has the reach of the places where its ends lie.  Beyond the joint
+        it ends on a ball that fills the bend.
         """
         axis, way = self.axes[bone], share * self.lengths[bone]
         near = []
@@ -742,10 +743,12 @@ class Limb:
         reach = between(self.flesh[bone], share)[1:]
         lean = dot(axis, self.axes[bone])
         for k, sign in ((0, 1), (1, -1)):
-            reach[k] /= lean
+            for _ in range(3 if lean < 0.9999 else 0):
+                there = share + sign * reach[k] * dot(front, self.axes[bone]) / self.lengths[bone]
+                reach[k] = between(self.flesh[bone], there)[1 + k] / lean
             for _, end, away, _ in near:
                 if sign * end * reach[k] * dot(front, self.axes[bone]) > away:
-                    ball = self.flesh[bone][-1 if end > 0 else 0][1 + k]
+                    ball = (1.0, 1.1)[k] * self.flesh[bone][-1 if end > 0 else 0][1 + k]
                     behind = -sign * end * away * dot(front, self.axes[bone])
                     reach[k] = sqrt(behind * behind - away * away + ball * ball) - behind
         return mix(self.joints[bone], self.joints[bone + 1], share), front, cross(front, axis), reach
@@ -896,7 +899,7 @@ class Surface:
             LEG_STRIP,
             1.0,
         )
-        self.arm = Limb(ARM, ARM_FLESH, (0.07, 0.03), ARM_STRIP, 0.4)
+        self.arm = Limb(ARM, ARM_FLESH, (0.095, 0.03), ARM_STRIP, 0.4)
         write_hide(texture_dir / "hide.png", (self.leg, self.arm))
 
     def both(self, net, name, material):
@@ -976,9 +979,12 @@ class Surface:
         base = smooth(0.5 + (x - self.origins["tail_base"][0]) / 0.7)
         tip = smooth(0.5 + (x - self.origins["tail_distal"][0]) / 0.6)
         points, bones = [], []
+        # A cut with few corners holds less than the round form, so the tail gets that part more in width.
+        turn = pi / (len(columns) - 1)
+        fill = turn / sin(turn) if len(columns) < COLUMNS else 1.0
         for column in columns:
-            point, leg = self.trunk_point(x, column)
-            points.append(point)
+            (_, y, z), leg = self.trunk_point(x, column)
+            points.append((x, round(y * fill, 4), z))
             bones.append(
                 {
                     "l_thigh": leg,
@@ -1035,7 +1041,7 @@ class Surface:
         nape = [acos(bend(level, 4 / SQUARENESS)) / pi for level in nape]
         for x in (
             *(-0.66, -0.53, -0.42, -0.32, -0.23, -0.14, -0.05, 0.04, 0.13, 0.22, 0.31, 0.42, 0.53, 0.65, 0.77, 0.89),
-            *(0.97, 1.04, 1.09, 1.135, *ARM_SEAM[::-1], 1.3, 1.34, 1.385, 1.44, 1.51),
+            *(0.97, 1.04, 1.09, 1.135, *ARM_SEAM[::-1], 1.3, 1.34, 1.385, 1.44, 1.497),
             *(1.6, 1.69, 1.78, 1.87, 1.96, 2.05, 2.13),
         ):
             if -1 < x < -0.3 or 0.5 < x < 0.7:
@@ -1403,7 +1409,7 @@ class Surface:
                 points.append((x, below[1] - 0.015 + (inside - below[1]) * sin(pi * j / 8), z))
             places = [arm.beside(px, pz) for px, _, pz in points]
             rows.append(net.row(points, [arm.place(way, arm.around(aside)) for way, aside in places], bones))
-        cuts = [(0, s, 16) for s in (0.86, 0.94)]
+        cuts = [(0, s, 16) for s in (0.75, 0.86, 0.94)]
         cuts += [(1, s, 14) for s in (0.0, 0.08, 0.18, 0.31, 0.49, 0.67, 0.84)]
         cuts += [(2, s, 16) for s in (0.0, 0.18, 0.33, 0.6, 0.88)]
         rows += self.limb_rings(net, arm, cuts, lambda way: bones)
