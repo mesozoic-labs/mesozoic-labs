@@ -3,6 +3,8 @@
 import ast
 import json
 import os
+import pickle
+import subprocess
 import sys
 import zipfile
 from pathlib import Path
@@ -11,7 +13,9 @@ from unittest.mock import Mock
 
 import pytest
 
-from deploy.colab.notebook import build_script
+from deploy.colab import plan
+from deploy.colab.notebook import build_script, validate_land_checkpoint
+from deploy.colab.plan import Campaign
 from environments.shared.model_id import ModelId
 from environments.shared.result_bundle import record_trunk_run
 from environments.shared.run_tree import run_tree_name
@@ -22,6 +26,36 @@ NOTEBOOK = (Path(__file__).resolve().parents[3] / "notebooks/sb3_training.ipynb"
 REVISION = "d" * 40
 LAND = {"SPECIES": "velociraptor_mongoliensis", "SEED": 43}
 MARINE = {"SPECIES": "keuppia_levante", "SEED": 43, "TOTAL_TIMESTEPS": "100000"}
+
+
+def test_resume_reads_immutable_notebook_on_a_newer_host(tmp_path, monkeypatch):
+    monkeypatch.setattr(plan, "ROOT", tmp_path)
+
+    def git(*args):
+        return subprocess.check_output(["git", *args], text=True, cwd=tmp_path).strip()
+
+    def commit():
+        git("add", plan.NOTEBOOK)
+        git("-c", "user.name=test", "-c", "user.email=test@example.invalid", "commit", "--no-gpg-sign", "-m", "test")
+        return git("rev-parse", "HEAD")
+
+    git("init", "-q")
+    path = tmp_path / plan.NOTEBOOK
+    path.parent.mkdir()
+    path.write_text(NOTEBOOK)
+    original = commit()
+    path.write_text(NOTEBOOK.replace('"id": "verify"', '"id": "other"'))
+    newer = commit()
+    path.write_text("uncommitted edit")
+    with pytest.raises(ValueError, match="Commit or revert"):
+        plan.source()
+    assert plan.source(original) == (original, NOTEBOOK)
+    with pytest.raises(ValueError, match="Incompatible"):
+        build_script(plan.source(newer)[1], newer, LAND, "run", 1)
+    with pytest.raises(ValueError, match="Fetch"):
+        plan.source("f" * 40)
+    with pytest.raises(ValueError, match="complete"):
+        plan.source("HEAD")
 
 
 def test_compile_pinned_notebook():
@@ -123,8 +157,8 @@ def vm(tmp_path, monkeypatch):
     trainer.evaluate.return_value = None
     trainer.plots.return_value = trainer.replays.return_value = ()
 
-    def run(form, attempt=1):
-        script = build_script(json.dumps(notebook), REVISION, form, "run", attempt)
+    def run(form, attempt=1, checkpoint_step=None):
+        script = build_script(json.dumps(notebook), REVISION, form, "run", attempt, checkpoint_step=checkpoint_step)
         exec(script.replace("/content/", str(content) + "/"), {})
 
     def interrupt(form):
@@ -212,19 +246,104 @@ def test_failure_does_not_count_as_success(vm, failure, capsys):
         vm.trainer.finish.assert_not_called()
 
 
+def checkpoint(run, **changes):
+    stage = run / "hold"
+    directory = stage / "models"
+    directory.mkdir(parents=True)
+    plant = dict(species=LAND["SPECIES"], embodiment="anatomical")
+    (stage / "plant_identity.json").write_text(json.dumps(plant))
+    config = dict(git_commit=REVISION, stage=1, run=dict(timesteps=100, seed=43, n_envs=4))
+    (stage / "stage_config.json").write_text(json.dumps(config))
+    data = dict(num_timesteps=60, _total_timesteps=100, seed=43, n_envs=4, _mesozoic_plant_identity=plant)
+    with zipfile.ZipFile(directory / "stage1_60_steps.zip", "w") as archive:
+        archive.writestr("data", json.dumps(data | changes))
+        archive.writestr("policy.pth", b"weights")
+    stats = SimpleNamespace(_mesozoic_plant_identity=plant)
+    (directory / "stage1_vecnormalize_60_steps.pkl").write_bytes(pickle.dumps(stats))
+    return directory
+
+
 def test_interrupted_land_resume(vm):
     previous = vm.interrupt(LAND)
+    directory = checkpoint(previous)
     old = (vm.receipts / "1.json").read_bytes()
     with pytest.raises(RuntimeError, match="ValueError"):
         vm.run(LAND | {"MODE": "resume", "SEED": 44}, 2)
+
+    def resume():
+        from environments.shared.curriculum import newest_intact_periodic_pair
+
+        (step, model, stats), _ = newest_intact_periodic_pair(directory, "stage1")
+        return dict(completed=step, remaining=100 - step, checkpoint=str(model), normalization=str(stats))
+
+    vm.trainer.resume.side_effect = resume
     vm.trainer.run_stage.side_effect = None
     vm.trainer.run_stage.return_value = dict(decision="resume", metrics={}, checkpoint=None, normalization=None)
-    vm.run(LAND | {"MODE": "resume", "STAGE_OVERRIDE": "hold"}, 2)
+    vm.run(LAND | {"MODE": "resume", "STAGE_OVERRIDE": "hold"}, 2, checkpoint_step=60)
     vm.trainer.resume.assert_called_once()
     assert vm.trainer.config.trunk_from == ""
     assert vm.trainer.run_dir == previous
     assert (vm.receipts / "1.json").read_bytes() == old
     assert json.loads((vm.receipts / "2.json").read_text())["event"] == "verified"
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [{"seed": 44}, {"num_timesteps": 59}, {"_total_timesteps": 200}, {"n_envs": 2}, {"_mesozoic_plant_identity": {}}],
+)
+def test_reject_unreviewed_sb3_metadata(vm, changes):
+    checkpoint(vm.interrupt(LAND), **changes)
+    with pytest.raises(RuntimeError, match="ValueError"):
+        vm.run(LAND | {"MODE": "resume", "STAGE_OVERRIDE": "hold"}, 2, checkpoint_step=60)
+    vm.trainer.open_run.assert_called_once()
+    vm.trainer.resume.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "bad",
+    ["stage1_70_steps.zip", "stage1_vecnormalize_70_steps.pkl", "stage1_final.zip", "stage1_vecnormalize_60_steps.pkl"],
+)
+def test_no_fallback_on_partial_or_newer_checkpoint(tmp_path, bad):
+    directory = checkpoint(tmp_path)
+    (directory / bad).write_bytes(b"partial")
+    with pytest.raises(ValueError):
+        validate_land_checkpoint(directory, "stage1", 60, 100, 43)
+
+
+@pytest.mark.parametrize("step", [None, True, 0, 40, 80, 100])
+def test_require_reviewed_checkpoint_with_remaining_steps(tmp_path, step):
+    with pytest.raises(ValueError):
+        validate_land_checkpoint(checkpoint(tmp_path), "stage1", step, 100, 43)
+
+
+def test_changed_during_preflight(vm):
+    directory = checkpoint(vm.interrupt(LAND))
+
+    def replace():
+        (directory / "stage1_80_steps.zip").touch()
+
+    def resume():
+        from environments.shared.curriculum import newest_intact_periodic_pair
+
+        newest_intact_periodic_pair(directory, "stage1")
+        pytest.fail("Must reject automatic fallback")
+
+    vm.trainer.preflight.side_effect = replace
+    vm.trainer.resume.side_effect = resume
+    with pytest.raises(RuntimeError, match="ValueError"):
+        vm.run(LAND | {"MODE": "resume", "STAGE_OVERRIDE": "hold"}, 2, checkpoint_step=60)
+    vm.trainer.finish.assert_not_called()
+
+
+def test_only_pin_land_continuations():
+    land = Campaign([LAND["SPECIES"]], [43], run_kind="quick_test").jobs(REVISION)[0]
+    with pytest.raises(ValueError, match="land resume"):
+        land.script(NOTEBOOK, checkpoint_step=1)
+    with pytest.raises(ValueError, match="budget"):
+        land.script(NOTEBOOK, 2, checkpoint_step=50000)
+    swimmer = Campaign([MARINE["SPECIES"]], [43]).jobs(REVISION)[0]
+    with pytest.raises(ValueError, match="land resume"):
+        swimmer.script(NOTEBOOK, 2, checkpoint="checkpoints/hold-1.zip", checkpoint_step=1)
 
 
 def test_no_resume_after_explicit_failure(vm):

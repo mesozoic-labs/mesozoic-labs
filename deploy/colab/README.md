@@ -11,7 +11,8 @@ Run from a Git checkout on Linux or macOS. The launcher reads the committed
 [SB3 notebook](../../notebooks/sb3_training.ipynb) and passes the full commit
 ID to its setup cell. For live use, choose a commit available in the upstream
 GitHub repository. Commit or set aside any notebook edits first. Use the same
-checkout revision throughout a campaign.
+checkout revision to launch a campaign. For recovery, the host reads the
+notebook from the original commit in local Git even after a launcher upgrade.
 
 ```sh
 python3.12 -m venv ~/.venvs/mesozoic-colab
@@ -103,10 +104,11 @@ A lost client can leave those logs incomplete.
 python -m deploy.colab.status
 python -m deploy.colab.status --offline
 python -m deploy.colab.status --drive-root "/path/to/My Drive"
+python -m deploy.colab.status --watch 300 --stale-after 1800
 ```
 
-Live status compares Colab assignments with billing and reads only a
-small JSON file on each owned runtime. It never executes code on a training
+Live status compares Colab assignments with billing and reads small
+status and progress files on owned runtimes. It never executes code on a training
 kernel. For a locally available Drive copy, `--drive-root` also reads
 `mesozoic-labs/colab-runs/<run_id>/<attempt>.json`. These receipts stay outside
 the [training artifacts](../../docs/DRIVE_LAYOUT.md). Offline snapshots alone
@@ -129,23 +131,55 @@ unsubmitted, clear that reservation with
 This command refuses a live or unrecognized runtime and leaves submitted
 attempts intact. It does not launch a job.
 
-To continue a released PPO run, inspect the latest attempt number and its
-checkpoint files. Preview the continuation before adding `--submit`.
+### Monitor a submitted notebook
+
+The watch example prints one JSON record every five minutes until none of
+the selected runs have a live assignment. Use `--run-id` to narrow the
+selection. The minimum watch interval is 30 seconds. Closing the watcher
+leaves the detached CLI and the notebook alone.
+
+* **Client connection.** A detached supervisor records its child's status
+  every 30 seconds in a private `.log.client` file. A heartbeat older than
+  two minutes is stale. An exit code describes the local CLI process.
+  Check the assignment and remote progress separately. A running process
+  cannot prove a healthy connection. A dead client can leave a working VM.
+* **Checkpoint progress.** Compare `training.steps` and
+  `training.checkpoint_step`. A local `.health` file tracks when each
+  counter advanced for this stage and attempt. Unchanged counters can flag
+  separate warnings after 30 minutes by default. Set `--stale-after` in
+  seconds above the normal save and evaluation interval. With a synced
+  Drive, the monitor also checks that expected files exist and have data.
+* **Responding to warnings.** Inspect `issues`, the notebook event and Drive
+  before acting. Allow for slow evaluations and delayed sync. A warning
+  never triggers a stop, retry or new allocation. If the host sleeps,
+  observations pause and the remote assignment may still progress.
+
+### Recover an interrupted run
+
+Inspect the released PPO run's latest attempt number and newest checkpoint
+files. Preview the continuation before adding `--submit`. Replace `4200000`
+with the reviewed step from the matching model and VecNormalize filenames.
 
 ```sh
-python -m deploy.colab.resume --run-id raptor-velociraptor_mongoliensis-anatomical-hold-s42 --stage hold
 python -m deploy.colab.resume --run-id raptor-velociraptor_mongoliensis-anatomical-hold-s42 \
-    --stage hold --after-attempt 1 --hardware L4 T4 --submit
+    --stage hold --checkpoint-step 4200000
+python -m deploy.colab.resume --run-id raptor-velociraptor_mongoliensis-anatomical-hold-s42 \
+    --stage hold --checkpoint-step 4200000 --after-attempt 1 --hardware L4 T4 --submit
 ```
 
 If the local client stopped recording before training, provide the synced
 Drive evidence with `--drive-root` on the resume command too.
 The reviewed attempt number prevents a repeated command from submitting the
-next retry. Keep a copy of the original files before continuing. Land PPO
-resumes the same stage in place from the newest intact policy and normalization
-pair. The trainer checks the original recipe and computes the remaining budget.
+next retry. Keep a copy of the original files before continuing. Use trusted
+checkpoints only because loading VecNormalize deserializes Python objects.
+Land PPO requires `--checkpoint-step` on submission. On the new runtime,
+the launcher checks the reviewed pair, training counters, plant identity,
+seed and original budget. A newer save, orphan, damaged pair or changed
+selection stops recovery for review. The trainer resumes the same stage in
+place for the remaining steps. Confirm a fresh observation beyond the
+reviewed step before counting new progress.
 For swimmers use `--checkpoint checkpoints/hold-20480.zip` in place of
-`--stage`, substituting the latest saved relative path. A continuation writes
+`--stage` and `--checkpoint-step` with the latest saved relative path. A continuation writes
 to a fresh timestamped folder with the remaining budget. The launcher only
 continues runs recorded by this queue and its matching Drive receipts. It
 never adopts other notebooks or retries a failed gate.

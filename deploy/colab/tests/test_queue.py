@@ -62,7 +62,7 @@ def ctx(tmp_path, monkeypatch):
     client = Fake()
     store = Store(tmp_path / "queue")
     monkeypatch.setattr(launch, "source", lambda: SOURCE)
-    monkeypatch.setattr(resume, "source", lambda: SOURCE)
+    monkeypatch.setattr(resume, "source", lambda revision: SOURCE)
     monkeypatch.setattr(
         cli, "context", lambda args: (store, client, Limits(tuple(args.hardware), args.max_sessions, args.min_units))
     )
@@ -223,7 +223,7 @@ def test_resume_after_release_is_explicit_and_idempotent(ctx):
     store, client = ctx
     launch.main(campaign())
     run_id = client.logs[0].stem.rsplit("-", 1)[0]
-    args = ["--run-id", run_id, "--stage", "hold", "--after-attempt", "1", "--submit"]
+    args = ["--run-id", run_id, "--stage", "hold", "--after-attempt", "1", "--checkpoint-step", "100", "--submit"]
     with pytest.raises(RuntimeError, match="released"):
         resume.main(args)
     client.slots.clear()
@@ -242,7 +242,7 @@ def test_verified_cannot_resume(ctx):
     client.slots.clear()
     client.logs[0].write_text("MESOZOIC_STATUS " + json.dumps(event(run_id, 1, "verified")))
     with pytest.raises(RuntimeError, match="released"):
-        resume.main(["--run-id", run_id, "--after-attempt", "1", "--submit"])
+        resume.main(["--run-id", run_id, "--after-attempt", "1", "--checkpoint-step", "100", "--submit"])
     client.stop.assert_not_called()
     assert len(client.logs) == 1
 
@@ -308,3 +308,61 @@ def test_no_launch_after_credit_change_at_mount(ctx):
         launch.main(campaign())
     client.stop.assert_called_once()
     assert not client.logs and not client.slots
+
+
+def test_client_lost_during_live_training_records_health_without_changing_journal(ctx, capsys, monkeypatch):
+    store, client = ctx
+    launch.main(campaign())
+    log = client.logs[0]
+    log.with_suffix(".log.client").write_text(
+        json.dumps({"state": "exited", "exit_code": 1, "utc": "2026-01-02T10:20:01+00:00"})
+    )
+    run_id = log.stem.rsplit("-", 1)[0]
+    initial = store.load(run_id)
+    marker = event(run_id, 1, "training")
+    marker["utc"] = "2026-01-02T10:21:02+00:00"
+    marker.update(stage="hold", path=f"/content/drive/MyDrive/mesozoic-labs/logs/{SPECIES}/anatomical/ppo/{run_id}")
+    progress = dict(
+        stage="hold",
+        status="training",
+        run_id=run_id,
+        seed=42,
+        species=SPECIES,
+        embodiment="anatomical",
+        written_at=marker["utc"],
+        timesteps=100000,
+        checkpoints={"latest_periodic_timesteps": 100000},
+    )
+    client.read_json.side_effect = lambda name, path: marker if path == queue.STATUS_FILE else progress
+
+    def release(seconds):
+        assert seconds == 60
+        client.slots.clear()
+
+    monkeypatch.setattr(status.time, "sleep", release)
+    capsys.readouterr()
+    status.main(["--state-dir", str(store.root), "--watch", "60", "--stale-after", "5"])
+    active, gone = [json.loads(line)["runs"][0] for line in capsys.readouterr().out.splitlines()]
+    assert active["client"]["exit_code"] == 1 and "client_exited" in active["issues"]
+    assert active["status"] == "active" and active["training"]["checkpoint_step"] == 100000
+    assert json.loads(log.with_suffix(".health").read_text())["steps"] == 100000
+    assert gone["status"] == "review_interruption"
+    assert store.load(run_id) == initial
+    client.stop.assert_not_called()
+    assert len(client.requests) == 1
+
+
+def test_resume_without_reviewed_step_spends_nothing(ctx):
+    _, client = ctx
+    launch.main(campaign())
+    run_id = client.logs[0].stem.rsplit("-", 1)[0]
+    client.slots.clear()
+    with pytest.raises((SystemExit, ValueError)):
+        resume.main(["--run-id", run_id, "--after-attempt", "1", "--submit"])
+    assert len(client.requests) == 1
+
+
+@pytest.mark.parametrize("args", [["--watch", "5"], ["--offline", "--watch", "300"], ["--stale-after", "0"]])
+def test_bad_watch_options(ctx, args):
+    with pytest.raises(SystemExit):
+        status.main(args)

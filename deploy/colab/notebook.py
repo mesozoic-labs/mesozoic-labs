@@ -32,7 +32,9 @@ _FORM = {
 }
 
 
-def build_script(notebook: str, revision: str, settings: dict, run_id: str, attempt: int) -> str:
+def build_script(
+    notebook: str, revision: str, settings: dict, run_id: str, attempt: int, *, checkpoint_step: int | None = None
+) -> str:
     """Parameterize literal form assignments only. Do not reconstruct the notebook's training loop."""
     if not re.fullmatch("[0-9a-f]{40}", revision) or not re.fullmatch("[A-Za-z0-9_-]{1,255}", run_id):
         raise ValueError("Expected a full commit SHA and a plain run ID")
@@ -46,6 +48,10 @@ def build_script(notebook: str, revision: str, settings: dict, run_id: str, atte
         raise ValueError("Use train for the first attempt and explicit resume thereafter")
     if attempt == 1 and (settings.get("CHECKPOINT_PATH") or settings.get("STAGE_OVERRIDE")):
         raise ValueError("Only an explicit resume can specify a checkpoint or stage")
+    if checkpoint_step is not None and (
+        type(checkpoint_step) is not int or checkpoint_step <= 0 or attempt == 1 or settings.get("CHECKPOINT_PATH")
+    ):
+        raise ValueError("Only a land resume accepts a positive checkpoint step")
 
     overrides = dict(settings, REPO_REF=revision, USE_GOOGLE_DRIVE=True, AUTO_DISCONNECT=True)
     cells = []
@@ -105,10 +111,52 @@ def build_script(notebook: str, revision: str, settings: dict, run_id: str, atte
         settings_hash=hashlib.sha256(json.dumps(stable, sort_keys=True).encode()).hexdigest(),
     )
     # The setup cell installs the checkout, so the runner must be self-contained until then.
-    return f"{inspect.getsource(_execute)}\n_execute({cells!r}, {identity!r}, {attempt})\n"
+    return (
+        f"{inspect.getsource(validate_land_checkpoint)}\n{inspect.getsource(_execute)}\n"
+        f"_execute({cells!r}, {identity!r}, {attempt}, {checkpoint_step!r})\n"
+    )
 
 
-def _execute(cells, identity, attempt):
+def validate_land_checkpoint(checkpoints, label, step, budget, seed, *, n_envs=None, plant=None):
+    """Validate the reviewed pair on the trusted training mount before opening a run."""
+    import json
+    import re
+    import zipfile
+    from pathlib import Path
+
+    from environments.shared.curriculum import checkpoint_pair_problem
+    from environments.shared.plant_contract import MODEL_IDENTITY_ATTRIBUTE
+
+    if type(step) is not int or type(budget) is not int or not 0 < step < budget:
+        raise ValueError("A reviewed checkpoint and positive remaining budget are required")
+    directory = Path(checkpoints)
+    policy = directory / f"{label}_{step}_steps.zip"
+    stats = directory / f"{label}_vecnormalize_{step}_steps.pkl"
+    # Even a newer orphan sidecar is evidence that a later save was attempted.
+    # Never pick an older model silently if a file was cut short during sync.
+    periodic = re.compile(rf"{re.escape(label)}_(?:vecnormalize_)?([0-9]+)_steps\.(?:zip|pkl)")
+    for path in directory.iterdir():
+        match = periodic.fullmatch(path.name)
+        if "_final" in path.name or (match and int(match[1]) >= step and path not in (policy, stats)):
+            raise ValueError("A final, newer or ambiguous checkpoint needs review")
+    if any(path.is_symlink() or not path.is_file() for path in (policy, stats)):
+        raise ValueError("The reviewed model and VecNormalize files must both be present")
+    with zipfile.ZipFile(policy) as archive:
+        data = json.loads(archive.read("data"))
+    expected = {"num_timesteps": step, "seed": seed, "_total_timesteps": budget}
+    if n_envs is not None:
+        expected["n_envs"] = n_envs
+    if any(type(data.get(k)) is not int or data[k] != v for k, v in expected.items()):
+        raise ValueError("SB3 counters or training settings changed")
+    model_plant = data.get(MODEL_IDENTITY_ATTRIBUTE)
+    if not isinstance(model_plant, dict) or not model_plant or (plant is not None and model_plant != plant):
+        raise ValueError("Checkpoint plant identity changed")
+    if checkpoint_pair_problem(policy, stats, expected_plant=model_plant):
+        raise ValueError("Invalid model or VecNormalize sidecar")
+    return step, policy, stats
+
+
+def _execute(cells, identity, attempt, checkpoint_step):
     """Runs on the new Colab VM only. One namespace preserves Run all semantics."""
     import json
     import os
@@ -178,7 +226,7 @@ def _execute(cells, identity, attempt):
         from environments.shared.result_bundle import read_bundle_status, read_trunk_record
         from environments.shared.run_layout import StageLayout
         from environments.shared.run_tree import run_tree_name
-        from environments.shared.stage_manifest import find_stage_dir
+        from environments.shared.stage_manifest import find_stage_dir, resolve_stage_key, stage_label
 
         config = scope["CONFIG"]
         tree_name = run_tree_name(config.algorithm, run_kind=config.run_kind)
@@ -212,12 +260,61 @@ def _execute(cells, identity, attempt):
         layout = StageLayout(find_stage_dir(directory, stage))
         if (
             stage != previous["stage"]
+            or config.algorithm != "ppo"
             or layout.file("gate_verdict.json").exists()
             or any(layout.checkpoints.glob("*_final*"))
         ):
             raise ValueError("Expected the interrupted stage without final outputs")
-        # The pinned resume cell checks stage membership, budget and the newest
-        # intact checkpoint/VecNormalize pair together before continuing PPO.
+        reference = resolve_stage_key(scope["MODEL_ID"], stage).reference
+        saved = json.loads(layout.file("stage_config.json").read_text())
+        settings = {"seed": config.seed, "n_envs": config.n_envs, "timesteps": previous["target"]}
+        if (
+            saved.get("stage") != reference
+            or saved.get("git_commit") != identity["revision"]
+            or any(saved["run"].get(k) != v for k, v in settings.items())
+        ):
+            raise ValueError("Stage identity, seed or training budget changed")
+        plant = json.loads(layout.file("plant_identity.json").read_text())
+        if (plant["species"], plant["embodiment"]) != (config.species, config.embodiment):
+            raise ValueError("Unexpected model in stage configuration")
+        review = partial(
+            validate_land_checkpoint,
+            layout.checkpoints,
+            stage_label(reference),
+            checkpoint_step,
+            previous["target"],
+            config.seed,
+            n_envs=config.n_envs,
+            plant=plant,
+        )
+        review()
+        return review
+
+    def resume_land(cell, review):
+        # The trainer normally falls back to an older intact pair. If Drive
+        # changed during preflight, require a fresh review instead.
+        from environments.shared import curriculum
+
+        stage = next(node for node in scope["PLAN"] if node.id == previous["stage"])
+        if stage.budget != previous["target"]:
+            raise ValueError("The original stage budget changed")
+        newest = curriculum.newest_intact_periodic_pair
+
+        def select(directory, label):
+            reviewed = review()
+            pair, skipped = newest(directory, label)
+            if skipped or pair != reviewed:
+                raise ValueError("Checkpoint selection changed during preflight")
+            return pair, skipped
+
+        with patch.object(curriculum, "newest_intact_periodic_pair", select):
+            exec(cell, scope)
+        result = scope["RESUMED"]
+        if not result or (result["completed"], result["remaining"]) != (
+            checkpoint_step,
+            previous["target"] - checkpoint_step,
+        ):
+            raise ValueError("The notebook did not continue the reviewed checkpoint")
 
     def continue_swimmer(tree):
         # The notebook's swimmer budget is ADDITIONAL steps. Bind it to the saved
@@ -289,11 +386,13 @@ def _execute(cells, identity, attempt):
                 if marine:
                     scope["session"].swimmer_output = tree / datetime.now().strftime("%Y%m%d_%H%M%S_%f")
                 else:
-                    check_run()
+                    review_checkpoint = check_run()
                 # The CLI already completed consent. Preserve the notebook's own
                 # storage decisions and fail closed if the mount disappeared.
                 with patch.object(drive, "mount", mounted):
                     exec(cell, scope)
+            elif tag == "resume" and attempt > 1 and not marine:
+                resume_land(cell, review_checkpoint)
             elif tag in ("plots", "replays"):
                 # Show the saved paths in the terminal. Media generation and
                 # verification still run, without streaming MP4s over Jupyter.

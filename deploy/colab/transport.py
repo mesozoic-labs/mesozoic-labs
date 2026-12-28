@@ -176,18 +176,13 @@ class Colab:
             raise RuntimeError("Could not confirm the Drive mount")
 
     def submit(self, name: str, script: Path, log: Path) -> None:
+        # The isolated inventory and mount helpers execute this file outside the package.
+        from .client import start_client
+
         if script.suffix != ".py" or not script.is_file():
             raise ValueError("Expected one generated Python script")
         cmd = self._command("exec", name, "--timeout", "0", "-f", str(script))
-        with open(log, "xb", opener=lambda path, flags: os.open(path, flags, 0o600)) as output:
-            subprocess.Popen(
-                cmd,
-                stdin=subprocess.DEVNULL,
-                stdout=output,
-                stderr=subprocess.DEVNULL,
-                start_new_session=True,
-                env={"REQUEST_TIMEOUT": "120", **os.environ, "PYTHONUNBUFFERED": "1"},
-            )
+        start_client(cmd, log, {"REQUEST_TIMEOUT": "120", **os.environ, "PYTHONUNBUFFERED": "1"})
 
     def read_json(self, name: str, path: str) -> dict | None:
         if not path.startswith("/content/") or ".." in Path(path).parts or not path.endswith(".json"):
