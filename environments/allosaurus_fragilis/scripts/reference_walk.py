@@ -138,6 +138,16 @@ class ReferenceWalk:
             np.r_[self.acceleration[index], 0],
         )
 
+    def _load_points(self, data, side):
+        """Let the floor push at the rear of the pad and near the end of each toe.
+
+        These points are used only inside the inverse dynamics solve.
+        """
+        pad = self.pads[side]
+        points = [data.geom_xpos[pad] - 0.55 * self.model.geom_size[pad, 0] * self.course[0]]
+        points += [0.1 * data.geom_xpos[toe] + 0.9 * data.site_xpos[end] for toe, end in self.toes[side]]
+        return points
+
     def torque(self, data: mujoco.MjData) -> np.ndarray:
         """Return signed joint torques in N·m, solved at the current state."""
         m = self.model
@@ -196,12 +206,7 @@ class ReferenceWalk:
             weights.extend([6, 5, 9, 2] if share > 0.001 else [5, 4, 6, 2])
             if share <= 1e-5:
                 continue
-            # Let the floor push at the rear of the pad and near the end of each
-            # toe. These points are used only inside the inverse dynamics solve.
-            pad = self.pads[i]
-            points = [data.geom_xpos[pad] - 0.55 * m.geom_size[pad, 0] * self.course[0]]
-            for toe, end in self.toes[i]:
-                points.append(0.1 * data.geom_xpos[toe] + 0.9 * data.site_xpos[end])
+            points = self._load_points(data, i)
             for point in points:
                 point[2] = 0
                 reaction = np.zeros_like(jac)

@@ -13,7 +13,7 @@ from pathlib import Path
 
 import numpy as np
 
-from environments.allosaurus_fragilis.scripts.reference_walk import ReferenceWalk, _smoothstep
+from environments.allosaurus_fragilis.scripts.reference_walk import SIDES, ReferenceWalk, _smoothstep
 from environments.shared.config import build_env, load_stage_config
 from environments.shared.curriculum.stance_gate_v2 import StanceV2Thresholds
 from environments.shared.curriculum.stance_heading_gate import (
@@ -35,21 +35,15 @@ from environments.shared.reporting.stance_report import SpawnYaw, _apply_spawn_y
 MODEL = ModelId("allosaurus_fragilis", "anatomical")
 
 
-class AsymmetricBalance(ReferenceWalk):
-    """Adversarial balance probe. Shift toward the right outer pad with both feet planted.
+class UnevenBalance(ReferenceWalk):
+    """Plan nearly all of the load on the right foot, a little outward of its middle, with both feet planted.
 
-    Move the planned pressure centre only, keeping the foot targets fixed in
-    the inverse dynamics solve. The 8 cm offset is inside digit IV's 14 cm
-    lateral reach. The left foot keeps a small positive allocation so the
-    controller still solves for its contact. No writes to state or sensors.
-    On the position servos of physics r3 (configs/plant_versions.toml note 28)
-    a 0.999 share (transfer 0.499) on the outer pad fell at step 696 of seed 1;
-    0.99 stands all 1000 steps with 87% of the steady steps in single support
-    by the reward's 4% BW bar.
+    Measure the actual split from floor contacts: on 28 December 2026 the left foot kept 29 to 31 percent of the load
+    over the hold of three seeds.
     """
 
-    load_transfer = 0.49
-    lateral_offset_m = 0.08
+    load_transfer = 0.475
+    lateral_offset_m = 0.02
 
     def _plan_balance(self):
         self._planning = True
@@ -58,18 +52,46 @@ class AsymmetricBalance(ReferenceWalk):
 
     def _foot_path(self, time):
         feet, shares, swing = super()._foot_path(time)
-        transfer = _smoothstep((time - 0.5) / 3.0)[:, None]
-        shares += self.load_transfer * transfer * np.array([1, -1])
-        if self._planning and self.lateral_offset_m:
-            feet -= (self.lateral_offset_m * transfer)[:, :, None] * self.course[1]
+        onset = _smoothstep((time - 0.5) / 3.0)[..., None]
+        if self._planning:
+            # Move the planned center of pressure only. The targets of the feet stay where the feet stand.
+            feet -= self.lateral_offset_m * onset[..., None] * self.course[1]
+        return feet, shares + self.load_transfer * onset * np.array([1, -1]), swing
+
+
+class AsymmetricBalance(UnevenBalance):
+    """Adversarial balance probe. Lean over the right foot until it carries the animal, with the left one still down.
+
+    The ankles cannot roll, so each foot tilts with its leg: the right one onto the outer side of the pad and the end
+    of digit IV, the left one onto its inner side. The floor pushes at those two places of the right foot in the
+    inverse dynamics solve, and the planned center of pressure moves outward to the line between them. The target of
+    the left foot rises as far as its middle does in the tilt. Otherwise the controller would press that foot down with
+    4 percent of the weight and push the animal over. No writes to state or sensors.
+
+    Measured on 28 December 2026: seeds 1 to 3 stand all 1000 steps, 88 to 89 percent of the steady ones in single
+    support by the reward's bar of 4 percent of the weight.
+    """
+
+    load_transfer = 0.49
+    lateral_offset_m = 0.12
+    left_rise_m = 0.025
+
+    def _foot_path(self, time):
+        feet, shares, swing = super()._foot_path(time)
+        if not self._planning:
+            feet[..., SIDES.index("l"), 2] += self.left_rise_m * _smoothstep((time - 0.5) / 3.0)
         return feet, shares, swing
 
-
-class UnevenBalance(AsymmetricBalance):
-    """Change only the planned load split. Measure the actual split from floor contacts."""
-
-    load_transfer = 0.475
-    lateral_offset_m = 0.0
+    def _load_points(self, data, side):
+        if SIDES[side] == "l":
+            return super()._load_points(data, side)
+        size, pad, toe = self.model.geom_size, self.pads[side], self.toes[side][-1][0]
+        # The lowest point of the tilted ellipsoid, and the middle of the round end of the capsule.
+        turn = data.geom_xmat[pad].reshape(3, 3)
+        down = -turn[2] * size[pad]
+        low = data.geom_xpos[pad] + turn @ (size[pad] * down) / np.linalg.norm(down)
+        axis = data.geom_xmat[toe].reshape(3, 3)[:, 2] * size[toe, 1]
+        return [low, data.geom_xpos[toe] + np.sign(axis @ self.course[0]) * axis]
 
 
 REFERENCES = {"balance": ReferenceWalk, "walk": ReferenceWalk, "asymmetric": AsymmetricBalance, "uneven": UnevenBalance}
