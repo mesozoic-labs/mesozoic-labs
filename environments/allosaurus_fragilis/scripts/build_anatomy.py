@@ -68,7 +68,7 @@ LEG_JOINTS = {
 # and the damping kv of its servo.  solve_preloads.py computes both from the
 # built model: run it with --write after any change of a mass, a length, the
 # stance, a foot or a gain.
-LEG_HOLD = (-351.743, 380.848, -1030.29, 893.964, 471.01)
+LEG_HOLD = (-521.93, 381.47, -1038.14, 876.16, 447.66)
 LEG_KV = (3970, 4660, 2270, 756, 249)
 
 # Contact shapes.  Each is one convex piece with RING_POINTS points on every
