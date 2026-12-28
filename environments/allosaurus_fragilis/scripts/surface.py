@@ -1,9 +1,11 @@
 """Generate textured surface meshes in meters around a separately defined rigid plant.
 
-Every part is a closed net of triangles through measured cuts.  One hide runs from the tail tip to the snout.  Legs and
-arms are nets of their own that begin inside the trunk.  The hide of the trunk swells over the root of each limb, so
-that limb and flank share one surface there, and both follow the same share of the moving bone.  Only the left half is
-written down; the right half is its mirror image.  Pigmentation is an artistic choice.
+Every part is a closed net of triangles through a row of cuts.  The cuts of the trunk and the legs stand in
+proportions.py, the others here; tests/test_skin.py names the sources of these and says how sure they are.  One hide
+runs from the tail tip to the snout.  Legs and arms are nets of their own that begin inside the trunk.  The hide of the
+trunk swells over the root of each limb, so that limb and flank share one surface there, and both follow the same share
+of the moving bone.  Only the left half is written down; the right half is its mirror image.  Pigmentation is an
+artistic choice.
 """
 
 import struct
@@ -726,9 +728,9 @@ class Limb:
     def frame(self, bone, share):
         """Middle, front and outer direction of a cut, and its reach to front, rear, inner and outer side.
 
-        The cuts turn evenly over a stretch around each joint.  The flesh is measured square to the bone, so a cut that
-        leans is longer in the plane of the bend and has the reach of the places where its ends lie.  Beyond the joint
-        it ends on a ball that fills the bend.
+        The cuts turn evenly over a stretch around each joint.  The tables give the flesh square to the bone, so a cut
+        that leans is longer in the plane of the bend and has the reach of the places where its ends lie.  Beyond the
+        joint it ends on a ball that fills the bend.
         """
         axis, way = self.axes[bone], share * self.lengths[bone]
         near = []

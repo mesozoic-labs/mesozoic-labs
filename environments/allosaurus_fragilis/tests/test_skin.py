@@ -5,18 +5,21 @@ An outline may lie 10 mm beside its table and a cut may differ from it by 5 perc
 the trunk the skin bridges the crease between both, so cuts through such a place are left out. The flesh of trunk and
 legs stands in scripts/proportions.py. Head, arms, feet and claws follow here for the left side.
 
-How sure these numbers are: the bones in the claws of the hand are measured. Those in the claws of toes II to IV are
-lost and come from other skeletons. Skull, crest, flesh, creases of the sole, eyeball, iris and the way the eyes look
-are estimates, and so are the places of nostrils and ears. Lids, lips, pupil, the size of nostrils and ears, the
-thickness of skin and pads and all horn on crest and claws are chosen.
+How sure these numbers are: the bones in the claws of the hand are measured. The front of the lower jaw, the ribs, most
+of the tail and the claws of toes II to IV are not preserved and come from other animals of the species. Skull, crest,
+flesh, creases of the sole, eyeball, iris and the way the eyes look are estimates, and so are the places of nostrils
+and ears. Lids, lips, pupil, the size of nostrils and ears, the thickness of skin and pads and all horn on crest and
+claws are chosen.
 
 Sources:
 
 - Skull, crest, hands and the bones of the toes: Gilmore 1920, doi:10.5479/si.03629236.110.i, who describes this
   skeleton, and Madsen 1976, Utah Geological and Mineral Survey Bulletin 109.
-- Widths of the skull, ring of the eye, outline of arms and legs: Chure and Loewen 2020, doi:10.7717/peerj.7803.
+- Widths of the skull, ring of the eye, outline of arms and legs: Chure and Loewen 2020, doi:10.7717/peerj.7803, on
+  the related Allosaurus jimmadseni.
 - Nostrils: Witmer 2001, doi:10.1126/science.1062681.
-- Pads of the feet: footprints of a theropod of this size, Razzolini et al. 2017, doi:10.1371/journal.pone.0180289.
+- Pads of the feet: the track of a smaller theropod, enlarged by 1.18 and laid under these joints, Razzolini et al.
+  2017, doi:10.1371/journal.pone.0180289.
 """
 
 import mujoco
