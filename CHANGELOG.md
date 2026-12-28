@@ -191,6 +191,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- [Colab CLI launcher](deploy/colab/README.md) for multispecies SB3 notebook
+  campaigns. Preview a queue offline, check live progress, and explicitly
+  continue interrupted PPO runs from their Drive checkpoints.
+
 - **Demonstration skins from Blender.** The T. rex viewer takes `--skin PACK`, and
   `python -m environments.shared.scripts.demo_skin render` films a pack on a recorded walk. A pack replaces the
   model's render skins and leaves its physics and plant fingerprints unchanged. `demo_skin rig` exports the skeleton

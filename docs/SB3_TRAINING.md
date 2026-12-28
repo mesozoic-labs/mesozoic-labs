@@ -1,5 +1,9 @@
 # Train and inspect a behavior in Colab
 
+For an interactive terminal, see the [Google Colab CLI launcher](../deploy/colab/README.md).
+It runs this notebook at a pinned commit, queues species and seeds, and
+supports Drive-backed progress checks and explicit PPO continuation.
+
 1. Open the [SB3 training notebook in Colab](https://colab.research.google.com/github/mesozoic-labs/mesozoic-labs/blob/main/notebooks/sb3_training.ipynb).
    In section 2, **Configuration**, choose `SPECIES`, `EMBODIMENT` and `BEHAVIOR`. Start with `hold`.
 2. Check `ALGORITHM`, `SEED` and `USE_GOOGLE_DRIVE`. Leave `MODE` on `train`.

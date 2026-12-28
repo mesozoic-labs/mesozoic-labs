@@ -33,7 +33,7 @@ mesozoic-labs/
 ├── docs/                 # plans, records, living reference and the generated species catalog
 │                         # (map: docs/README.md)
 ├── examples/             # standalone MuJoCo experiments, with common scenes and measurements in shared/
-└── deploy/               # training jobs on Google Batch
+└── deploy/               # Google Batch and the optional Colab notebook launcher
 ```
 
 The documentation site (Docusaurus) has a repository of its own,
