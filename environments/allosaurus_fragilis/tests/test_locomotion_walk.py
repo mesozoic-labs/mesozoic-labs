@@ -1,27 +1,25 @@
 """The Allosaurus locomote stage's stride-averaged tracking (decision D-D64) on the real plant, through its gate.
 
 At a moving command the tracking term, the metrics and the gate read the trailing mean of the locomote stage's
-``tracking_window_s`` (1.31 s), so the reference walk's within-stride lateral sway (RMS 0.18 m/s per step, twice the
-0.083 m/s velocity sigma) cancels over a stride.  Measured on 2026-11-26 (physics r2) with ``roll_command_panel`` and
-``evaluate_command_tracking_gate`` on the walk panel (plan from 3042, 20 cruise and 5 stand episodes):
+``tracking_window_s`` (1.25 s), so the reference walk's within-stride lateral sway (RMS 0.16 m/s per step, twice the
+0.078 m/s velocity sigma) cancels over a stride.  Measured on 2026-12-28 on the body with the proportions of USNM 4734,
+with ``roll_command_panel`` and ``evaluate_command_tracking_gate`` on the walk panel (plan from 3042, 20 cruise and 5
+stand episodes):
 
 - The reference walk (``scripts/reference_walk.py``; its ``walking=False`` balance controller on the stand
-  episodes) under a command matched to its 0.345 m/s (heading offset 0): tracking quality after 2 s 0.799 an
-  episode (0.142 per step), in tolerance after the settle 0.957 to 0.958 (per step 0.133 to 0.136), speed ratio
-  1.000 to 1.002, longest stop 0 s, 3.862 a cruise step (2.331 per step).  It clears the tracking fraction and the
-  speed ratio on 20/20 and fails ``heading_settle`` on 20/20, its only failing bar: on its scripted start a centred
-  stride mean of its speed reaches the speed tolerance at about 2.70 s, so the gate's trailing window first reads in
-  tolerance at 3.46-3.49 s (seeds 3042-3045), after the 2.31 s allowance (1 s + 0 + the 1.31 s window).  Its stand
-  episodes pass (5/5).
-- The statue (the zero action) fell in every episode, cruise and stand (about 90 of 3000 steps) on the torque
-  motors of physics r2: 0.0041 tracking a step, and it FAILED the locomote gate.  Since physics r3 (position servos,
-  configs/plant_versions.toml note 28) it stands: on seeds 3042 and 3043 (cruise) and 3052 (stand), measured
-  2026-12-14, every episode holds all 3000 steps, the stand episode passes, a cruise step earns 0.0000 tracking,
-  and both cruise episodes fail on speed, tracking and gait bars, so it still FAILS the locomote gate.  The
-  reference walk's figures above are physics r2's; on r3 its servo targets (``ReferenceWalk.control``) read the
-  same on the full panel (2026-12-14): quality 0.800-0.801 after 2 s (0.14-0.16 per step), in tolerance after the
-  settle 0.958-0.959, speed ratio 1.001-1.002, heading_settle failing on 20/20 alone (first in tolerance at 3.46-3.48 s
-  on seeds 3042-3045) and the stand episodes passing (5/5).
+  episodes) under a command matched to its 0.33 m/s (heading offset 0): tracking quality after 2 s 0.806 to 0.807 an
+  episode (0.146 per step), in tolerance after the settle 0.962 to 0.963 (per step 0.156 to 0.158), speed ratio 1.001
+  to 1.002, longest stop 0 s, reward 3.88 a cruise step (2.34 with the tracking term taken per step).  It clears the
+  tracking fraction and the speed ratio on 20/20 and fails ``heading_settle`` on 20/20, its only failing bar: on its
+  scripted start a centred stride mean of its speed reaches the speed tolerance at 2.53 to 2.57 s, so the gate's
+  trailing window first reads in tolerance at 3.29 to 3.30 s, after the 2.25 s allowance (1 s + 0 + the 1.25 s window).
+  Its stand episodes pass (5/5).
+- The statue (the zero action) stands on the position servos (configs/plant_versions.toml note 28).  On seeds 3042 and
+  3043 (cruise) and 3052 (stand) every episode holds all 3000 steps, the stand episode passes, a cruise step earns
+  0.0000 tracking, and both cruise episodes fail on speed, tracking and gait bars, so it FAILS the locomote gate.
+
+The larger body before had a stride of 1.00 s at 0.345 m/s and a window of 1.31 s.  On 2026-12-14 its walk read 0.800 to
+0.801, 0.958 to 0.959 and 1.001 to 1.002 for quality, time in tolerance and speed ratio on the same plan.
 
 The tests below roll reduced panels of the same plan (its first cruise seeds and first stand seed).
 """
@@ -48,7 +46,7 @@ from environments.shared.model_id import ModelId
 
 ALLOSAURUS_FRAGILIS = ModelId("allosaurus_fragilis", "anatomical")
 #: The reference walk's measured speed along its heading once walking.
-REFERENCE_SPEED = 0.345
+REFERENCE_SPEED = 0.33
 
 
 def _walk():
@@ -56,7 +54,7 @@ def _walk():
 
 
 def _matched(stage):
-    """The stage with the command matched to the reference walk: speed_range (0.345, 0.345), heading offset 0."""
+    """The stage with the command matched to the reference walk: speed_range (0.33, 0.33), heading offset 0."""
     command = dataclasses.replace(
         stage["env_kwargs"]["command_config"],
         speed_range=(REFERENCE_SPEED, REFERENCE_SPEED),
@@ -146,13 +144,13 @@ def reference_panel():
 
 
 def test_the_walk_declares_the_stride_at_half_cruise_as_its_tracking_window():
-    """1.31 s, 131 control steps: the reference's 1.00 s stride at 0.345 m/s scaled to 0.5 x cruise (0.175 m/s) by
+    """1.25 s, 125 control steps: the reference's 0.95 s stride at 0.33 m/s scaled to 0.5 x cruise (0.165 m/s) by
     T ~ v^-0.4, within 1.5 x the reference stride (decision D-D64)."""
     command = _walk()["env_kwargs"]["command_config"]
     dt = 0.01
-    assert command.tracking_window_s == 1.31
-    assert tracking_window_steps(command.tracking_window_s, dt) == 131
-    assert PERIOD == 1.0
+    assert command.tracking_window_s == 1.25
+    assert tracking_window_steps(command.tracking_window_s, dt) == 125
+    assert PERIOD == 0.95
     slowest = 0.5 * command.cruise_speed
     assert command.speed_range[0] == pytest.approx(slowest)
     stride = PERIOD * (slowest / REFERENCE_SPEED) ** -0.4
@@ -161,12 +159,12 @@ def test_the_walk_declares_the_stride_at_half_cruise_as_its_tracking_window():
 
 
 def test_the_reference_walk_clears_the_tracking_bars_and_fails_only_heading_settle(reference_panel):
-    """Seeds 3042 and 3043 under the matched command: in tolerance after the settle 0.958 (per step 0.135), quality
-    0.80 after 2 s (per step 0.14); the scripted start alone fails heading_settle.  The balance controller holds the
+    """Seeds 3042 and 3043 under the matched command: in tolerance after the settle 0.96 (per step 0.16), quality
+    0.81 after 2 s (per step 0.15); the scripted start alone fails heading_settle.  The balance controller holds the
     stand seed 3053 (the matched command draws its own stand seeds)."""
     rollout, result, thresholds = reference_panel
     measurement = rollout.measurement.as_dict()
-    assert measurement["protocol"] == "command_panel/v3" and measurement["tracking_window_s"] == 1.31
+    assert measurement["protocol"] == "command_panel/v3" and measurement["tracking_window_s"] == 1.25
     command = _matched(_walk())["env_kwargs"]["command_config"]
     cruise = [(i, e) for i, e in enumerate(rollout.episodes) if e.family == "cruise"]
     assert [e.seed for _, e in cruise] == [3042, 3043]

@@ -50,7 +50,7 @@ class PushedBalance(ReferenceWalk):
 class FootShifts(ReferenceWalk):
     """Change only foot targets and load transfer in the balance controller."""
 
-    def __init__(self, env, *, interval, pairs=None, stride=0.0, duration=0.13):
+    def __init__(self, env, *, interval, pairs=None, stride=0.0, duration=0.14):
         self.interval = interval
         self.period = 2 * interval
         self.pairs = pairs
@@ -60,7 +60,8 @@ class FootShifts(ReferenceWalk):
 
     def _foot_path(self, time):
         # Start after the settle and dwell. Transfer weight over 150 ms
-        # on each side of a swing with a 25 mm peak target height.
+        # on each side of a swing with a 30 mm peak target height. In lower or
+        # quicker swings some steps touched the floor twice.
         starts = time[..., None] - 2.5 - np.array([0, self.interval])
         if self.pairs is not None:
             starts = np.minimum(starts, self.pairs * self.period - 0.5)
@@ -72,7 +73,7 @@ class FootShifts(ReferenceWalk):
         feet = np.broadcast_to(self.home, phase.shape + (3,)).copy()
         progress = self.stride * np.maximum(0, cycles + _smoothstep(swing))
         feet += progress[..., None] * self.course[0]
-        feet[..., 2] += 0.025 * 16 * (swing * (1 - swing)) ** 2
+        feet[..., 2] += 0.03 * 16 * (swing * (1 - swing)) ** 2
         return feet, shares, swing
 
     def _targets(self, time):

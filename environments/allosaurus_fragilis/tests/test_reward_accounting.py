@@ -40,7 +40,7 @@ def test_mixed_batch_and_episode_rewards_with_a_fall_and_timeouts(tmp_path):
         with build_env(MODEL, stage, max_episode_steps=160) as env:
             env.reset(seed=42000)
             if stage == "locomote":
-                env.set_direction(env._heading(), 0 if balance else 0.35)
+                env.set_direction(env._heading(), 0 if balance else 0.33)
             controller = ReferenceWalk(env.model, env.data, walking=False)
             # Action zero stands since physics r3 (configs/plant_versions.toml
             # note 28); a constant +1 drives every servo to its upper joint
@@ -123,8 +123,8 @@ def test_opt_in_bilateral_stand_never_charges_single_support_in_cruise(monkeypat
     stand = dict(config.stand_weights, support_conditioned_alive_fraction=1.0)
     with build_env(MODEL, "locomote", command_config=replace(config, stand_weights=stand)) as env:
         env.reset(seed=17)
-        monkeypatch.setattr(env, "_aggregated_foot_contact_forces", lambda: (15000.0, 0.0))
-        for speed, expected in ((0.175, 1), (0.0, 0), (0.35, 1)):
+        monkeypatch.setattr(env, "_aggregated_foot_contact_forces", lambda: (12500.0, 0.0))
+        for speed, expected in ((0.165, 1), (0.0, 0), (0.33, 1)):
             env.set_direction(env._heading(), speed)
             *_, info = env.step(np.zeros(env.model.nu))
             assert info["reward_alive"] == expected

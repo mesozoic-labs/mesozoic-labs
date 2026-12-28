@@ -18,16 +18,16 @@ def test_ramp_endpoints_and_paired_rescoring():
         ) as trial,
     ):
         grid = list(probe.requests(trial.command_config))
-        assert trial._progress_speeds.maxlen == 131
+        assert trial._progress_speeds.maxlen == 125
         assert len(grid) == 18
         assert {heading for _, _, heading in grid} == {0, -0.26, 0.26}
-        assert {(steps, speed) for steps, speed, heading in grid if not heading} == {
-            (0, 0.04375),
-            (0, 0.0875),
-            (1_000_000, 0.109375),
-            (1_000_000, 0.21875),
-            (2_000_000, 0.175),
-            (2_000_000, 0.35),
+        assert {(steps, round(speed, 12)) for steps, speed, heading in grid if not heading} == {
+            (0, 0.04125),
+            (0, 0.0825),
+            (1_000_000, 0.103125),
+            (1_000_000, 0.20625),
+            (2_000_000, 0.165),
+            (2_000_000, 0.33),
         }
         cache = {}
         for steps, speed, offset in grid[:3]:
@@ -42,8 +42,8 @@ def test_ramp_endpoints_and_paired_rescoring():
 
 def test_weak_initiation_and_nonwalking_counterexamples():
     with closing(build_env(probe.MODEL, "locomote", tracking_progress_fraction=probe.FRACTION)) as trial:
-        low = probe.counterexamples(trial, 0.04375)
-        high = probe.counterexamples(trial, 0.35)
+        low = probe.counterexamples(trial, 0.04125)
+        high = probe.counterexamples(trial, 0.33)
         assert low["still"]["base_tracking"] > 1.8
         assert high["initiate"]["base"] - high["still"]["base"] < 1e-6
         assert high["initiate"]["trial"] - high["still"]["trial"] > 0.01
@@ -63,7 +63,7 @@ def test_early_fall_preserves_unobserved_requests():
     # upper joint limit and drops the animal well before the stop request.
     with closing(build_env(probe.MODEL, "locomote")) as env:
         collapse = np.ones(env.action_space.shape, dtype=np.float32)
-        run = walk_stop_walk.run(env, 57041, 0.345, "checkpoint", lambda obs: collapse)
+        run = walk_stop_walk.run(env, 57041, 0.33, "checkpoint", lambda obs: collapse)
     assert run["fell"] and not run["sequence_observed"]
     walk, stop, restart = run["segments"]
     assert not walk["complete"]
@@ -75,7 +75,7 @@ def test_early_fall_preserves_unobserved_requests():
 
 def test_brake_records_steady_stance_and_reports_late_acquisition():
     with closing(build_env(probe.MODEL, "locomote", max_episode_steps=1600)) as env:
-        run = walk_stop_walk.run(env, 57041, 0.345, "switch")
+        run = walk_stop_walk.run(env, 57041, 0.33, "switch")
     assert run["full_horizon"] and not run["sequence_observed"]
     walk, stop, restart = run["segments"]
     assert walk["first_dwell_start_s"] > walk["allowance_s"]

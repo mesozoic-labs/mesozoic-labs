@@ -49,17 +49,18 @@ def test_late_acquisition_despite_correct_heading():
     episode = panel.episodes[0]
     timing, series = _startup(episode, panel.steps[0])
     assert not episode.first_event_settled
-    assert timing["deadline_s"] == pytest.approx(2.31)
+    assert timing["deadline_s"] == pytest.approx(2.25)
     assert timing["peak_heading_error_rad"] < episode.measurement.tolerance("heading_tolerance")
     assert timing["peak_yaw_rate_error_rad_s"] < episode.measurement.tolerance("yaw_rate_tolerance")
     assert timing["velocity_error_at_deadline_mps"] > episode.measurement.tolerance("velocity_tolerance")
-    assert 2.6 < timing["centred_stride_in_band_s"] < 2.8
-    assert 3.3 < timing["trailing_forward_in_band_s"] < timing["first_good_sample_s"]
-    assert 3.4 < timing["first_good_sample_s"] < 3.6
+    # Measured on 28 December 2026: 2.57, 3.21 and 3.29 s.
+    assert 2.5 < timing["centred_stride_in_band_s"] < 2.7
+    assert 3.15 < timing["trailing_forward_in_band_s"] < timing["first_good_sample_s"]
+    assert 3.2 < timing["first_good_sample_s"] < 3.4
     assert timing["first_dwell_start_s"] > timing["deadline_s"]
     # Before the window fills the mean only reads observed steps.
-    for end in (1, 130, 131, 132, 231):
-        assert series["trailing_v_x"][end - 1] == pytest.approx(series["actual_v_x"][max(0, end - 131) : end].mean())
+    for end in (1, 124, 125, 126, 225):
+        assert series["trailing_v_x"][end - 1] == pytest.approx(series["actual_v_x"][max(0, end - 125) : end].mean())
 
 
 def test_supported_live_crossing_counts_once_and_cannot_mask_later_fall():
