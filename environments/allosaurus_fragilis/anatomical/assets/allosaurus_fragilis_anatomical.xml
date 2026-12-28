@@ -228,7 +228,7 @@
             <inertial mass="7.5" pos="0.0289 0.0025 -0.1739" diaginertia="0.1063 0.1043 0.032" />
             <body name="l_foot" pos="0.071 0 -0.3584">
               <inertial mass="4.1" pos="0.0901 -0.0108 -0.024" diaginertia="0.0314 0.0397 0.0639" />
-              <joint name="l_mtp" type="hinge" axis="0 1 0" range="-0.46 1.44" damping="18" armature="0.48" />
+              <joint name="l_mtp" type="hinge" axis="0 1 0" range="-0.46 1.1" damping="18" armature="0.48" />
               <geom name="l_pad" type="ellipsoid" pos="-0.02 0.064 -0.035" size="0.064 0.071 0.04" class="pad" />
               <geom name="l_pad_d2" type="capsule" fromto="0.108 -0.102 -0.046 0.197 -0.126 -0.046" size="0.029" class="pad" />
               <site name="l_toe_d2" pos="0.197 -0.126 -0.075" size=".004" group="4" />
@@ -260,7 +260,7 @@
             <inertial mass="7.5" pos="0.0289 -0.0025 -0.1739" diaginertia="0.1063 0.1043 0.032" />
             <body name="r_foot" pos="0.071 0 -0.3584">
               <inertial mass="4.1" pos="0.0901 0.0108 -0.024" diaginertia="0.0314 0.0397 0.0639" />
-              <joint name="r_mtp" type="hinge" axis="0 1 0" range="-0.46 1.44" damping="18" armature="0.48" />
+              <joint name="r_mtp" type="hinge" axis="0 1 0" range="-0.46 1.1" damping="18" armature="0.48" />
               <geom name="r_pad" type="ellipsoid" pos="-0.02 -0.064 -0.035" size="0.064 0.071 0.04" class="pad" />
               <geom name="r_pad_d2" type="capsule" fromto="0.108 0.102 -0.046 0.197 0.126 -0.046" size="0.029" class="pad" />
               <site name="r_toe_d2" pos="0.197 0.126 -0.075" size=".004" group="4" />
@@ -291,12 +291,12 @@
     <position name="l_hip_pitch" joint="l_hip_pitch" kp="88000" kv="4660" ctrlrange="-0.76 0.76" forcerange="-8800 8800" />
     <position name="l_knee" joint="l_knee" kp="78000" kv="2270" ctrlrange="-0.55 1.08" forcerange="-7800 7800" />
     <position name="l_ankle" joint="l_ankle" kp="60000" kv="756" ctrlrange="-1.1 0.57" forcerange="-6000 6000" />
-    <position name="l_mtp" joint="l_mtp" kp="28000" kv="249" ctrlrange="-0.46 1.44" forcerange="-2800 2800" />
+    <position name="l_mtp" joint="l_mtp" kp="28000" kv="249" ctrlrange="-0.46 1.1" forcerange="-2800 2800" />
     <position name="r_hip_roll" joint="r_hip_roll" kp="67000" kv="3970" ctrlrange="-0.42 0.2" forcerange="-6700 6700" />
     <position name="r_hip_pitch" joint="r_hip_pitch" kp="88000" kv="4660" ctrlrange="-0.76 0.76" forcerange="-8800 8800" />
     <position name="r_knee" joint="r_knee" kp="78000" kv="2270" ctrlrange="-0.55 1.08" forcerange="-7800 7800" />
     <position name="r_ankle" joint="r_ankle" kp="60000" kv="756" ctrlrange="-1.1 0.57" forcerange="-6000 6000" />
-    <position name="r_mtp" joint="r_mtp" kp="28000" kv="249" ctrlrange="-0.46 1.44" forcerange="-2800 2800" />
+    <position name="r_mtp" joint="r_mtp" kp="28000" kv="249" ctrlrange="-0.46 1.1" forcerange="-2800 2800" />
   </actuator>
   <sensor>
     <gyro name="pelvis_gyro" site="imu" />

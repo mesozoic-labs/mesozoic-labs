@@ -108,7 +108,7 @@ class AllosaurusFragilisEnv(BaseDinoEnv):
     action_mapping = "home-keyframe-residual-softcubic/v1"
     #: Slope of the shaped residual at home, ``b'(0)``; 1.0 is the linear map.
     residual_linear_slope = 0.05
-    _camera_distance = 10.2
+    _camera_distance = 10.9
     _camera_azimuth = 105
     _camera_elevation = -9
     _camera_track_body = "pelvis"
@@ -123,7 +123,7 @@ class AllosaurusFragilisEnv(BaseDinoEnv):
         energy_penalty_weight: float = 0.03,
         alive_bonus: float = 1.0,
         fall_penalty: float = -50.0,
-        healthy_z_range: tuple[float, float] = (1.25, 2.35),
+        healthy_z_range: tuple[float, float] = (1.12, 2.11),
         max_tilt_angle: float = 0.65,
         reset_noise_scale: float = 0.005,
         command_mode: str = "none",
@@ -135,7 +135,7 @@ class AllosaurusFragilisEnv(BaseDinoEnv):
         # value the hold task is calibrated at (hold.toml); see
         # _hold_quality_terms for each term's form.
         bilateral_support_weight: float = 0.0,
-        foot_contact_saturation_force: float = 5800.0,
+        foot_contact_saturation_force: float = 4800.0,
         leg_home_pose_weight: float = 0.0,
         leg_home_pose_tolerance: float = 0.10,
         leg_home_pose_broad_fraction: float = 0.25,

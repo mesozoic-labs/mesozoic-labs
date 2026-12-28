@@ -56,13 +56,17 @@ SERVO_SATURATION_RAD = 0.1
 # range.  Bones and flesh set three of the ends: 0.20 inward, where the thigh
 # meets the foot of the pubis; 0.57 at the ankle, 175 degrees between shank and
 # metatarsus; and 0.46 up at the toes, 75 degrees between them and the
-# metatarsus.  The other ends lie inside what the joints allow.
+# metatarsus.  The other ends lie inside what the joints allow.  An action of 1
+# reaches the end of a range, so a wide range makes every random action large:
+# the toes end at 1.10 down, 164 degrees, because a walk needs no more.  At
+# 1.44 symmetric noise pressed the toes down on average and tipped the statue
+# over backward.
 LEG_JOINTS = {
     "hip_roll": ("thigh", "1 0 0", (-0.20, 0.42), 110, 2.4, 6700),
     "hip_pitch": ("thigh", "0 1 0", (-0.76, 0.76), 100, 3.5, 8800),
     "knee": ("shin", "0 1 0", (-0.55, 1.08), 80, 2.5, 7800),
     "ankle": ("metatarsus", "0 1 0", (-1.10, 0.57), 48, 1.3, 6000),
-    "mtp": ("foot", "0 1 0", (-0.46, 1.44), 18, 0.48, 2800),
+    "mtp": ("foot", "0 1 0", (-0.46, 1.10), 18, 0.48, 2800),
 }
 # The torque in N.m with which each of these joints holds the left leg at home,
 # and the damping kv of its servo.  solve_preloads.py computes both from the
