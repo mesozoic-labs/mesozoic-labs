@@ -4,6 +4,7 @@ import csv
 import hashlib
 import json
 from collections import Counter
+from dataclasses import dataclass
 from math import cos, hypot, isclose, radians, sin
 from pathlib import Path
 from statistics import fmean
@@ -246,9 +247,43 @@ def _episode(trace: dict, trial: dict, identity: dict, path: Path, *, control_ma
     return row
 
 
-def _checkpoint(screen: dict, directory: Path) -> dict:
+@dataclass(frozen=True)
+class LiveScreen:
+    """Training-only rows. Never hold sample arrays or reuse these in a final report."""
+
+    revision: tuple
+    checkpoint: dict
+    episodes: tuple[dict, ...] = ()
+    pairs: tuple[dict, ...] = ()
+
+
+def screen_revision(directory: Path, screen: dict, local: Path) -> tuple:
+    """Invalidate on any screen change or replacement of a checkpoint or trial.
+
+    The screen contains the checkpoint hash and trial identities. File generations are
+    a local refresh hint only. Publication always revalidates every raw trial and policy.
+    """
+
+    def version(path: Path):
+        try:
+            stat = path.stat()
+        except FileNotFoundError:
+            return None
+        return stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns
+
+    traces = (
+        directory / "evaluation" / f"{phase}-{seed}-{ms}ms.json"
+        for phase in ("policy", "zero")
+        for seed in screen["seeds"]
+        for ms in SWIM_TIMESTEPS_MS
+    )
+    digest = hashlib.sha256(json.dumps(screen).encode()).digest()
+    return digest, version(local), tuple(map(version, traces))
+
+
+def checked_checkpoint(screen: dict, local: Path) -> dict:
+    """Prefer the local copy in an extracted run over stale training-machine paths."""
     row = checkpoint_metrics(screen)
-    local = directory / Path(row["checkpoint"]).name
     if local.is_file():
         if hashlib.sha256(local.read_bytes()).hexdigest() != row["checkpoint_sha256"]:
             raise ValueError(f"Checkpoint changed since evaluation: {local}")
@@ -492,7 +527,7 @@ def write_summary(roots: list[Path], output: Path, summary: dict, markdown: str)
     atomic_write_json(output / "summary.json", summary, allow_nan=False)
 
 
-def build_report(root: Path) -> dict:
+def build_report(root: Path, *, cache: dict[Path, LiveScreen] | None = None) -> dict:
     """Rebuild from completed screens only, checking controller, command, seed and timestep identity."""
     paths = list(root.glob("checkpoints/*/screen.json"))
     if (root / "screen.json").is_file():
@@ -522,20 +557,44 @@ def build_report(root: Path) -> dict:
     title = f"{task['species'].replace('_', ' ').capitalize()}   ·   {task['behavior'].replace('_', ' ').capitalize()}"
     if "command_schema" in latest:
         title += " (3D)"
-    history, episodes, pairs, rows = [], [], [], []
+    history, rows = [], []
+    episodes: list[dict] = []
+    pairs: list[dict] = []
     commands: dict[int, tuple] = {}
+
+    def check_command(episode: dict) -> None:
+        # The trial judge checks max_steps against the common task horizon. Compare
+        # each start's commands across both freshly validated and cached trials.
+        command = (episode["target_speed_m_s"], episode["target_heading_deg"], episode["push_vertical_N"])
+        if "command_schema" in task:
+            command += tuple(episode[k] for k in _SPATIAL_TARGETS)
+        seed = episode["seed"]
+        if commands.setdefault(seed, command) != command:
+            raise ValueError(f"Mismatched commands for start {seed}")
+
+    controls = None
+    if task["species"] == "keuppia_levante":
+        from .marine_plant import control_digest
+
+        controls = control_digest(task["species"])
     for screen, directory, cohort in screens:
         if screen.get("command_schema") != latest.get("command_schema"):
             raise ValueError("Compare identical swimmer command schemas only")
         if cohort != task or sorted(screen["seeds"]) != seeds:
             raise ValueError("Compare identical swimmer tasks, evaluated plants and starts only")
-        control_match = True
-        if task["species"] == "keuppia_levante":
-            from .marine_plant import control_digest
-
-            control_match = screen["plant"].get("components", {}).get("code.controls") == control_digest(
-                task["species"]
-            )
+        control_match = controls is None or screen["plant"].get("components", {}).get("code.controls") == controls
+        local = (root if directory == root else directory.parent) / Path(screen["checkpoint"]).name
+        if cache is not None:
+            revision = (control_match, screen_revision(directory, screen, local))
+            cached = cache.get(directory)
+            if directory != latest_dir and cached and cached.revision == revision:
+                for episode in cached.episodes:
+                    check_command(episode)
+                history.append(cached.checkpoint.copy())
+                episodes.extend(cached.episodes)
+                pairs.extend(cached.pairs)
+                continue
+        first = len(episodes)
         current = []
         for seed in seeds:
             runs = []
@@ -552,13 +611,9 @@ def build_report(root: Path) -> dict:
                     e = _episode(
                         trace, recorded[f"{ms}ms"], identity, path.relative_to(root), control_match=control_match
                     )
-                    command = (e["target_speed_m_s"], e["target_heading_deg"], e["push_vertical_N"], trace["max_steps"])
-                    if "command_schema" in task:
-                        command += tuple(e[k] for k in _SPATIAL_TARGETS)
                     if any(trace[k] != screen[k] for k in ("action_names", "record_forces")):
                         raise ValueError(f"Different actuator or measurement settings: {path}")
-                    if commands.setdefault(seed, command) != command:
-                        raise ValueError(f"Mismatched commands for start {seed}")
+                    check_command(e)
                     trials.append(e)
                     runs.append(trace)
                     if directory == latest_dir:
@@ -571,7 +626,11 @@ def build_report(root: Path) -> dict:
             if directory == latest_dir:
                 _motion(directory / "evaluation" / f"policy-{seed}.png", title, runs)
         pairs.extend(current)
-        history.append(_checkpoint(screen, root if directory == root else directory.parent))
+        checkpoint = checked_checkpoint(screen, local)
+        history.append(checkpoint)
+        if cache is not None:
+            cache[directory] = LiveScreen(revision, checkpoint.copy(), tuple(episodes[first:]), tuple(current))
+
     selected = select_checkpoint(history)
     last = [e for e in episodes if e["phase"] == "policy" and e["total_decisions"] == latest["total_decisions"]]
     summary = dict(

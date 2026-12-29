@@ -2,7 +2,6 @@
 
 import argparse
 import csv
-import hashlib
 import json
 from collections import Counter, defaultdict
 from collections.abc import Callable
@@ -13,11 +12,10 @@ from environments.shared.action_statistics import OSCILLATION_FIELDS
 from environments.shared.file_io import atomic_write_csv
 from environments.shared.hold_timing import SWIM_TIMESTEPS_MS
 from environments.shared.swimmer_config import FIN
-from examples.shared.swim_report import write_summary
+from examples.shared.swim_report import LiveScreen, checked_checkpoint, screen_revision, write_summary
 from examples.shared.swim_saturation import control_summary
 from examples.shared.swim_screen import (
     DECISION_S,
-    checkpoint_metrics,
     checkpoint_table,
     finite,
     hard_stop,
@@ -54,9 +52,16 @@ def _screens(root: Path) -> list[Path]:
 
 
 def write_comparison(
-    roots: list[Path], output: Path, *, record: Callable[[dict, dict, dict], None] | None = None
+    roots: list[Path],
+    output: Path,
+    *,
+    record: Callable[[dict, dict, dict], None] | None = None,
+    cache: dict[Path, LiveScreen] | None = None,
+    latest: Path | None = None,
 ) -> list[dict]:
     """Check both controllers against their samples before ranking or publishing any rows."""
+    if latest is None:
+        cache = None  # A complete report also needs the earlier traces for the stroke table.
     rows = []
     for root in roots:
         for path in _screens(root):
@@ -68,21 +73,24 @@ def write_comparison(
                 or screen.get("action_names") != list(ACTION_NAMES)
             ):
                 raise ValueError(f"Expected a Nanaimoteuthis Hold screen: {path}")
+            local = root / "hold.zip" if path.parent == root else path.parent.with_suffix(".zip")
             try:
+                if cache is not None:
+                    revision = screen_revision(path.parent, screen, local)
+                    cached = cache.get(path.parent)
+                    if path.parent != latest and cached and cached.revision == revision:
+                        rows.append(cached.checkpoint.copy())
+                        continue
                 for trace, meta, metrics in _evaluations(root, path, screen):
                     if record:
                         record(trace, meta, metrics)
-                row = checkpoint_metrics(screen)
+                row = checked_checkpoint(screen, local)
             except (KeyError, IndexError, TypeError, FileNotFoundError) as error:
                 raise ValueError(f"Incomplete Hold screen or evaluation evidence: {path} ({error})") from error
             row["mean_hold_s"] = row.pop("mean_time_s")
             row["worst_hold_s"] = row.pop("worst_time_s")
-            # Prefer the local copy in an extracted run folder over stale training-machine paths.
-            local = root / "hold.zip" if path.parent == root else path.parent.with_suffix(".zip")
-            if local.is_file():
-                if row["checkpoint_sha256"] != hashlib.sha256(local.read_bytes()).hexdigest():
-                    raise ValueError(f"Checkpoint changed since evaluation: {local}")
-                row["checkpoint"] = str(local)
+            if cache is not None:
+                cache[path.parent] = LiveScreen(revision, row.copy())
             rows.append(row)
     rows.sort(key=lambda r: r["total_decisions"])
     select_checkpoint(rows, time_label="hold")
@@ -108,7 +116,7 @@ def _training(root: Path) -> list[dict]:
                     "saturated_force",
                 }:
                     row[key] = json.loads(text) if text else None
-            # EpisodeLedger writes flags as 0/1. Use the same types as the JSON evaluations.
+            # Training writes flags as 0/1. Use the same types as the JSON evaluations.
             for key in ("passed", "complete", "physics_failure"):
                 row[key] = bool(row[key])
             row["phase"] = "training"
@@ -411,7 +419,7 @@ def _learning(root: Path) -> list[dict]:
         return list(csv.DictReader(handle))
 
 
-def plot_progress(root: Path, latest: Path, output: Path) -> None:
+def plot_progress(root: Path, latest: Path, output: Path, *, cache: dict[Path, LiveScreen] | None = None) -> None:
     """Refresh live charts from the latest trials after validating the complete ranking."""
     from .report_plot import plot_report
 
@@ -421,7 +429,7 @@ def plot_progress(root: Path, latest: Path, output: Path) -> None:
         if (root / meta["trace"]).parent.parent == latest:
             episodes.append({**meta, **metrics})
 
-    checkpoints = write_comparison([root], output, record=record_latest)
+    checkpoints = write_comparison([root], output, record=record_latest, cache=cache, latest=latest)
     plot_report(output, episodes, checkpoints, _learning(root))
 
 

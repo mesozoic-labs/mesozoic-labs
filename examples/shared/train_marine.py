@@ -17,7 +17,7 @@ from tempfile import TemporaryDirectory
 from typing import TypedDict
 
 from environments.shared import swimmer_config
-from environments.shared.episode_ledger import EpisodeLedger
+from environments.shared.episode_ledger import PanelLedger
 from environments.shared.file_io import atomic_write_json, read_json_object
 from environments.shared.sb3_runtime import configure_tensorboard
 from examples.nanaimoteuthis_haggarti.evaluate_hold import evaluate_pair, summarize_pairs
@@ -80,16 +80,16 @@ class Task:
 
         return NET_WEIGHT_FRACTION
 
-    def report(self, root: Path, *, intermediate: Path | None = None):
+    def report(self, root: Path, *, intermediate: Path | None = None, cache: dict | None = None):
         if self.fin_hold:
             from examples.nanaimoteuthis_haggarti.report import build_report, plot_progress
 
             if intermediate:
-                return plot_progress(root, intermediate, root / "reports")
+                return plot_progress(root, intermediate, root / "reports", cache=cache)
             return build_report([root], root / "reports")
         from .swim_report import build_report as swim_report
 
-        return swim_report(root)
+        return swim_report(root, cache=cache if intermediate else None)
 
 
 def check_checkpoint(archive: bytes, task: Task, *, training: bool, allow_plant_change: bool) -> Task:
@@ -170,12 +170,24 @@ def train(
     from .swim_saturation import episode_saturation
 
     torch.set_num_threads(1)
-    ledger = EpisodeLedger(output / "training.csv", fixed_columns=("total_decisions", "episode", "seed", "passed"))
+    ledger = PanelLedger(output / "training.csv", fixed_columns=("total_decisions", "episode", "seed", "passed"))
+    pending: list[dict] = []
+
+    def flush() -> None:
+        # PanelLedger formats a block once and streams earlier blocks into each atomic snapshot.
+        ledger.extend(pending)
+        pending.clear()
+        ledger.write()
+
+    def saved(path: Path, decisions: int) -> None:
+        flush()
+        if on_checkpoint is not None:
+            on_checkpoint(path, decisions)
 
     def record(trace):
         nonlocal completed
         completed += len(trace["actions"])
-        episode = len(ledger) + 1
+        episode = len(ledger) + len(pending) + 1
         relative = Path("training") / f"{episode:04d}.json"
         if not trace["passed"]:
             trace.update(training_seed=seed, episode=episode, total_decisions=completed)
@@ -191,17 +203,16 @@ def train(
             }
             metrics["decisions"] = len(intervals)
             metrics.update(episode_saturation(trace, trace["actions"][: len(intervals)], intervals))
-        ledger.extend(
-            [
-                {
-                    **metrics,
-                    "total_decisions": completed,
-                    "episode": episode,
-                    "trace": str(relative) if not trace["passed"] else None,
-                }
-            ]
+        pending.append(
+            {
+                **metrics,
+                "total_decisions": completed,
+                "episode": episode,
+                "trace": str(relative) if not trace["passed"] else None,
+            }
         )
-        ledger.write()
+        if len(pending) >= 64:
+            flush()
 
     keys: tuple[str, ...] = (
         "seed",
@@ -278,12 +289,15 @@ def train(
         progress = SwimProgress(
             output,
             checkpoint_every=checkpoint_every,
-            on_checkpoint=on_checkpoint,
+            on_checkpoint=saved,
             action_names=task.actions,
             behavior=task.behavior,
             resume_steps=resume_steps,
         )
-        model.learn(total_timesteps=timesteps, reset_num_timesteps=False, callback=progress)
+        try:
+            model.learn(total_timesteps=timesteps, reset_num_timesteps=False, callback=progress)
+        finally:
+            flush()
         path = output / f"{task.behavior}.zip"
         save_checkpoint(model, path)
         run = {
@@ -476,11 +490,14 @@ def main(argv: list[str] | None = None) -> None:
         zero_cache=ZeroCache.for_run(args.output, args.checkpoint),
     )
 
+    # Reuse validated rows only during this training session. The final report starts cold.
+    live_screens: dict = {}
+
     def intermediate(path: Path, decisions: int) -> None:
         result = evaluate(path, path.with_suffix(""))
         if result["total_decisions"] != decisions:
             raise ValueError("Checkpoint and training step disagree")
-        task.report(args.output, intermediate=path.with_suffix(""))
+        task.report(args.output, intermediate=path.with_suffix(""), cache=live_screens)
 
     path = args.checkpoint
     progress = args.output / "progress.json"
