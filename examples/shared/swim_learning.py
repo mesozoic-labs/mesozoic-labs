@@ -48,6 +48,7 @@ class SwimProgress(BaseCallback):
         output: Path,
         *,
         checkpoint_every: int,
+        resume_steps: int = 0,
         behavior: str = "hold",
         action_names: tuple[str, ...] = FIN_ACTION_NAMES,
         on_checkpoint: Callable[[Path, int], None] | None = None,
@@ -59,6 +60,7 @@ class SwimProgress(BaseCallback):
         self.behavior = behavior
         self.action_names = action_names
         self.checkpoint_every = checkpoint_every
+        self.resume_steps = resume_steps
         self.on_checkpoint = on_checkpoint
         self.latest_checkpoint: Path | None = None
         self.rows: list[dict] = []
@@ -68,8 +70,15 @@ class SwimProgress(BaseCallback):
     def _on_training_start(self) -> None:
         self.initial = self.num_timesteps
         self.target = int(self.locals["total_timesteps"])
-        self.next_checkpoint = self.initial + self.checkpoint_every
+        # Keep the first invocation's global cadence despite rollout rounding at resume.
+        self.origin = self.initial - self.resume_steps
+        self._advance_checkpoint(self.initial)
         self._progress("training")
+
+    def _advance_checkpoint(self, step: int) -> None:
+        if self.checkpoint_every:
+            intervals = (step - self.origin) // self.checkpoint_every
+            self.next_checkpoint = self.origin + (intervals + 1) * self.checkpoint_every
 
     def _progress(self, state: str) -> None:
         latest = self.rows[-1] if self.rows else {"total_decisions": self.initial, "trained_decisions": 0}
@@ -174,8 +183,7 @@ class SwimProgress(BaseCallback):
         if due:
             self.latest_checkpoint = Path("checkpoints") / f"{self.behavior}-{step}.zip"
             save_checkpoint(self.model, self.output / self.latest_checkpoint)
-            intervals = (step - self.initial) // self.checkpoint_every
-            self.next_checkpoint = self.initial + (intervals + 1) * self.checkpoint_every
+            self._advance_checkpoint(step)
         if due or final or len(self.rows) == 1:
             atomic_write_csv(self.output / "learning.csv", list(self.rows[0]), self.rows)
         if due and self.on_checkpoint is not None:

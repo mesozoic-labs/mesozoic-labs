@@ -24,13 +24,18 @@ def run_files(root):
             yield path.relative_to(root).as_posix(), path
 
 
-def checkpoint_file(root, checkpoint, final):
-    """A swimmer resumes from one self-contained PPO archive, never its growing screen history."""
+def checkpoint_files(root, checkpoint, final):
+    """Freeze one policy and its completed screen, omitting live logs and regenerated plots."""
     relative = relative_path(str(checkpoint))
     file = root / relative
     if final or relative.suffix != ".zip" or not file.is_file() or file.resolve() != root.resolve() / relative:
         raise ValueError("Expected a local ZIP for a periodic recovery point")
-    return relative.as_posix(), file
+    yield relative.as_posix(), file
+    folder = file.with_suffix("")
+    for path in [root / "batch.json", folder / "screen.json", *sorted((folder / "evaluation").glob("*.json"))]:
+        if not path.is_file() or path.resolve() != root.resolve() / path.relative_to(root):
+            raise ValueError("Missing or unsafe swimmer evidence")
+        yield path.relative_to(root).as_posix(), path
 
 
 class Storage:
@@ -41,6 +46,7 @@ class Storage:
         self.run = run_dir
         self.identity = identity
         self.previous = None
+        self.screens = {}
 
     def _check_target(self):
         if self.run.name in self.client.colab_runs.get(self.target, {}):
@@ -73,10 +79,10 @@ class Storage:
             for x in objects.values()
             if x.get("sha256Checksum") and x["name"] == x["sha256Checksum"]
         }
-        inventory = {}
+        inventory = self.screens.copy() if checkpoint is not None else {}
         with TemporaryDirectory() as tmp:
             local = Path(tmp) / "copy"
-            files = run_files(self.run) if checkpoint is None else [checkpoint_file(self.run, checkpoint, final)]
+            files = run_files(self.run) if checkpoint is None else checkpoint_files(self.run, checkpoint, final)
             for name, path in files:
                 # Freeze each file before transmission (TensorBoard can flush in the background).
                 shutil.copyfile(path, local)
@@ -87,6 +93,8 @@ class Storage:
                 inventory[name] = [blobs[digest], digest]
             if not inventory:
                 raise ValueError("Cannot snapshot an empty run")
+            if checkpoint is not None:
+                self.screens = inventory
             record = {"identity": self.identity, "step": step, "final": final, "files": inventory}
             local.write_text(json.dumps(record, sort_keys=True))
             label = f"snapshot-{time.time_ns()}-{sha256_hex(local)}.json"
@@ -151,6 +159,8 @@ class Storage:
                     step, final = record["step"], record["final"]
                     root.rename(self.run)
                     self.previous = keep
+                    if not final and "batch.json" in record["files"]:
+                        self.screens = record["files"]
                     return step, final
                 except HttpError as exc:
                     if exc.resp.status != 404:

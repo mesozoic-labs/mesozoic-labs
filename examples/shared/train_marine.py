@@ -152,6 +152,7 @@ def train(
     *,
     task: Task = Task(),
     checkpoint_every: int = swimmer_config.CHECKPOINT_EVERY,
+    resume_steps: int = 0,
     on_checkpoint: Callable[[Path, int], None] | None = None,
     allow_plant_change: bool = False,
 ) -> Path:
@@ -280,6 +281,7 @@ def train(
             on_checkpoint=on_checkpoint,
             action_names=task.actions,
             behavior=task.behavior,
+            resume_steps=resume_steps,
         )
         model.learn(total_timesteps=timesteps, reset_num_timesteps=False, callback=progress)
         path = output / f"{task.behavior}.zip"
@@ -397,6 +399,7 @@ def main(argv: list[str] | None = None) -> None:
         ),
     )
     parser.add_argument("--seed", type=int, default=42, help="Training seed")
+    parser.add_argument("--resume-steps", type=int, default=0, help=argparse.SUPPRESS)
     parser.add_argument("--checkpoint", type=Path, help="Trusted swimming PPO archive to continue or screen")
     parser.add_argument(
         "--checkpoint-every",
@@ -448,7 +451,19 @@ def main(argv: list[str] | None = None) -> None:
             args.checkpoint = swimmer_config.checkpoint_file(args.checkpoint)
     except ValueError as exc:
         parser.error(str(exc))
-    if args.output.exists() and any(args.output.iterdir()):
+    if args.resume_steps:
+        # Only the managed restore path can reuse a tree of completed screens.
+        record = read_json_object(args.output / "batch.json") or {}
+        if (
+            not args.checkpoint
+            or not 0 < args.resume_steps < record.get("budget", 0)
+            or args.timesteps != record["budget"] - args.resume_steps
+            or args.checkpoint.parent != args.output / "checkpoints"
+            or args.checkpoint.stem != f"{task.behavior}-{record['initial_decisions'] + args.resume_steps}"
+            or {p.name for p in args.output.iterdir()} != {"checkpoints", "batch.json"}
+        ):
+            parser.error("Expected a restored swimmer checkpoint tree and remaining budget")
+    elif args.output.exists() and any(args.output.iterdir()):
         parser.error("Choose a fresh output directory")
     evaluate = partial(
         screen,
@@ -478,6 +493,7 @@ def main(argv: list[str] | None = None) -> None:
             task=task,
             checkpoint_every=args.checkpoint_every,
             on_checkpoint=intermediate,
+            resume_steps=args.resume_steps,
             allow_plant_change=args.allow_plant_change,
         )
         atomic_write_json(
