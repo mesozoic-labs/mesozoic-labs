@@ -124,7 +124,7 @@ class ObservationNoise:
         Draws ``width`` standard normals whatever the table holds, so every
         segment's realisation is the same whichever others are on.
         """
-        noisy = np.asarray(obs, dtype=np.float64) + self.std * rng.standard_normal(self.width)
+        noisy: np.ndarray = np.asarray(obs, dtype=np.float64) + self.std * rng.standard_normal(self.width)
         for block in self.unit_slices:
             noisy[block] /= max(float(np.linalg.norm(noisy[block])), UNIT_NORM_FLOOR)
         return noisy.astype(np.float32)

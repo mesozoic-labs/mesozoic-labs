@@ -2805,7 +2805,7 @@ class StageGatePlateauCallback(_BaseCallback):  # type: ignore[misc]
             from .file_io import atomic_savez
 
             n = len(self._gate_progress_timesteps)
-            payload = {"timesteps": np.array(self._gate_progress_timesteps)}
+            payload: dict[str, np.ndarray] = {"timesteps": np.array(self._gate_progress_timesteps)}
             for key, rows in matrices.items():
                 # Ragged rows would need padding, which invents values. A run
                 # whose actuator count changed mid-flight is not a thing that
