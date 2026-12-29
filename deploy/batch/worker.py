@@ -11,6 +11,7 @@ from pathlib import Path
 from google.auth.exceptions import GoogleAuthError
 from googleapiclient.errors import HttpError
 
+from environments.shared import notebook_runtime
 from environments.shared.curriculum.checkpoints import checkpoint_pair_problem, newest_intact_periodic_pair
 from environments.shared.file_io import atomic_write_json
 from environments.shared.paths import REPOSITORY_ROOT, training_logs_root
@@ -34,6 +35,7 @@ from .authorize import check_folder, connect
 from .bucket import Bucket
 from .drive import Drive
 from .gcs import GCSStorage
+from .outcome import Outcome
 from .parents import stage_parents, stage_replicates
 from .recipe import checkpoint_source, destination, normalize, screen_config, staged_config, validate_bucket
 from .replication import publish_counts
@@ -243,16 +245,30 @@ def run(
         if final_only:
             raise ValueError("--final-only requires Cloud Storage")
         storage = Storage(client, targets["recovery"], targets[tree], run_dir, identity)
+    outcome = Outcome(seed)
+    try:
+        _execute(storage, targets, config, kind, resume, outcome)
+    except BaseException:
+        outcome.log("failed")
+        raise
+    outcome.log("completed")
+
+
+def _execute(storage, targets, config, kind, resume, outcome):
+    species, behavior, run_dir = config.species, config.behavior, storage.run
     storage.open(resume)
     saved, sealed = storage.restore() if resume else (0, False)
 
     if kind == "screen":
-        return swimmers.run_screen(WorkerSession, storage, targets, config, saved, sealed, resume)
+        swimmers.run_screen(WorkerSession, storage, targets, config, saved, sealed, resume)
+        outcome.published("screen")
+        return
 
     def publish(status, step):
         clock = Clock(config.seed, False)
         clock.event("verifying")
         verify_artifact_manifest(run_dir)
+        outcome.measured(status)
         if status == "complete":
             verify_reports(run_dir, config, sealed=sealed)
         clock.event("verified")
@@ -262,15 +278,16 @@ def run(
             # resume can still judge the last saved policy pair and retry reporting.
             storage.snapshot(step, final=True)
         storage.publish()
+        outcome.publication = "verified"
         if kind == "certify":
             try:
                 publish_counts(storage, species)
-            except Exception as exc:
+                outcome.recount = "complete"
+            except Exception as exc:  # noqa: BLE001 - post-publication recount can be retried independently
                 print(
                     f"Run published. Replication refresh failed ({type(exc).__name__}). Recount separately.", flush=True
                 )
-                if status == "complete":
-                    raise
+                outcome.recount = "failed"
 
     if sealed:
         status = read_bundle_status(run_dir)
@@ -278,24 +295,25 @@ def run(
     else:
         if resume:
             config = _resume_config(config, run_dir)
-            print(f"Restored {run_id} at {saved:,} steps ({config.stage_override or behavior})", flush=True)
+            print(f"Restored {run_dir.name} at {saved:,} steps ({config.stage_override or behavior})", flush=True)
         if config.trunk_from:
             tree = destination(species, "certify")
-            stage_parents(client, targets[tree] if targets else tree, training_logs_root() / tree, config.trunk_from)
+            stage_parents(
+                storage.client, targets[tree] if targets else tree, training_logs_root() / tree, config.trunk_from
+            )
         session = WorkerSession(storage, config, saved)
         try:
             session.run()
             session.report()
-        finally:
-            # Only a failed gate may publish on an exceptional exit. A complete
-            # manifest can predate both the report and a reporting exception.
+        except notebook_runtime.CurriculumHalt:
             status = _finished(session, run_dir)
-            if status in ("partial", "failed"):
-                publish(status, session.saved)
-        if status == "complete":
-            publish(status, session.saved)
-    if status != "complete":
-        raise RuntimeError("Run did not certify")
+            if status not in ("partial", "failed"):
+                raise
+        else:
+            status = _finished(session, run_dir)
+        if status not in ("complete", "partial", "failed"):
+            raise RuntimeError("Run ended without a terminal result")
+        publish(status, session.saved)
 
 
 def main():

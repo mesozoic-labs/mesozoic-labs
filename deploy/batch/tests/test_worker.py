@@ -1,3 +1,5 @@
+import json
+from contextlib import nullcontext
 from unittest.mock import Mock
 
 import pytest
@@ -5,6 +7,7 @@ import pytest
 from deploy.batch import worker
 from deploy.batch.tests.fake_drive import FakeDrive
 from environments.shared.live_progress import progress_sink
+from environments.shared.notebook_runtime import CurriculumHalt
 
 
 def test_upload_failure_is_fatal_to_training(monkeypatch):
@@ -16,7 +19,7 @@ def test_upload_failure_is_fatal_to_training(monkeypatch):
     assert "private" not in str(exc.value)
 
 
-def test_gate_failure_still_archives_and_fails(tmp_path, monkeypatch):
+def test_gate_failure_still_archives_and_completes(tmp_path, monkeypatch, capsys):
     drive = FakeDrive()
     species = "velociraptor_mongoliensis"
     tree = worker.destination(species, "certify")
@@ -28,22 +31,24 @@ def test_gate_failure_still_archives_and_fails(tmp_path, monkeypatch):
         run = session.storage.run
         run.mkdir(parents=True)
         (run / "verdict").write_text("failed")
-        raise RuntimeError("failed gate")
+        raise CurriculumHalt("failed gate")
 
     monkeypatch.setattr(worker.WorkerSession, "run", failed)
     monkeypatch.setattr(worker, "read_bundle_status", lambda path: "failed")
     verify = Mock()
     monkeypatch.setattr(worker, "verify_artifact_manifest", verify)
-    with pytest.raises(RuntimeError, match="failed gate"):
-        worker.run(
-            drive,
-            {"recovery": "backup", tree: "target"},
-            species=species,
-            seed=42,
-            run_id="trial",
-            kind="certify",
-            image="unit",
-        )
+    worker.run(
+        drive,
+        {"recovery": "backup", tree: "target"},
+        species=species,
+        seed=42,
+        run_id="trial",
+        kind="certify",
+        image="unit",
+    )
+    outcome = json.loads(capsys.readouterr().out.splitlines()[-1])
+    assert outcome["execution"] == "completed" and outcome["science"] == "failed"
+    assert outcome["publication"] == "verified"
     verify.assert_called_once_with(tmp_path / tree / "trial")
     assert drive.data[drive.child(drive.child("target", "trial"), "verdict")] == b"failed"
 
@@ -159,3 +164,62 @@ def test_intermediate_quick_test_bundle_is_not_published(tmp_path, monkeypatch):
     monkeypatch.setattr(worker, "read_gate_verdict", read)
     assert worker._finished(session, tmp_path) is None
     assert worker._finished(session, tmp_path) == "partial"
+
+
+@pytest.mark.parametrize("reason", [RuntimeError("unrelated"), CurriculumHalt("missing parent")])
+def test_non_gate_exception_still_exits_unsuccessfully(tmp_path, monkeypatch, capsys, reason):
+    species = "velociraptor_mongoliensis"
+    tree = worker.destination(species, "certify")
+    monkeypatch.setattr(worker, "training_logs_root", lambda: tmp_path)
+    monkeypatch.setattr(worker.WorkerSession, "run", Mock(side_effect=reason))
+    monkeypatch.setattr(worker, "read_bundle_status", lambda _: None)
+    with pytest.raises(RuntimeError, match=str(reason)):
+        worker.run(
+            FakeDrive(),
+            {"recovery": "backup", tree: "target"},
+            species=species,
+            seed=42,
+            run_id="trial",
+            kind="certify",
+            image="unit",
+        )
+    record = json.loads(capsys.readouterr().out.splitlines()[-1])
+    assert record["publication"] == "unconfirmed"
+    assert record["execution"] == "failed" and record["science"] == "unmeasured"
+
+
+@pytest.mark.parametrize("status,science", [("complete", "passed"), ("failed", "failed")])
+@pytest.mark.parametrize("published", [True, False])
+def test_sealed_publication_and_recount_are_independent_of_science(
+    tmp_path, monkeypatch, capsys, status, science, published
+):
+    storage = Mock(run=tmp_path)
+    storage.restore.return_value = (1000, True)
+    monkeypatch.setattr(worker, "Storage", Mock(return_value=storage))
+    if not published:
+        storage.publish.side_effect = OSError("private")
+    monkeypatch.setattr(worker, "read_bundle_status", lambda _: status)
+    monkeypatch.setattr(worker, "verify_artifact_manifest", Mock())
+    monkeypatch.setattr(worker, "verify_reports", Mock())
+    monkeypatch.setattr(worker, "publish_counts", Mock(side_effect=OSError("private")))
+    species = "velociraptor_mongoliensis"
+    tree = worker.destination(species, "certify")
+    with nullcontext() if published else pytest.raises(OSError):
+        worker.run(
+            FakeDrive(),
+            {"recovery": "backup", tree: "target"},
+            species=species,
+            seed=42,
+            run_id="trial",
+            kind="certify",
+            image="unit",
+            resume=True,
+        )
+    output = capsys.readouterr().out
+    assert "private" not in output
+    record = json.loads(output.splitlines()[-1])
+    assert record["science"] == science
+    assert record["publication"] == ("verified" if published else "unconfirmed")
+    assert record["recount"] == ("failed" if published else "not_requested")
+    assert record["execution"] == ("completed" if published else "failed")
+    storage.publish.assert_called_once()

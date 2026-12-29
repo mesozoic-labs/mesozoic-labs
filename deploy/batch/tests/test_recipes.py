@@ -41,6 +41,8 @@ def test_batch_recipe(species, behavior, seed, resume, kind, intervals, tmp_path
     monkeypatch.setattr(worker, "publish_counts", Mock())
 
     bucket = FakeBucket()
+    storage.client = bucket
+    storage.run = tmp_path / "trial"
     monkeypatch.setattr(worker.Bucket, "connect", lambda _: bucket)
     monkeypatch.setenv("GCS_BUCKET", bucket.name)
     monkeypatch.delenv("MESO_DRIVE", raising=False)
