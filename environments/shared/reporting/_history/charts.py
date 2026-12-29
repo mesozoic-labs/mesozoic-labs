@@ -97,7 +97,8 @@ def _smooth(values: np.ndarray, window: int) -> np.ndarray:
     index = np.arange(values.size)
     low = np.clip(index - (window - 1) // 2, 0, values.size)
     high = np.clip(index + window // 2 + 1, 0, values.size)
-    sums, counts = total[high] - total[low], count[high] - count[low]
+    sums: np.ndarray = total[high] - total[low]
+    counts: np.ndarray = count[high] - count[low]
     with np.errstate(invalid="ignore", divide="ignore"):
         return np.where(counts > 0, sums / np.where(counts > 0, counts, 1.0), np.nan)
 

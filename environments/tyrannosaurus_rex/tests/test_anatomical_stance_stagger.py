@@ -73,7 +73,7 @@ def _pair(kwargs_a, kwargs_b, steps, seed=3052, amplitude=0.05):
             env.close()
 
 
-def _bytes(value) -> bytes:
+def _bytes(value: float) -> bytes:
     return np.float64(value).tobytes()
 
 
