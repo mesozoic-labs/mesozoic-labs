@@ -1,0 +1,2 @@
+# Host only. This version provides the assignment and consumption APIs used by transport.py.
+google-colab-cli==0.8.1

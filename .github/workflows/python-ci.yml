@@ -20,6 +20,7 @@ on:
       # The species catalog and the stage videos and posters its manifest names.
       - "media/**"
       - "deploy/batch/**"
+      - "deploy/colab/**"
       # docs/** rather than docs/*.md: the investigations/reviews/hardware
       # subdirectories were silently outside CI (gap review CI7).
       - "docs/**"
@@ -390,6 +391,10 @@ jobs:
         run: |
           python -m pip install -r deploy/batch/requirements.txt -c constraints.txt
           python -m pytest deploy/batch/tests -vv -rfEs --durations=10 --tb=short
+
+      - name: Check offline Colab admission, notebook and recovery
+        if: matrix.suite == 'integration'
+        run: python -m pytest deploy/colab/tests -q
 
       - name: Verify optional backend imports
         run: |

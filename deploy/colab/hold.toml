@@ -1,0 +1,6 @@
+# Preview the full anatomical Hold campaign with --manifest deploy/colab/hold.toml.
+# Choose a different campaign name for an independent replication.
+campaign = "hold-nine"
+species = ["all"]
+seeds = [42, 43, 44]
+behavior = "hold"
