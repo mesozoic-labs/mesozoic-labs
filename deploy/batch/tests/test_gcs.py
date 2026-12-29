@@ -84,7 +84,11 @@ def test_final_only_mirrors_failed_run_once_with_manifest_last(tmp_path, monkeyp
             gcs.GCSStorage(bucket, run, IDENTITY).open(resume)
 
 
-def test_resume_during_publication_does_not_retrain_or_rewrite(tmp_path, monkeypatch):
+@pytest.mark.parametrize("sharded", [False, True])
+def test_resume_during_publication_does_not_retrain_or_rewrite(tmp_path, monkeypatch, sharded):
+    if sharded:
+        monkeypatch.setattr(gcs, "MAX_ARCHIVE_BYTES", 512)
+
     bucket = FakeBucket()
     root = tmp_path / "original"
     monkeypatch.setattr(worker, "training_logs_root", lambda: root)

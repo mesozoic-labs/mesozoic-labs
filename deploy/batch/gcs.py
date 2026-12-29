@@ -18,15 +18,6 @@ ROOT = "mesozoic-labs"
 MANIFEST = f"{PUBLICATION_DIRNAME}/{DEFAULT_MANIFEST_NAME}"
 
 
-def _warn_oversize(step, final):
-    action = (
-        "Publishing files directly. If interrupted after any file uploads, start with a fresh run ID."
-        if final
-        else "Training continues. Recovery requires a previous verified snapshot or a fresh run ID."
-    )
-    print(f"WARNING: Skipped oversized GCS recovery ZIP at {step:,} steps. {action}", flush=True)
-
-
 def archives(bucket, tree):
     """Only a manifest published last makes a run visible to sibling discovery."""
     prefix = f"{ROOT}/logs/{tree}/"
@@ -55,6 +46,7 @@ class GCSStorage:
         self.previous_screen = None
         self.recovery = f"{ROOT}/recovery/{self.target}/{self.run.name}/"
         self.prefix = f"{ROOT}/logs/{self.target}/{self.run.name}/"
+        self.sealed_files = None
 
     def open(self, resume):
         if resume and self.final_only:
@@ -80,6 +72,18 @@ class GCSStorage:
                 continue
             yield name, file
 
+    def _oversized(self, files, step, final):
+        if final:
+            from . import sealed
+
+            self.sealed_files = sealed.save(self, files, step, MAX_ARCHIVE_BYTES)
+        else:
+            print(
+                f"WARNING: Skipped oversized GCS recovery ZIP at {step:,} steps. "
+                "Training continues. Recovery requires a previous verified snapshot or a fresh run ID.",
+                flush=True,
+            )
+
     def snapshot(self, step, final=False, *, checkpoint=None):
         if self.final_only:
             return
@@ -93,7 +97,7 @@ class GCSStorage:
         # Avoid compressing a multi-GiB tree that cannot be restored, especially
         # on every subsequent save. A later save can fit again after pruning.
         if sum(file.stat().st_size for _, file in files) > MAX_ARCHIVE_BYTES:
-            _warn_oversize(step, final)
+            self._oversized(files, step, final)
             return
         with TemporaryDirectory() as tmp:
             path = Path(tmp) / "snapshot.zip"
@@ -106,7 +110,7 @@ class GCSStorage:
                     archive.write(file, name)
             size = path.stat().st_size
             if size > MAX_ARCHIVE_BYTES or sum(item.file_size for item in archive.filelist) > MAX_ARCHIVE_BYTES:
-                _warn_oversize(step, final)
+                self._oversized(files, step, final)
                 return
             name = f"{self.recovery}{time.time_ns()}-{step}.zip"
             self.client.upload(name, path)
@@ -136,7 +140,17 @@ class GCSStorage:
             raise FileExistsError("Restore requires an empty local run directory")
         self.run.parent.mkdir(parents=True, exist_ok=True)
         entries = self.client.list(self.recovery)
+        seals = [entry for entry in entries if entry["name"].startswith(self.recovery + "sealed-")]
+        if seals:
+            from . import sealed
+
+            if len(seals) != 1:
+                raise RuntimeError("Conflicting sealed inventories")
+            step, self.sealed_files = sealed.restore(self, entries, seals[0], MAX_ARCHIVE_BYTES)
+            return step, True
         for entry in sorted(entries, key=lambda item: item["name"], reverse=True):
+            if not entry["name"].endswith(".zip"):
+                continue
             with TemporaryDirectory(dir=self.run.parent) as tmp:
                 path = Path(tmp) / "snapshot.zip"
                 folder = Path(tmp) / "run"
@@ -171,9 +185,13 @@ class GCSStorage:
 
     @timing.timed_publication
     def publish(self):
+        from . import sealed
+
         files = dict(run_files(self.run))
         if self.marker not in files:
             raise ValueError("Cannot publish an unsealed run")
+        if self.sealed_files is not None and sealed.inventory(files.items()) != self.sealed_files:
+            raise ValueError("Local output differs from the sealed inventory")
         marker = files.pop(self.marker)
         pending = {item["name"].removeprefix(self.prefix): item for item in self.client.list(self.prefix)}
         if pending.keys() - files.keys():
