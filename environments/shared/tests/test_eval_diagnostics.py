@@ -1827,7 +1827,17 @@ def _rail_keys(model_id) -> tuple[str, ...]:
 
 
 def _real_evaluation(
-    model_id, tmp_path, monkeypatch, *, action=None, episodes=2, extra_steps=40, seed=0, evaluations=1, policy=None
+    model_id,
+    tmp_path,
+    monkeypatch,
+    *,
+    action=None,
+    episodes=2,
+    extra_steps=40,
+    seed=0,
+    evaluations=1,
+    policy=None,
+    config=None,
 ):
     """*evaluations* short evaluations of *model_id*'s hold stage on its real eval env (VecNormalize over a
     DummyVecEnv).
@@ -1853,7 +1863,8 @@ def _real_evaluation(
     from environments.shared.gait import pad_telemetry
     from environments.shared.species_registry import env_class
 
-    config = load_stage_config(model_id, "hold")
+    if config is None:
+        config = load_stage_config(model_id, "hold")
     settle = int(config["curriculum_kwargs"].get("settle_steps", 0))
     config["env_kwargs"]["max_episode_steps"] = settle + extra_steps
     cls = env_class(model_id)
@@ -1998,16 +2009,22 @@ def test_a_real_evaluation_records_each_models_pads_and_leg_dc(model_id, tmp_pat
         assert data["max_sole_cop_fore_aft_over_bar_fraction"][0] == np.mean([gate > bar for gate in gates])
 
 
-def test_a_held_left_ankle_offset_reads_as_a_negative_left_minus_right_ankle_dc(tmp_path, monkeypatch):
+@pytest.mark.parametrize("scale", [None, 0.5], ids=["default", "half"])
+def test_a_held_left_ankle_offset_reads_as_a_negative_left_minus_right_ankle_dc(tmp_path, monkeypatch, scale):
     """Run A's sign (left ankle -0.063 action units below the right): the T. rex, through the real env, in degrees."""
     from environments.shared.config import load_stage_config
     from environments.shared.species_registry import env_class
 
-    # Preserve the original physical offset while exercising the live task's command scale.
-    kwargs = load_stage_config(TYRANNOSAURUS_REX, "hold")["env_kwargs"]
+    # Hold the physical offset fixed. The half-authority experiment needs twice the raw command.
+    config = load_stage_config(TYRANNOSAURUS_REX, "hold")
+    kwargs = config["env_kwargs"]
+    if scale is None:
+        assert kwargs["hold_command_scale"] == 1.0
+    else:
+        kwargs["hold_command_scale"] = scale
     command = -0.063 / kwargs["hold_command_scale"]
     callback, data, traces, settle, _hook = _real_evaluation(
-        TYRANNOSAURUS_REX, tmp_path, monkeypatch, action=np.eye(15)[10] * command, episodes=1
+        TYRANNOSAURUS_REX, tmp_path, monkeypatch, action=np.eye(15)[10] * command, episodes=1, config=config
     )
     pair = {pair.key: pair for pair in callback.leg_dc_pairs}["leg_dc_l_minus_r_ankle_deg"]
     assert (pair.left, pair.right, pair.left_sign, pair.right_sign) == (10, 6, 1.0, 1.0)

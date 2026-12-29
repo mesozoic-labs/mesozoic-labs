@@ -1324,7 +1324,7 @@ PERTURBATION_KEYS = [
     "perturbation_duration",
     "perturbation_direction",
 ]
-# Recovery overrides only the timing and reward settings measured on each model.
+# Recovery pins full authority even when a Hold experiment reduces its command scale.
 RECOVERY_ENV_OVERRIDES = {
     VELOCIRAPTOR_MONGOLIENSIS: {"hold_work_weight": 0.0, "hold_command_scale": 1.0},
     TYRANNOSAURUS_REX: {
@@ -1396,11 +1396,15 @@ class TestRecoveryStageConfig:
     def test_the_file_declares_only_its_deltas(self, model_id):
         recovery = _raw_stage_toml(model_id, "recover")
         stance = _raw_stage_toml(model_id, "hold")
+        overridden = RECOVERY_ENV_OVERRIDES.get(model_id, {})
+        unchanged = {key for key, value in overridden.items() if stance["env"][key] == value}
+        assert unchanged == (
+            {"hold_command_scale"} if model_id in (TYRANNOSAURUS_REX, VELOCIRAPTOR_MONGOLIENSIS) else set()
+        )
         if model_id in RECOVER_FOURTH:
             assert recovery["recover_defaults"] is True
             assert recovery["stage"] == {"name": "recover"}
             assert recovery["env"]["perturbation_capture_velocity_multiple"] > 0
-            overridden = RECOVERY_ENV_OVERRIDES.get(model_id, {})
             assert set(recovery["env"]) <= {
                 "perturbation_capture_velocity_multiple",
                 "perturbation_jitter",
@@ -1413,14 +1417,28 @@ class TestRecoveryStageConfig:
                 assert "curriculum" not in recovery
             return
         redeclared = ["foot_contact_saturation_force"] if model_id == TYRANNOSAURUS_REX else []
-        overridden = RECOVERY_ENV_OVERRIDES.get(model_id, {})
         assert list(recovery) == ["extends", "stage", "env", "ppo", "curriculum"]
         assert list(recovery["stage"]) == ["name", "description"]
         assert list(recovery["env"]) == redeclared + list(overridden) + PERTURBATION_KEYS
         assert {key: recovery["env"][key] for key in redeclared} == {key: stance["env"][key] for key in redeclared}
         assert {key: recovery["env"][key] for key in overridden} == overridden
-        assert all(stance["env"][key] != value for key, value in overridden.items())
         assert recovery["ppo"] == {"ent_coef_decay_timesteps": 2_000_000}
+
+    @pytest.mark.parametrize("model_id", [TYRANNOSAURUS_REX, VELOCIRAPTOR_MONGOLIENSIS], ids=str)
+    def test_reduced_hold_authority_does_not_propagate_to_recover(self, model_id, tmp_path):
+        import shutil
+
+        from environments.shared.config import read_stage_toml
+
+        directory = shutil.copytree(model_id.path(_CONFIGS_DIR), model_id.path(tmp_path))
+        shutil.copy(_CONFIGS_DIR / "recover_defaults.toml", tmp_path)
+        hold = directory / "hold.toml"
+        recover = directory / "recover.toml"
+        baseline = read_stage_toml(recover)
+        assert baseline["env"]["hold_command_scale"] == 1.0
+        hold.write_text(re.sub(r"(?m)^hold_command_scale\s*=.*$", "hold_command_scale = 0.5", hold.read_text()))
+        assert read_stage_toml(hold)["env"]["hold_command_scale"] == 0.5
+        assert read_stage_toml(recover) == baseline
 
     @pytest.mark.parametrize("model_id", sorted(RECOVERY_EXTENDS), ids=lambda m: f"{m.species}-{m.embodiment}")
     def test_resolved_env_preserves_parent_order_and_appends_only_the_perturbation_block(self, model_id):

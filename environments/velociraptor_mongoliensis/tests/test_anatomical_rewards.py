@@ -682,7 +682,10 @@ class TestPortedStanceTerms:
             "floor_impact_settle_steps",
             "airborne_substep_weight",
         }
-        assert names <= set(stage_task_fingerprint(model_id, "hold")["env"])
+        hold = stage_task_fingerprint(model_id, "hold")["env"]
+        # Full command authority is inert. The work penalty remains part of the task.
+        assert "hold_command_scale" not in hold
+        assert names - {"hold_command_scale"} <= set(hold)
         # Hold authority and work pricing must not carry into the walk's stand block.
         walk = stage_task_fingerprint(model_id, "locomote")
         assert hold_only.isdisjoint(walk["env"])
@@ -748,8 +751,7 @@ class TestSettlingImpacts:
                 if speed is not None:
                     env.set_direction(env._heading(), speed)
             rng = np.random.default_rng(52600 + 9042)
-            # Keep the same physical perturbation when Hold scales the policy's command.
-            # Otherwise this seed no longer crosses the impact threshold during settling.
+            # Keep the same physical perturbation if testing an experimental Hold scale.
             sigma = 0.05 / current.hold_command_scale
             cost = 0.0
             for i in range(120):

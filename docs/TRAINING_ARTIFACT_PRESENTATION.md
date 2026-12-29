@@ -1235,12 +1235,13 @@ The dominant frequency is diagnostic only.
 
 #### Hold effort and command authority
 
-The anatomical T. rex and Velociraptor Hold tasks set `hold_command_scale = 0.5`.
-The environment clips each normalized policy command, scales it around the
-home command and applies any existing filter. Smoothness, second difference
-and saturation still read the original clipped command. The energy proxy
-reads the applied command. Both the clipped and applied targets are available
-in the recorder. Leave the scale at 1.0 for the original command range.
+The anatomical T. rex and Velociraptor Hold tasks retain full command authority
+with `hold_command_scale = 1.0`. The work penalty is independent of this setting.
+For a reduced-authority experiment, set `hold_command_scale` in the Hold
+`[env]` table to a value between zero and one, excluding zero. The environment
+scales the clipped residual around home before any existing filter. Smoothness,
+second difference and saturation still read the original clipped command.
+The energy proxy reads the applied command. The recorder captures both.
 
 Every physics substep contributes `sum(abs(actuator_force * actuator_velocity)) * dt`
 joules to `hold_work_j`. This includes the claws, neck and tail. Opposite
@@ -1264,13 +1265,16 @@ prefer more complete episodes, then the lower medians of absolute work,
 command RMS, maximum foot slide and root travel in that order. Missing
 measurements rank last. The independent six-heading gate keeps its thresholds.
 
-For an authority comparison, vary only the Hold `[env]` scale across 1.0,
-0.75 and 0.5 using separate fresh runs. The limited range also reduces
-applied exploration noise. Evaluate several training seeds, long holds,
-worst foot slide and matched pushes against zero action. Recover explicitly
-disables both settings and Locomote retains the defaults. Check the return
-to full authority on transfer. Replaying an older policy with modified
-settings is a diagnostic and cannot renew its certificate.
+To isolate the effect of the work penalty, keep the scale at 1.0 and compare
+`hold_work_weight = 0.0` with the default 40.0. To study authority separately,
+hold the work weight fixed and compare scales of 1.0, 0.75 and 0.5. Each
+setting needs a fresh run. Reducing the range also reduces applied exploration
+noise. Evaluate several training seeds, long holds, worst foot slide and
+matched pushes against zero action. Recover and Locomote keep full authority
+and zero work cost even after a reduced-authority Hold experiment. Check that
+transfer before promoting the checkpoint. Replaying an older policy with
+modified settings is a diagnostic and cannot renew its certificate.
+
 The [biped](investigations/BIPED_HOLD_2026_12.md#brief-load-and-pressure-shifts)
 and [quadruped](investigations/QUADRUPED_HOLD_2026_12.md#brief-weight-shifts) examples
 show why a single cutoff across models would be misleading.

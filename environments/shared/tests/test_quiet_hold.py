@@ -1,4 +1,4 @@
-"""Hold effort, authority, provenance and handoff to full-authority stages."""
+"""Full-authority Hold, actuator work, experimental scales and task provenance."""
 
 import numpy as np
 import pytest
@@ -22,11 +22,16 @@ def _hold(model):
     return dict(load_stage_config(model, "hold")["env_kwargs"])
 
 
-def test_exact_substep_work_and_reward_identity(model):
+def _historical(options):
+    return {k: v for k, v in options.items() if k not in ("hold_command_scale", "hold_work_weight")}
+
+
+def test_default_hold_preserves_controls_and_charges_exact_substep_work(model):
     options = _hold(model)
+    assert options["hold_command_scale"] == 1.0
     assert options["hold_work_weight"] == 40.0
     env = env_class(model)(**options)
-    unpriced = env_class(model)(**{**options, "hold_work_weight": 0.0})
+    unpriced = env_class(model)(**_historical(options))
     # Record independently through the existing probe slot. Include opposing
     # actuator powers, direction changes and the positive and negative halves.
     powers = []
@@ -42,6 +47,7 @@ def test_exact_substep_work_and_reward_identity(model):
         obs, reward, term, trunc, info = env.step(action)
         baseline, original, t2, tr2, unused = unpriced.step(action)
         assert len(powers) == env.frame_skip
+        np.testing.assert_array_equal(env.data.ctrl, unpriced.data.ctrl)
         np.testing.assert_array_equal(obs, baseline)
         assert (term, trunc) == (t2, tr2)
         assert "hold_work_j" not in unused and "reward_hold_work" not in unused
@@ -67,9 +73,8 @@ def test_exact_substep_work_and_reward_identity(model):
 @pytest.mark.parametrize("gain", [0.5, 0.75, 1.0])
 def test_authority_matches_a_scaled_policy_except_for_raw_command_costs(model, gain):
     options = _hold(model)
-    assert options["hold_command_scale"] == 0.5
     limited = env_class(model)(**{**options, "hold_command_scale": gain})
-    reference = env_class(model)(**{**options, "hold_command_scale": 1.0})
+    reference = env_class(model)(**options)
     for seed in (3042, 3050):
         for env in (reference, limited):
             env.reset(seed=seed)
@@ -114,10 +119,10 @@ def test_refuse_invalid_settings(model, key, invalid):
             env_class(model)(**{key: bad})
 
 
-def test_only_hold_changes_task_identity_and_authority(model):
+def test_hold_prices_work_and_experimental_scales_have_distinct_task_identities(model):
     identity = current_plant_identity(model)
     live = _hold(model)
-    old = {k: v for k, v in live.items() if k not in ("hold_command_scale", "hold_work_weight")}
+    old = _historical(live)
     disabled = dict(old, hold_command_scale=1.0, hold_work_weight=0.0)
 
     def fingerprint(**kwargs):
@@ -125,15 +130,15 @@ def test_only_hold_changes_task_identity_and_authority(model):
 
     assert fingerprint(**old) == fingerprint(**disabled)
     assert "quiet_hold" not in fingerprint(**old)
-    assert (
-        len(
-            {
-                fingerprint(**cfg)["task_sha256"]
-                for cfg in (old, live, dict(live, hold_work_weight=0.0), dict(live, hold_command_scale=1.0))
-            }
-        )
-        == 4
-    )
+    assert fingerprint(**live) == fingerprint(**dict(old, hold_work_weight=40.0))
+    assert "hold_command_scale" not in fingerprint(**live)["env"]
+    # Neither experimental scale may resume a full-authority run or a run with a different work cost.
+    hashes = {
+        fingerprint(**dict(old, hold_command_scale=gain, hold_work_weight=weight))["task_sha256"]
+        for gain in (1.0, 0.75, 0.5)
+        for weight in (0.0, 40.0)
+    }
+    assert len(hashes) == 6
     for stage in ("recover", "locomote", "follow_direction"):
         opts = load_stage_config(model, stage)["env_kwargs"]
         env = env_class(model)(**opts)
