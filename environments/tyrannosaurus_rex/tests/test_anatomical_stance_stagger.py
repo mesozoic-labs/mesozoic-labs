@@ -213,6 +213,9 @@ def test_on_it_matches_the_formula_on_a_constructed_state(off_kwargs):
 
 
 def test_on_it_changes_no_dynamics_and_adds_exactly_its_term(off_kwargs):
+    # Hold adds work after stagger. Isolate stagger as the last addend so the
+    # byte comparison below uses the environment's floating-point sum order.
+    off_kwargs = {**off_kwargs, "hold_work_weight": 0.0}
     rows = _pair(off_kwargs, {**off_kwargs, **SCREENED}, 320)
     assert len(rows) == 320
     settle = off_kwargs.get("stance_width_settle_steps", 200)
