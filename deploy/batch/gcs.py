@@ -9,6 +9,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 from environments.shared.file_io import read_json_object
 from environments.shared.run_layout import DEFAULT_MANIFEST_NAME, PUBLICATION_DIRNAME, REPORTS_DIRNAME
 
+from . import timing
 from .archives import unpack_run
 from .recipe import MAX_ARCHIVE_BYTES, valid_run_name
 from .storage import checkpoint_file, run_files
@@ -140,6 +141,7 @@ class GCSStorage:
                 return record["step"], record["final"]
         raise RuntimeError("No verified recovery snapshot available. Start with a fresh run ID.")
 
+    @timing.timed_publication
     def publish(self):
         files = dict(run_files(self.run))
         if self.marker not in files:

@@ -104,7 +104,10 @@ def test_resume_during_publication_does_not_retrain_or_rewrite(tmp_path, monkeyp
     expected = {PREFIX + name: path.read_bytes() for name, path in run_files(root / TREE / "trial")}
     root = tmp_path / "fresh"
     monkeypatch.setattr(worker.WorkerSession, "run", Mock(side_effect=AssertionError("retrained")))
+    phases = []
+    monkeypatch.setattr(worker.Clock, "event", lambda clock, phase, **_: phases.append(phase))
     worker.run(bucket, None, **OPTIONS, resume=True)
+    assert phases == ["verifying", "verified", "publishing", "published"]
     assert {key: data for key, data in bucket.data.items() if key.startswith(PREFIX)} == expected
     assert list(bucket.data)[-1] == PREFIX + gcs.MANIFEST
 

@@ -13,6 +13,7 @@ from googleapiclient.errors import HttpError
 
 from environments.shared.curriculum.checkpoints import checkpoint_pair_problem, newest_intact_periodic_pair
 from environments.shared.paths import REPOSITORY_ROOT, training_logs_root
+from environments.shared.reporting.stage_artifacts import observe_stage_work
 from environments.shared.result_bundle import (
     read_bundle_status,
     read_gate_verdict,
@@ -37,6 +38,7 @@ from .recipe import checkpoint_source, destination, normalize, screen_config, st
 from .replication import publish_counts
 from .reports import verify_reports
 from .storage import Storage
+from .timing import Clock
 
 
 class WorkerSession(TrainingSession):
@@ -49,6 +51,19 @@ class WorkerSession(TrainingSession):
         self.saved = saved
         self.configure(config)
         self.saved_stage = self.config.stage_override
+        self.clock = Clock(config.seed, config.species in marine_training.SPECIES)
+        self.clock.event("start", restored_steps=saved)
+
+    def run(self):
+        with observe_stage_work(lambda phase, ref: self.clock.event(phase, stage_reference=ref)):
+            super().run()
+        self.clock.event("session_finished")
+
+    def report(self, *, n_episodes=None):
+        self.clock.event("reviewing_report")
+        result = super().report() if n_episodes is None else super().report(n_episodes=n_episodes)
+        self.clock.event("report_reviewed")
+        return result
 
     def open_run(self):
         # Auto selection already staged every certification sibling. Quick
@@ -68,10 +83,19 @@ class WorkerSession(TrainingSession):
     def observe(self, stage, row):
         # Display observers normally disable themselves on exceptions. A failed
         # backup must stop the task instead of quietly training without recovery.
+        before = getattr(self, "saved", 0)
         try:
             self._save(stage, row)
         except Exception as exc:  # noqa: BLE001 - any lost backup must escape the display error handler
             raise SystemExit(f"Cloud checkpoint failed ({type(exc).__name__}). Check the last verified step.") from None
+        if "target" in row and not getattr(self, "_timing_failed", False):
+            try:
+                self.clock.sample(stage, row, saved=self.saved != before)
+            except Exception as exc:  # noqa: BLE001 - telemetry must never disable future backups
+                self._timing_failed = True
+                logging.getLogger(__name__).warning(
+                    "Disabled progress timing (%s). Backups continue.", type(exc).__name__
+                )
 
     def _save(self, stage, row):
         if self.swimmer_output is not None:
@@ -204,9 +228,12 @@ def run(
         return swimmers.run_screen(WorkerSession, storage, targets, config, saved, sealed, resume)
 
     def publish(status, step):
+        clock = Clock(config.seed, False)
+        clock.event("verifying")
         verify_artifact_manifest(run_dir)
         if status == "complete":
             verify_reports(run_dir, config, sealed=sealed)
+        clock.event("verified")
         print(f"Training outcome: {status}", flush=True)
         if not sealed:
             # Only freeze a publication that has passed its checks. Otherwise

@@ -8,7 +8,6 @@ import secrets
 import subprocess
 from dataclasses import dataclass
 
-from environments.shared import swimmer_config
 from environments.shared.constants import PUBLICATION_PANEL_EPISODES
 from environments.shared.seed_plan import paired_panel_seeds, validate_panel_seeds
 from notebook_support.sb3 import marine_training
@@ -16,6 +15,7 @@ from notebook_support.sb3.cli import add_behavior_argument, add_interval_argumen
 from notebook_support.sb3.session import TrainingConfig
 
 from .recipe import SWIMMER_OPTIONS, batch_species, normalize, pack_runs, screen_config, staged_config, validate_bucket
+from .timing import inherited_hours, resources
 
 
 @dataclass(frozen=True)
@@ -96,6 +96,7 @@ def job(
     swimmer_options=None,
     checkpoint_every=None,
     eval_freq=None,
+    timeout_hours=None,
 ):
     """Build one job. A sequence of seeds trains side by side on the same VM."""
     packed = not isinstance(seed, int)
@@ -130,8 +131,7 @@ def job(
     ]
     # Keep the original command for Hold so a replacement can use its pinned image.
     policy = {"machineType": "e2-standard-4", "provisioningModel": "STANDARD"}
-    # Packed seeds can share physical cores. Allow each to run at half its usual speed.
-    hours = 72 if packed else 36
+    budget = 0
     if swimmer:
         options = dict(swimmer_options or {})
         for key, value in (("checkpoint_every", checkpoint_every), ("eval_freq", eval_freq)):
@@ -141,10 +141,7 @@ def job(
                 options[key] = value
         config = screen_config(species, seed, behavior, options)
         command.extend(["--behavior", behavior, "--swimmer-options", json.dumps(options, sort_keys=True)])
-        # Long swimming runs retain high-resolution traces and screen every saved PPO policy.
-        if marine_training.timestep_budget(config) >= swimmer_config.hold_timesteps(species):
-            hours = 96
-            policy["bootDisk"] = {"type": "pd-balanced", "sizeGb": "100"}
+        budget = marine_training.timestep_budget(config)
     else:
         config = staged_config(species, kind, checkpoint_every, eval_freq)
         # Every certifying land chain includes Hold. Workers additionally check any larger command panels.
@@ -164,12 +161,20 @@ def job(
         command.append("--final-only")
     if resume:
         command.append("--resume")
+    limits = resources(kind, packed, budget, timeout_hours)
+    if limits.large_disk:
+        policy["bootDisk"] = {"type": "pd-balanced", "sizeGb": "100"}
     task = {
-        "runnables": [{"container": {"imageUri": deploy.image, "entrypoint": "python", "commands": command}}],
+        "runnables": [
+            {
+                "environment": {"variables": {"MESO_TIMEOUT_HOURS": str(limits.hours)}},
+                "container": {"imageUri": deploy.image, "entrypoint": "python", "commands": command},
+            }
+        ],
         "environment": deploy.environment,
         "computeResource": {"cpuMilli": "4000", "memoryMib": "14000"},
         "maxRetryCount": 0,
-        "maxRunDuration": f"{hours * 3600}s",
+        "maxRunDuration": f"{limits.hours * 3600}s",
     }
     return {
         "taskGroups": [{"taskCount": "1", "parallelism": "1", "taskSpec": task}],
@@ -208,7 +213,7 @@ def _option(spec, flag):
     return command[command.index(flag) + 1] if flag in command else None
 
 
-def replacement(deploy, previous):
+def replacement(deploy, previous, *, timeout_hours=None):
     # A deterministic next ID lets Batch reject two replacements of the same job.
     if not re.fullmatch(r"meso-[0-9a-f]{20}-[0-9]{1,6}", previous):
         raise ValueError("Use the Batch job ID returned by this launcher")
@@ -240,6 +245,7 @@ def replacement(deploy, previous):
         checkpoint_every=_option(old, "--checkpoint-every"),
         eval_freq=_option(old, "--eval-freq"),
         resume=True,
+        timeout_hours=inherited_hours(task["maxRunDuration"]) if timeout_hours is None else timeout_hours,
     )
     expected = _commands(spec)
     if container["entrypoint"] != "python" or container["commands"] not in (expected, expected[:-1]):
@@ -268,12 +274,16 @@ def main():
         help="Upload only the finished run to GCS. Interrupted runs cannot resume.",
     )
     parser.add_argument("--resume", metavar="JOB_ID")
+    parser.add_argument("--timeout-hours", type=int, help="Override this attempt’s task limit in whole hours")
+    parser.add_argument("--saved-steps", type=int, help="Preview a swimmer resume from this verified job-relative step")
     parser.add_argument("--submit", action="store_true", help="Submit to Batch. Otherwise only print the plan.")
     args = parser.parse_args()
     options = {k: v for k, v in vars(args).items() if k in SWIMMER_OPTIONS and v is not None}
     controls = (args.species, args.seed, args.seeds, args.behavior, args.trunk_from, options or None)
     if args.resume and (args.quick_test or args.final_only or any(value is not None for value in controls)):
         parser.error("Resume uses the settings of the original job")
+    if args.saved_steps is not None and (not args.resume or args.submit):
+        parser.error("--saved-steps is for a resume preview only")
     if not args.resume and not args.species:
         parser.error("Select a species or use --resume")
     try:
@@ -285,7 +295,7 @@ def main():
             bucket=os.getenv("GCS_BUCKET"),
         )
         if args.resume:
-            job_id, spec = replacement(deploy, args.resume)
+            job_id, spec = replacement(deploy, args.resume, timeout_hours=args.timeout_hours)
         else:
             run_id = "meso-" + secrets.token_hex(10)
             job_id = run_id + "-0"
@@ -301,6 +311,7 @@ def main():
                 behavior=args.behavior,
                 trunk_from=args.trunk_from,
                 final_only=args.final_only,
+                timeout_hours=args.timeout_hours,
                 swimmer_options=options or None,
                 checkpoint_every=checkpoint_every,
                 eval_freq=eval_freq,
@@ -315,14 +326,24 @@ def main():
     if packed:
         print("Side by side on one VM · run IDs " + " ".join(pack_runs(labels["run"], seed).values()))
     task = spec["taskGroups"][0]["taskSpec"]
-    hours = int(task["maxRunDuration"][:-1]) // 3600
+    hours = inherited_hours(task["maxRunDuration"])
+    if args.saved_steps is not None and labels["kind"] != "screen":
+        parser.error("--saved-steps applies to swimmer resume previews only")
     if labels["kind"] == "screen":
         config = screen_config(labels["species"], seed, labels["behavior"], _swimmer_options(spec))
+        budget = marine_training.timestep_budget(config)
+        amount = f"{budget:,} additional steps"
+        if args.resume:
+            amount = f"{budget:,} total budget · remaining steps verified at restore"
+            if args.saved_steps is not None:
+                if not 0 <= args.saved_steps <= budget:
+                    parser.error("Saved steps exceed the original budget or are negative")
+                amount = f"{budget - args.saved_steps:,} remaining steps at supplied recovery point"
         print(
-            f"Experimental swimmer screen · {marine_training.timestep_budget(config):,} additional steps · "
+            f"Experimental swimmer screen · {amount} · "
             f"checkpoint interval {config.checkpoint_interval:,} · evaluation seeds {config.eval_seeds}"
         )
-        if hours > 36:
+        if "bootDisk" in spec["allocationPolicy"]["instances"][0]["policy"]:
             print("Long swimmer run · 100 GiB boot disk")
     else:
         config = staged_config(
