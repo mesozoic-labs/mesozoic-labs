@@ -16,6 +16,9 @@ def main(argv=None):
         "--drive-root", type=Path, help="Also check saved attempt evidence under this My Drive directory"
     )
     parser.add_argument("--after-attempt", type=int, help="Reviewed attempt number, required for --submit")
+    parser.add_argument(
+        "--checkpoint-step", type=int, help="Exact reviewed land checkpoint step, required for --submit"
+    )
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--stage", default="", help="Interrupted land stage (defaults to target)")
     group.add_argument("--checkpoint", default="", help="Relative path of the latest swimmer checkpoint")
@@ -28,10 +31,12 @@ def main(argv=None):
         parser.error("Review the existing allocation. Only a previous submission can be resumed.")
     if args.submit and args.after_attempt != number:
         parser.error("Pass --after-attempt matching the latest reviewed attempt")
-    revision, notebook = source()
-    if job.revision != revision:
-        parser.error(f"Use the original checkout at {job.revision}")
-    script = job.script(notebook, number + 1, stage=args.stage, checkpoint=args.checkpoint)
+    if args.submit and not args.checkpoint and args.checkpoint_step is None:
+        parser.error("Pass --checkpoint-step matching the newest reviewed land checkpoint pair")
+    _, notebook = source(job.revision)
+    script = job.script(
+        notebook, number + 1, stage=args.stage, checkpoint=args.checkpoint, checkpoint_step=args.checkpoint_step
+    )
     if not args.submit:
         print(
             json.dumps(
@@ -40,6 +45,7 @@ def main(argv=None):
                     after_attempt=number,
                     stage=args.stage or None,
                     checkpoint=args.checkpoint or None,
+                    checkpoint_step=args.checkpoint_step,
                     limits=asdict(limits),
                 ),
                 indent=2,

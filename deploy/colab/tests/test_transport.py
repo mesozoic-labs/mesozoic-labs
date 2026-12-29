@@ -139,7 +139,9 @@ def test_submit_one_detached_script_with_exclusive_private_log(tmp_path, monkeyp
         cli.submit("one", script, log)
     start.assert_called_once()
     args, opts = start.call_args
-    assert args[0][4:] == ["--auth", "oauth2", "exec", "-s", "one", "--timeout", "0", "-f", str(script)]
+    assert Path(args[0][2]).name == "client.py" and args[0][3] == str(log)
+    assert args[0][4:8] == [sys.executable, "-I", "-m", "colab_cli.cli"]
+    assert args[0][8:] == ["--auth", "oauth2", "exec", "-s", "one", "--timeout", "0", "-f", str(script)]
     assert opts["start_new_session"] and opts["stdin"] == subprocess.DEVNULL
     assert stat.S_IMODE(log.stat().st_mode) == 0o600
 

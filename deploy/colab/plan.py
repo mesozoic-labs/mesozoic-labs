@@ -18,15 +18,26 @@ ROOT = Path(__file__).resolve().parents[2]
 NOTEBOOK = "notebooks/sb3_training.ipynb"
 
 
-def source() -> tuple[str, str]:
+def source(revision: str | None = None) -> tuple[str, str]:
     """Use the exact committed notebook that the remote setup cell will check out."""
 
     def git(*args):
-        return subprocess.check_output(["git", *args], cwd=ROOT, text=True)
+        return subprocess.check_output(["git", "--no-replace-objects", *args], cwd=ROOT, text=True)
 
-    revision = git("rev-parse", "HEAD").strip()
-    notebook = git("show", f"{revision}:{NOTEBOOK}")
-    if notebook != (ROOT / NOTEBOOK).read_text():
+    launching = revision is None
+    if launching:
+        revision = git("rev-parse", "HEAD").strip()
+    if not revision or not re.fullmatch("[0-9a-f]{40}", revision):
+        raise ValueError("Expected a complete Git commit ID")
+    try:
+        if git("rev-parse", "--verify", f"{revision}^{{commit}}").strip() != revision:
+            raise ValueError("Training revision must be a commit")
+        notebook = git("show", f"{revision}:{NOTEBOOK}")
+    except subprocess.CalledProcessError:
+        raise ValueError(
+            f"Fetch the original training commit {revision} and its SB3 notebook before continuing"
+        ) from None
+    if launching and notebook != (ROOT / NOTEBOOK).read_text():
         raise ValueError("Commit or revert local SB3 notebook edits before launching")
     return revision, notebook
 
@@ -43,7 +54,15 @@ class Job:
     revision: str
     settings: dict
 
-    def script(self, notebook: str, attempt: int = 1, *, stage: str = "", checkpoint: str = "") -> str:
+    def script(
+        self,
+        notebook: str,
+        attempt: int = 1,
+        *,
+        stage: str = "",
+        checkpoint: str = "",
+        checkpoint_step: int | None = None,
+    ) -> str:
         settings = self.settings.copy()
         if attempt > 1:
             if settings["ALGORITHM"] != "ppo":
@@ -59,8 +78,11 @@ class Job:
                 if checkpoint or (stage and stage not in {node.id for node in manifest.chain_for(behavior)}):
                     raise ValueError("Use a --stage in the original chain and omit --checkpoint for a land run")
                 settings["STAGE_OVERRIDE"] = stage or behavior
+                budget = 50000 if settings["RUN_KIND"] == "quick_test" else settings.get("TOTAL_TIMESTEPS")
+                if checkpoint_step is not None and budget and checkpoint_step >= int(budget):
+                    raise ValueError("The checkpoint must leave a positive training budget")
             settings["MODE"] = "resume"
-        return build_script(notebook, self.revision, settings, self.run_id, attempt)
+        return build_script(notebook, self.revision, settings, self.run_id, attempt, checkpoint_step=checkpoint_step)
 
 
 @dataclass(frozen=True)

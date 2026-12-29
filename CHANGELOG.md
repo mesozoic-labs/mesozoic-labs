@@ -193,7 +193,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - [Colab CLI launcher](deploy/colab/README.md) for multispecies SB3 notebook
   campaigns. Preview a queue offline, check live progress, and explicitly
-  continue interrupted PPO runs from their Drive checkpoints.
+  continue interrupted PPO runs from their Drive checkpoints. Track detached
+  client exits and stalled checkpoint saves separately. Pin the reviewed
+  land checkpoint step before resuming.
 
 - **Demonstration skins from Blender.** The T. rex viewer takes `--skin PACK`, and
   `python -m environments.shared.scripts.demo_skin render` films a pack on a recorded walk. A pack replaces the
