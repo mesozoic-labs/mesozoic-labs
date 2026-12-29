@@ -60,7 +60,7 @@ def test_swimmer_screens_use_notebook_defaults(cli, capsys, species, behavior):
     task = body["taskGroups"][0]["taskSpec"]
     policy = body["allocationPolicy"]["instances"][0]["policy"]
     if behavior == "hold":
-        assert "11,000,000 additional steps" in output and task["maxRunDuration"] == "345600s"
+        assert "11,000,000 additional steps" in output and task["maxRunDuration"] == "518400s"
         assert policy["bootDisk"] == {"type": "pd-balanced", "sizeGb": "100"}
     else:
         assert "5,120 additional steps" in output and task["maxRunDuration"] == "129600s"
@@ -189,6 +189,7 @@ def test_packed_seeds_share_one_vm_and_resume_together(gcs, capsys, flags):
     command[start : start + 2] = ["--seeds", "42", "43", "44"]
     command[1] = "deploy.batch.pack"
     solo["taskGroups"][0]["taskSpec"]["maxRunDuration"] = "259200s"
+    solo["taskGroups"][0]["taskSpec"]["runnables"][0]["environment"]["variables"]["MESO_TIMEOUT_HOURS"] = "72"
     solo["labels"]["seed"] = "42-43-44"
     assert body == solo
     for attempt in range(2):
@@ -400,3 +401,31 @@ def test_recover_rejects_reserved_seeds_before_submission(seed):
     with pytest.raises(ValueError, match="held-out panels"):
         launch.job(DEPLOY, SPECIES, seed, "certify", RUN, behavior="recover")
     launch.job(DEPLOY, SPECIES, seed, "quick_test", RUN, behavior="recover")
+
+
+def test_explicit_limit_preserved_on_continuation(gcs, capsys):
+    cloud = gcs(SWIMMER, "--timeout-hours", "117", "--submit")
+    body = json.loads(cloud.call_args.kwargs["input"])
+    capsys.readouterr()
+    cloud.return_value = json.dumps({**body, "status": {"state": "FAILED"}})
+    args = ["--resume", body["labels"]["run"] + "-0"]
+    gcs(*args, "--saved-steps", "10700288")
+    output = capsys.readouterr().out
+    assert "299,712 remaining steps" in output and "117-hour" in output
+    gcs(*args, "--submit")
+    task = json.loads(cloud.call_args.kwargs["input"])["taskGroups"][0]["taskSpec"]
+    assert task["maxRunDuration"] == "421200s"
+    assert "additional steps" not in capsys.readouterr().out
+    with pytest.raises(SystemExit):
+        gcs(*args, "--saved-steps", "1", "--submit")
+
+
+def test_resource_thresholds_and_overrides(cli):
+    for hours in ("0", "-3", "169"):
+        with pytest.raises(SystemExit):
+            cli(SPECIES, "--timeout-hours", hours)
+    assert launch.resources("certify", False, 0).hours == 48
+    assert launch.resources("certify", True, 0).hours == 72
+    spec = launch.job(DEPLOY, SWIMMER, 42, "screen", RUN, swimmer_options={"total_timesteps": 10999999})
+    assert spec["taskGroups"][0]["taskSpec"]["maxRunDuration"] == "518400s"
+    assert spec["allocationPolicy"]["instances"][0]["policy"]["bootDisk"]["sizeGb"] == "100"

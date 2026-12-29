@@ -11,8 +11,11 @@ from pathlib import Path
 from google.auth.exceptions import GoogleAuthError
 from googleapiclient.errors import HttpError
 
+from environments.shared import notebook_runtime
 from environments.shared.curriculum.checkpoints import checkpoint_pair_problem, newest_intact_periodic_pair
+from environments.shared.file_io import atomic_write_json
 from environments.shared.paths import REPOSITORY_ROOT, training_logs_root
+from environments.shared.reporting.stage_artifacts import observe_stage_work
 from environments.shared.result_bundle import (
     read_bundle_status,
     read_gate_verdict,
@@ -27,16 +30,18 @@ from notebook_support.sb3 import marine_training
 from notebook_support.sb3.cli import add_behavior_argument, add_interval_arguments
 from notebook_support.sb3.session import Runtime, TrainingConfig, TrainingSession
 
-from . import swimmers
+from . import campaign, swimmers
 from .authorize import check_folder, connect
 from .bucket import Bucket
 from .drive import Drive
 from .gcs import GCSStorage
+from .outcome import Outcome
 from .parents import stage_parents, stage_replicates
 from .recipe import checkpoint_source, destination, normalize, screen_config, staged_config, validate_bucket
 from .replication import publish_counts
 from .reports import verify_reports
 from .storage import Storage
+from .timing import Clock
 
 
 class WorkerSession(TrainingSession):
@@ -49,17 +54,41 @@ class WorkerSession(TrainingSession):
         self.saved = saved
         self.configure(config)
         self.saved_stage = self.config.stage_override
+        self.clock = Clock(config.seed, config.species in marine_training.SPECIES)
+        self.clock.event("start", restored_steps=saved)
+
+    def run(self):
+        with observe_stage_work(lambda phase, ref: self.clock.event(phase, stage_reference=ref)):
+            super().run()
+        self.clock.event("session_finished")
+
+    def report(self, *, n_episodes=None):
+        self.clock.event("reviewing_report")
+        result = super().report() if n_episodes is None else super().report(n_episodes=n_episodes)
+        self.clock.event("report_reviewed")
+        return result
 
     def open_run(self):
         # Auto selection already staged every certification sibling. Quick
         # tests count other quick tests, never the certification parents.
         if self.species_config is None:
             self.swimmer_output = self.storage.run
+            self.swimmer_resume_steps = self.saved
         elif self.config.quick_test or self.config.trunk_from != "auto":
-            stage_replicates(self.storage.client, self.storage.target, self.storage.run.parent)
+            stage_replicates(
+                self.storage.client,
+                self.storage.target,
+                self.storage.run.parent,
+                cohort=self.storage.identity.get("cohort"),
+            )
         directory = super().open_run()
         if directory != self.storage.run:
             raise RuntimeError("Training and storage run directories differ")
+        if self.species_config is not None and "cohort" in self.storage.identity:
+            atomic_write_json(
+                directory / campaign.RECORD,
+                {k: self.storage.identity[k] for k in ("cohort", "matrix", "recipe_sha256", "seed")},
+            )
         return directory
 
     def prepare(self, **kwargs):
@@ -68,10 +97,19 @@ class WorkerSession(TrainingSession):
     def observe(self, stage, row):
         # Display observers normally disable themselves on exceptions. A failed
         # backup must stop the task instead of quietly training without recovery.
+        before = getattr(self, "saved", 0)
         try:
             self._save(stage, row)
         except Exception as exc:  # noqa: BLE001 - any lost backup must escape the display error handler
             raise SystemExit(f"Cloud checkpoint failed ({type(exc).__name__}). Check the last verified step.") from None
+        if "target" in row and not getattr(self, "_timing_failed", False):
+            try:
+                self.clock.sample(stage, row, saved=self.saved != before)
+            except Exception as exc:  # noqa: BLE001 - telemetry must never disable future backups
+                self._timing_failed = True
+                logging.getLogger(__name__).warning(
+                    "Disabled progress timing (%s). Backups continue.", type(exc).__name__
+                )
 
     def _save(self, stage, row):
         if self.swimmer_output is not None:
@@ -186,6 +224,16 @@ def run(
         behavior=behavior,
         trunk_from=trunk_from,
     )
+    if campaign.KEY in os.environ:
+        record = campaign.recipe(species, seed, campaign.revision(), image, config=config)
+        digest = record["recipe_sha256"]
+        binding = json.loads(os.environ[campaign.KEY])
+        identity.update(recipe_sha256=digest, cohort=binding["cohort"], matrix=binding["matrix"])
+        if binding["recipes"].get(str(seed)) != digest or not campaign.matches(
+            identity, binding["cohort"], species, seed
+        ):
+            raise ValueError("Campaign digest does not match the worker recipe")
+        print(f"Verified campaign recipe {digest}", flush=True)
     if config.eval_freq is not None:
         identity["eval_freq"] = config.eval_freq
     if kind == "screen":
@@ -197,31 +245,49 @@ def run(
         if final_only:
             raise ValueError("--final-only requires Cloud Storage")
         storage = Storage(client, targets["recovery"], targets[tree], run_dir, identity)
+    outcome = Outcome(seed)
+    try:
+        _execute(storage, targets, config, kind, resume, outcome)
+    except BaseException:
+        outcome.log("failed")
+        raise
+    outcome.log("completed")
+
+
+def _execute(storage, targets, config, kind, resume, outcome):
+    species, behavior, run_dir = config.species, config.behavior, storage.run
     storage.open(resume)
     saved, sealed = storage.restore() if resume else (0, False)
 
     if kind == "screen":
-        return swimmers.run_screen(WorkerSession, storage, targets, config, saved, sealed, resume)
+        swimmers.run_screen(WorkerSession, storage, targets, config, saved, sealed, resume)
+        outcome.published("screen")
+        return
 
     def publish(status, step):
+        clock = Clock(config.seed, False)
+        clock.event("verifying")
         verify_artifact_manifest(run_dir)
+        outcome.measured(status)
         if status == "complete":
             verify_reports(run_dir, config, sealed=sealed)
+        clock.event("verified")
         print(f"Training outcome: {status}", flush=True)
         if not sealed:
             # Only freeze a publication that has passed its checks. Otherwise
             # resume can still judge the last saved policy pair and retry reporting.
             storage.snapshot(step, final=True)
         storage.publish()
+        outcome.publication = "verified"
         if kind == "certify":
             try:
                 publish_counts(storage, species)
-            except Exception as exc:
+                outcome.recount = "complete"
+            except Exception as exc:  # noqa: BLE001 - post-publication recount can be retried independently
                 print(
                     f"Run published. Replication refresh failed ({type(exc).__name__}). Recount separately.", flush=True
                 )
-                if status == "complete":
-                    raise
+                outcome.recount = "failed"
 
     if sealed:
         status = read_bundle_status(run_dir)
@@ -229,24 +295,25 @@ def run(
     else:
         if resume:
             config = _resume_config(config, run_dir)
-            print(f"Restored {run_id} at {saved:,} steps ({config.stage_override or behavior})", flush=True)
+            print(f"Restored {run_dir.name} at {saved:,} steps ({config.stage_override or behavior})", flush=True)
         if config.trunk_from:
             tree = destination(species, "certify")
-            stage_parents(client, targets[tree] if targets else tree, training_logs_root() / tree, config.trunk_from)
+            stage_parents(
+                storage.client, targets[tree] if targets else tree, training_logs_root() / tree, config.trunk_from
+            )
         session = WorkerSession(storage, config, saved)
         try:
             session.run()
             session.report()
-        finally:
-            # Only a failed gate may publish on an exceptional exit. A complete
-            # manifest can predate both the report and a reporting exception.
+        except notebook_runtime.CurriculumHalt:
             status = _finished(session, run_dir)
-            if status in ("partial", "failed"):
-                publish(status, session.saved)
-        if status == "complete":
-            publish(status, session.saved)
-    if status != "complete":
-        raise RuntimeError("Run did not certify")
+            if status not in ("partial", "failed"):
+                raise
+        else:
+            status = _finished(session, run_dir)
+        if status not in ("complete", "partial", "failed"):
+            raise RuntimeError("Run ended without a terminal result")
+        publish(status, session.saved)
 
 
 def main():

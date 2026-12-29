@@ -254,6 +254,12 @@ paired policy passes, then longer worst and mean times to the first miss.
 Each start uses the earlier miss across the two timesteps. A pass contributes
 the full horizon. Exact ties favor the earlier checkpoint.
 
+During training, each swimmer refreshes `training.csv` every 64 completed
+episodes and at checkpoints and training exit. Live reports reuse validated
+rows for earlier screens while the recorded screen, policy file and trial
+files remain unchanged. This cache lives only in the training process.
+The final report reads and verifies all available trials again.
+
 After Hold selection, the trainer compares the selected policy and neutral
 controls for 20 seconds on the same starts at both timesteps. See
 `reports/hold_gate_probe_endurance.txt` and its JSON companion for peak

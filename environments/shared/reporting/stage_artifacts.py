@@ -12,6 +12,8 @@ import logging
 import math
 import shutil
 import tempfile
+from collections.abc import Iterator
+from contextvars import ContextVar
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
@@ -47,6 +49,27 @@ from .media_runtime import (
 )
 
 logger = logging.getLogger(__name__)
+
+_observer: ContextVar[Callable[[str, int | str], None] | None] = ContextVar("stage_work_observer", default=None)
+
+
+@contextlib.contextmanager
+def observe_stage_work(callback: Callable[[str, int | str], None]) -> Iterator[None]:
+    """Observe the shared selector and judge only in this session, including a resumed judgement."""
+    token = _observer.set(callback)
+    try:
+        yield
+    finally:
+        _observer.reset(token)
+
+
+def _milestone(phase: str, stage: int | str) -> None:
+    if callback := _observer.get():
+        try:
+            callback(phase, stage)
+        except Exception as exc:  # noqa: BLE001 - a display failure must not change the result
+            logger.warning("Stage timing unavailable (%s)", type(exc).__name__)
+
 
 #: Episodes per cutoff in the action-filter probe sweep. Far below the gate's
 #: ``min_eval_episodes`` on purpose: the probe certifies nothing, and the
@@ -735,9 +758,12 @@ def _ensure_command_handoff_choice(
             and handoff_choice_candidates_problem(choice, model_dir) is None
         ):
             return None
-        return choose_command_handoff(
+        _milestone("selecting", stage)
+        choice = choose_command_handoff(
             model_id, stage, stage_config=stage_config, model_dir=model_dir, final_stem=final_stem
         )
+        _milestone("selection_finished", stage)
+        return choice
     except Exception:
         logger.warning("Stage %s's handoff could not be chosen by the gated statistic", stage, exc_info=True)
         return None
@@ -793,9 +819,12 @@ def ensure_handoff_choice(
         if problem is None:
             return None
         logger.info("Choosing stage %s's handoff by its gated statistic (%s)", stage, problem)
-        return choose_handoff(
+        _milestone("selecting", stage)
+        choice = choose_handoff(
             model_id, stage, stage_config=stage_config, model_dir=model_dir, final_stem=final_stem, algorithm=algorithm
         )
+        _milestone("selection_finished", stage)
+        return choice
     except Exception:
         logger.warning("Stage %s's handoff could not be chosen by the gated statistic", stage, exc_info=True)
         return None
@@ -1918,12 +1947,14 @@ def evaluate_stage_checkpoints(
         validate_model_plant(model, plant_identity, artifact=f"{final_path}.zip")
         timesteps = int(getattr(model, "num_timesteps", 0)) or timesteps
 
+    _milestone("evaluating_final", stage)
     # Evaluate the final model with its matching VecNormalize stats.
     episode_rewards, episode_lengths, episode_fwd_vels, episode_successes, episode_distances = _eval_forward_vel(
         model,
         final_vecnorm_path,
         n_episodes=EVALUATION_PANEL_EPISODES,
     )
+    _milestone("final_evaluation_finished", stage)
     final_eval_path = csv_output.save_evaluation_episodes(
         stage_dir,
         rewards=episode_rewards,
@@ -2029,11 +2060,13 @@ def evaluate_stage_checkpoints(
         print(f"Using matched VecNormalize for selected checkpoint: {vecnorm_save_path}")
 
         print(f"Evaluating best model ({EVALUATION_PANEL_EPISODES} episodes)...")
+        _milestone("evaluating_selected", stage)
         bm_rewards, bm_lengths, bm_fwd_vels, bm_successes, bm_distances = _eval_forward_vel(
             model,
             vecnorm_save_path,
             n_episodes=EVALUATION_PANEL_EPISODES,
         )
+        _milestone("selected_evaluation_finished", stage)
         selected_eval_path = csv_output.save_evaluation_episodes(
             stage_dir,
             rewards=bm_rewards,
@@ -2182,6 +2215,7 @@ def generate_stage_artifacts(
             sim_dt=sim_dt,
         )
 
+    _milestone("judging", stage)
     stance_report = _write_stance_gate_report(
         model_id=model_id,
         stage=stage,
@@ -2211,6 +2245,7 @@ def generate_stage_artifacts(
         command_tracking_report=command_report,
     )
 
+    _milestone("judging_finished", stage)
     # After the gate, not before it: the summary now states the verdict and
     # every criterion that failed, and writing it first would print a stage
     # summary that says nothing about the decision the stage turns on.
@@ -2237,6 +2272,7 @@ def generate_stage_artifacts(
     # media_status.json records each step's start, host and outcome.
     media_status = MediaStatus(stage_dir)
     if generate_graphs:
+        _milestone("rendering_figures", stage)
         _render_stage_figures(
             model_id=model_id,
             stage=stage,
@@ -2249,6 +2285,7 @@ def generate_stage_artifacts(
         )
 
     if record_videos:
+        _milestone("rendering_replays", stage)
         _record_stage_replays_step(
             species_cfg=species_cfg,
             stage_config=stage_config,
@@ -2261,6 +2298,9 @@ def generate_stage_artifacts(
             replay_isolation=replay_isolation,
             replay_timeout_s=replay_timeout_s,
         )
+
+    if generate_graphs or record_videos:
+        _milestone("rendering_finished", stage)
 
     # Probes run dead last, outside the staging context: they are the most
     # expensive artifact step (~300 episodes at the trex stage-1 settings) and

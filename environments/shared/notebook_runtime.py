@@ -48,13 +48,17 @@ def disconnect_runtime(reason: str, *, in_colab: bool, auto: bool, flush_drive: 
     runtime.unassign()
 
 
+class CurriculumHalt(RuntimeError):
+    """The training chain deliberately stopped before the next node."""
+
+
 def halt(reason: str, *, in_colab: bool, auto: bool, flush_drive: bool) -> NoReturn:
     """Release the runtime as :func:`disconnect_runtime` does, then raise ``RuntimeError(reason)``.
 
     The raise stops "Run all" before the last cell; without Drive in Colab the runtime is kept, as there.
     """
     disconnect_runtime(reason, in_colab=in_colab, auto=auto, flush_drive=flush_drive)
-    raise RuntimeError(reason)
+    raise CurriculumHalt(reason)
 
 
 def display_stage_videos(stage_dir) -> None:

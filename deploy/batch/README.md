@@ -122,10 +122,15 @@ During training, one compressed ZIP per save goes under
 `mesozoic-labs/recovery/<species>/anatomical/<tree>/<run_id>/`.
 Snapshots omit live TensorBoard events and retain earlier policy pairs for
 reports, so they grow over time. One last ZIP preserves the finished files
-before publication in case the VM stops mid-upload. If a recovery ZIP would
-exceed 8 GiB compressed or expanded, the worker warns, keeps earlier backups
-and tries again at the next save. An oversized finished run still uploads
-file by file. If that transfer stops after writing files, use a fresh run ID.
+before publication in case the VM stops mid-upload. If a periodic recovery
+ZIP exceeds 8 GiB compressed or expanded, the worker keeps earlier backups
+and tries again at the next save. Larger finished runs use compressed parts
+of up to 256 MiB each before compression. The worker verifies the parts
+and commits a checksummed inventory before publishing any files. Use
+`--resume` after an interrupted publication to restore the sealed run
+and upload only missing files. A damaged inventory or missing part stops
+the retry. If the VM was lost before the inventory was committed, recovery
+still depends on the latest verified periodic save.
 On new buckets, only recovery objects become
 eligible for deletion after 14 days. Soft delete can extend billed retention.
 Setup leaves existing lifecycle rules unchanged.
@@ -137,7 +142,12 @@ all recovery uploads. A lost VM or interrupted transfer requires a fresh run.
 inventories. Publication moves the verified folder into the selected tree
 and trashes redundant recovery objects. Drive trash counts toward quota.
 
-On both backends a failed land gate preserves evidence and exits nonzero.
+Batch reports successful execution when the worker verifies and publishes
+the result, including a missed land gate. Read the published manifest for the
+scientific verdict. A missed gate still stops the chain and blocks handoff.
+The final `batch_outcome` JSON log records execution, publication, science
+and the separate replication recount. A swimmer screen makes no certification
+claim. A recount warning calls for a new recount only.
 Complete runs must pass a fresh check of the report page, index and expected
 media before publication, including on a sealed retry. A reporting failure
 or backup transfer error stops the task. Resume from the last verified save,
@@ -183,9 +193,30 @@ python -m deploy.batch.launch velociraptor_mongoliensis --quick-test
 Add `--submit` to start a billable task. Record the job ID printed by that
 invocation. New previews generate their own IDs. Each job uses one standard
 `e2-standard-4` in the default network with zero automatic retries. The task
-limit is 36 hours, extended to 72 hours for
-[packed seeds](#train-several-seeds-on-one-vm) and 96 hours for full swimmer
-training. It needs outbound internet access. Check the Batch job's **Logs**
+limits are 48 hours for land certification, 72 hours for
+[packed seeds](#train-several-seeds-on-one-vm), 144 hours for swimmer training
+above 5,120 steps and 36 hours for smaller screens or single land quick tests.
+Use `--timeout-hours N` (1–168) to change the limit for a new attempt. A
+replacement inherits the old limit unless explicitly overridden. For a swimmer
+resume preview, `--saved-steps N` estimates remaining work from a known
+job-relative checkpoint. Only the restored evidence determines actual work.
+
+Each worker writes `batch_timing` JSON events at stage transitions and progress
+samples. Land events time actual checkpoint selection, final and selected
+policy evaluations, judging, figure and replay rendering, report review
+and archive verification. Selection can start before the trainer sends
+its final `post_training` notification. Reusing a valid selection or the
+final policy panel skips that work. See `media_status.json` for rendering
+outcomes. The `publishing` and `published` events bracket the final upload,
+including when restarting a sealed transfer.
+
+The forecast uses the slower of the recent five intervals and the
+whole observed stage, plus four hours for land or eight for swimmers.
+`at_risk` flags a margin below four hours. Use the Batch start time to account
+for container startup before the worker clock began. Estimates cover this
+stage only. Use verified storage messages to identify recoverable progress.
+
+The worker needs outbound internet access. Check the Batch job's **Logs**
 for the run ID, digest, verified steps, training outcome and publication
 confirmation.
 
@@ -216,13 +247,17 @@ python -m deploy.batch.launch velociraptor_mongoliensis --seeds 42 43 44 --submi
 Every seed is a separate worker process with the same recipe as its own job.
 It has its own logs, recovery points, gate and run ID: the job's run ID plus
 `-s<seed>`. The preview lists them. Use these IDs for `--trunk-from`.
-Log lines start with `[seed N]`. A failed or crashed seed leaves the others
-running. The job ends with one line per seed and succeeds only if all pass.
+Worker JSON events retain their seed and remain machine-readable. Other
+log lines start with `[seed N]`. A failed or crashed seed leaves the others
+running. The pack summarizes every seed and succeeds when all workers exit
+cleanly and each has a published terminal result. Read worker records for
+recount details and pack records for the final status of each process.
 
 `--resume` works on the whole job. Seeds with a published result are kept,
-including failed gates. Unfinished seeds continue from their last verified
-save, or start over if they had none. If every remaining seed failed its gate,
-there is nothing to resume.
+including failed gates. A marker that fails validation against its provenance
+blocks restart of that seed and requires inspection. Unfinished seeds continue
+from their last verified save, or start over if they had none. If every
+remaining seed failed its gate, there is nothing to resume.
 
 The three seeds count as replicates in the same way as separate jobs. See
 [Count seeds after parallel runs](#count-seeds-after-parallel-runs).
@@ -232,6 +267,43 @@ cores, so each seed can run slower than it would alone. The time limit is
 72 hours to allow for that. Compare the steps per second and peak memory of a
 packed `--quick-test` with a single one before starting full runs. Swimmer
 screens have no pass or fail and cannot be packed.
+
+### Benchmark two land seeds
+
+Use a fresh output directory in a Linux source checkout with the training
+and Batch dependencies. The optional local benchmark runs four Hold quick tests.
+It runs each seed alone, then both concurrently, using separate log trees
+and in-memory storage. It never connects to Google Cloud.
+
+```sh
+python -m deploy.batch.benchmark --local ./trial --species allosaurus_fragilis --seeds 42 60
+python -m deploy.batch.benchmark --compare ./trial/measurements.json
+```
+
+The local timings approximate VM hours using process elapsed time. They omit VM
+startup, deletion and network transfers. CPU seconds include descendants. Peak
+memory samples the sum of resident memory every 100 ms, which can double-count
+shared pages and miss short spikes. For cloud measurements use the same JSON
+shape with observed VM and task durations, resource peaks and per-seed outcomes.
+Use each seed's recipe digest and compare matching budgets on the same VM type.
+A verified failed gate is a measured result. A missing publication, changed
+outcome, timeout risk, memory overrun or lack of savings raises an alarm and
+returns a nonzero exit code. Compare repeated trials before adopting packing.
+
+The measurements file contains `singles` (two VM records) and `packed`
+(one VM record). Each record supplies `species`, `budget`, `machine`,
+`vm_seconds`, `task_seconds`, `cpu_seconds`, `peak_mib`, `memory_mib`,
+`timeout_seconds` and a `workers` list. Each worker supplies `seed`,
+`recipe_sha256`, `steps`, `elapsed_seconds`, `execution`, `publication`
+and `science`, plus `clean_resets` when measured. Local runs compare
+against the quick-test time and memory limits. These limits are advisory.
+
+For each approved cloud comparison, run one arm at a time. Check the current
+job inventory with `python -m deploy.batch.benchmark --plan jobs.json`.
+Use a private JSON list such as `[{"state":"QUEUED","seeds":[42,60]}]`.
+Each submitted, allocated, scheduled, queued or running seed consumes one of
+nine slots. Held and terminal jobs consume none. This offline check requires
+two free slots. It neither reserves live capacity nor submits work.
 
 ## Run a swimmer
 
@@ -264,12 +336,16 @@ python -m deploy.batch.launch keuppia_levante --behavior recover \
   --checkpoint-path "hold/$RUN_ID/checkpoints/hold-20480.zip"
 ```
 
-During training each observed periodic backup contains just the latest
-completed PPO archive. `--resume` continues from it with the remaining
-budget. As in the notebook, the new segment reports its own training and
-screens. `batch.json` records the original settings and completed steps
-before recovery. `--checkpoint-every 0` disables intermediate saves and
-screens. A sealed retry republishes the finished run without training.
+Batch protects each completed screen together with its policy and raw
+evaluation traces. GCS links each incremental ZIP to the previous verified
+one, so retain the chain until publication. Drive reuses verified files.
+On `--resume`, the remaining decision budget and next evaluation boundary
+are measured from the original start, excluding any external warm start.
+The final report ranks every recovered and new screen together. Training
+and learning logs cover the latest segment. `batch.json` records the original
+settings, parent policy hash and each continuation. A sealed retry only
+finishes publication. `--checkpoint-every 0` disables intermediate saves
+and screens.
 
 Results go to `mesozoic-labs/logs/marine/<species>/<behavior>/<run_id>/`.
 Read `reports/summary.md` for the leading policy and `screen.json` for
@@ -280,10 +356,10 @@ job means the experiment and publication finished. Swimmer screens do
 not certify land stages or enter certification counts.
 
 At the default interval of 16,384 steps, full Hold produces 671 intermediate
-screens plus the final one. Jobs at or above the full Hold budget request a
-100 GiB balanced boot disk and a 96-hour limit. Check throughput, storage
+screens plus the final one. Jobs above 5,120 steps request a
+100 GiB balanced boot disk and default to 144 hours. Check throughput, storage
 growth and reporting time in a short run before committing to the full
-budget. The 8 GiB GCS recovery limit also applies to finished swimmer runs.
+budget. Large finished swimmer runs use the same recovery parts as land runs.
 
 ## Train land Recover, Locomotion and Follow Direction
 
@@ -415,3 +491,34 @@ For a live pilot, use one species and the default recovery settings.
    actual charges before running two jobs together or packing seeds. Seven
    concurrent workers require at least 28 regional vCPUs. Budget alerts do
    not stop jobs.
+
+## Freeze an anatomical Hold comparison
+
+For a planned comparison, publish from a clean copy of the official main
+branch. The publisher checks main again after the smoke test. Set
+`BATCH_RELEASE_FILE` to a fresh absolute path outside the checkout to
+record the tested revision and image digest. Keep the receipt and manifest
+outside Git. The operator needs the matching training dependencies.
+
+```sh
+export BATCH_RELEASE_FILE="$HOME/hold-release.json"
+IMAGE_DIGEST=$(deploy/batch/publish.sh)
+export IMAGE_DIGEST
+python -m deploy.batch.campaign "$HOME/hold.json" --receipt "$BATCH_RELEASE_FILE"
+python -m deploy.batch.launch allosaurus_fragilis --seed 42 --campaign "$HOME/hold.json"
+```
+
+The final command previews one seed. Creating the manifest does not
+schedule any work. The default matrix uses all nine species at seeds
+42, 60 and 80. Use `--seeds` on the manifest command to choose another set.
+The comparison fixes both save and evaluation frequency at 50,000.
+Standalone launches retain the CLI and notebook defaults.
+
+The launcher checks all recipes, including reset panels, budgets and model
+fingerprints. Each worker checks its own recipe before opening storage.
+Replacements inherit the original recipe. Land results carry a sealed
+`hold_campaign.json` and swimmers carry their cohort in `batch.json`.
+Land worker recounts include only matching cohort records. For a manual
+recount pass `--cohort` with the archived cohort hash. Without this flag,
+only standalone results are included. The archived seed and recipe hash must
+match their entry in the sealed campaign matrix.

@@ -511,3 +511,43 @@ def test_hold_endurance_replays_selected_bytes_after_ranking(tmp_path, species, 
     assert "20 s Hold diagnostic" in (reports / "summary.md").read_text()
     with pytest.raises(ValueError, match="changed since screening"):
         publish_endurance(tmp_path, task, {**selected, "checkpoint_sha256": "0" * 64}, [9001], allow_plant_change=False)
+
+
+@pytest.mark.parametrize("species", train_marine.SPECIES)
+def test_swimmer_ledger_flushes_bounded_blocks_before_screen_and_at_exit(tmp_path, monkeypatch, species):
+    import stable_baselines3 as sb3
+
+    from environments.shared import file_io
+    from examples.shared import swim_saturation
+
+    writes = []
+    atomic = file_io.atomic_write_chunks
+
+    def capture(path, chunks):
+        atomic(path, chunks)
+        if path.name == "training.csv":
+            with path.open(newline="") as stream:
+                writes.append(list(csv.DictReader(stream)))
+
+    def learn(self, *, callback, **kwargs):
+        for i in range(1, 68):
+            self.env.envs[0].unwrapped.on_episode(
+                {"seed": i, "passed": True, "actions": [[0] * 4], "samples": [{}, {}]}
+            )
+            if i == 66:
+                callback.on_checkpoint(tmp_path / "policy.zip", i)
+        raise InterruptedError
+
+    def checkpoint(path, step):
+        assert len(writes[-1]) == step
+
+    monkeypatch.setattr(file_io, "atomic_write_chunks", capture)
+    monkeypatch.setattr(sb3.PPO, "learn", learn)
+    monkeypatch.setattr(train_marine, "summarize_motion", lambda trace: {"seed": trace["seed"], "passed": True})
+    monkeypatch.setattr(swim_saturation, "episode_saturation", lambda *args: {})
+    with pytest.raises(InterruptedError):
+        train_marine.train(tmp_path, 100, 42, task=train_marine.Task(species), on_checkpoint=checkpoint)
+    assert [len(rows) for rows in writes] == [64, 66, 67]
+    for i, row in enumerate(writes[-1], 1):
+        assert row["episode"] == row["seed"] == row["total_decisions"] == str(i)
+        assert row["passed"] == "1"

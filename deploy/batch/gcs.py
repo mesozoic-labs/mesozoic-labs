@@ -6,24 +6,16 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import ZIP_DEFLATED, ZipFile
 
-from environments.shared.file_io import read_json_object
+from environments.shared.file_io import read_json_object, sha256_hex
 from environments.shared.run_layout import DEFAULT_MANIFEST_NAME, PUBLICATION_DIRNAME, REPORTS_DIRNAME
 
+from . import timing
 from .archives import unpack_run
 from .recipe import MAX_ARCHIVE_BYTES, valid_run_name
-from .storage import checkpoint_file, run_files
+from .storage import checkpoint_files, run_files
 
 ROOT = "mesozoic-labs"
 MANIFEST = f"{PUBLICATION_DIRNAME}/{DEFAULT_MANIFEST_NAME}"
-
-
-def _warn_oversize(step, final):
-    action = (
-        "Publishing files directly. If interrupted after any file uploads, start with a fresh run ID."
-        if final
-        else "Training continues. Recovery requires a previous verified snapshot or a fresh run ID."
-    )
-    print(f"WARNING: Skipped oversized GCS recovery ZIP at {step:,} steps. {action}", flush=True)
 
 
 def archives(bucket, tree):
@@ -51,8 +43,10 @@ class GCSStorage:
         self.target = identity["tree"]
         self.final_only = final_only
         self.marker = marker
+        self.previous_screen = None
         self.recovery = f"{ROOT}/recovery/{self.target}/{self.run.name}/"
         self.prefix = f"{ROOT}/logs/{self.target}/{self.run.name}/"
+        self.sealed_files = None
 
     def open(self, resume):
         if resume and self.final_only:
@@ -78,38 +72,85 @@ class GCSStorage:
                 continue
             yield name, file
 
+    def _oversized(self, files, step, final):
+        if final:
+            from . import sealed
+
+            self.sealed_files = sealed.save(self, files, step, MAX_ARCHIVE_BYTES)
+        else:
+            print(
+                f"WARNING: Skipped oversized GCS recovery ZIP at {step:,} steps. "
+                "Training continues. Recovery requires a previous verified snapshot or a fresh run ID.",
+                flush=True,
+            )
+
     def snapshot(self, step, final=False, *, checkpoint=None):
         if self.final_only:
             return
         files = (
-            list(self._snapshot_files(final)) if checkpoint is None else [checkpoint_file(self.run, checkpoint, final)]
+            list(self._snapshot_files(final))
+            if checkpoint is None
+            else list(checkpoint_files(self.run, checkpoint, final))
         )
         if not files:
             raise ValueError("Cannot snapshot an empty run")
         # Avoid compressing a multi-GiB tree that cannot be restored, especially
         # on every subsequent save. A later save can fit again after pruning.
         if sum(file.stat().st_size for _, file in files) > MAX_ARCHIVE_BYTES:
-            _warn_oversize(step, final)
+            self._oversized(files, step, final)
             return
         with TemporaryDirectory() as tmp:
             path = Path(tmp) / "snapshot.zip"
             with ZipFile(path, "w", compression=ZIP_DEFLATED, compresslevel=1) as archive:
-                archive.comment = json.dumps(dict(identity=self.identity, step=step, final=final)).encode()
+                record = dict(identity=self.identity, step=step, final=final)
+                if checkpoint is not None:
+                    record["previous_screen"] = self.previous_screen
+                archive.comment = json.dumps(record).encode()
                 for name, file in files:
                     archive.write(file, name)
             size = path.stat().st_size
             if size > MAX_ARCHIVE_BYTES or sum(item.file_size for item in archive.filelist) > MAX_ARCHIVE_BYTES:
-                _warn_oversize(step, final)
+                self._oversized(files, step, final)
                 return
-            self.client.upload(f"{self.recovery}{time.time_ns()}-{step}.zip", path)
+            name = f"{self.recovery}{time.time_ns()}-{step}.zip"
+            self.client.upload(name, path)
+            if checkpoint is not None:
+                self.previous_screen = (name, sha256_hex(path))
             print(f"Verified GCS snapshot at {step:,} steps ({size:,} bytes)", flush=True)
+            return True
+
+    def _restore_screens(self, entries, entry, path, folder, record):
+        """Follow only the verified ancestry of the restored screen, never a discarded branch."""
+        self.previous_screen = (entry["name"], sha256_hex(path))
+        by_name = {e["name"]: e for e in entries}
+        while record["previous_screen"] is not None:
+            name, digest = record["previous_screen"]
+            item = by_name.get(name)
+            if not item or int(item["size"]) > MAX_ARCHIVE_BYTES or item.get("metadata", {}).get("sha256") != digest:
+                raise ValueError("Missing or mismatched swimmer evidence")
+            self.client.download(item, path)
+            _, comment = unpack_run(path, folder, include=lambda p: p.parts[0] == "checkpoints")
+            parent = json.loads(comment)
+            if parent["identity"] != self.identity or parent["final"] or not 0 < parent["step"] < record["step"]:
+                raise ValueError("Invalid swimmer evidence chain")
+            record = parent
 
     def restore(self):
         if self.run.exists():
             raise FileExistsError("Restore requires an empty local run directory")
         self.run.parent.mkdir(parents=True, exist_ok=True)
         entries = self.client.list(self.recovery)
+        seals = [entry for entry in entries if entry["name"].startswith(self.recovery + "sealed-")]
+        if seals:
+            from . import sealed
+
+            if len(seals) != 1:
+                raise RuntimeError("Conflicting sealed inventories")
+            step, self.sealed_files = sealed.restore(self, entries, seals[0], MAX_ARCHIVE_BYTES)
+            return step, True
         for entry in sorted(entries, key=lambda item: item["name"], reverse=True):
+            if not entry["name"].endswith(".zip"):
+                continue
             with TemporaryDirectory(dir=self.run.parent) as tmp:
                 path = Path(tmp) / "snapshot.zip"
                 folder = Path(tmp) / "run"
@@ -136,14 +177,21 @@ class GCSStorage:
                 # of immutable files that were already staged for publication.
                 if not record["final"] and self.client.list(self.prefix):
                     raise RuntimeError("Partial upload without a sealed snapshot. Start with a fresh run ID.")
+                if "previous_screen" in record:
+                    self._restore_screens(entries, entry, path, folder, record)
                 folder.rename(self.run)
                 return record["step"], record["final"]
         raise RuntimeError("No verified recovery snapshot available. Start with a fresh run ID.")
 
+    @timing.timed_publication
     def publish(self):
+        from . import sealed
+
         files = dict(run_files(self.run))
         if self.marker not in files:
             raise ValueError("Cannot publish an unsealed run")
+        if self.sealed_files is not None and sealed.inventory(files.items()) != self.sealed_files:
+            raise ValueError("Local output differs from the sealed inventory")
         marker = files.pop(self.marker)
         pending = {item["name"].removeprefix(self.prefix): item for item in self.client.list(self.prefix)}
         if pending.keys() - files.keys():

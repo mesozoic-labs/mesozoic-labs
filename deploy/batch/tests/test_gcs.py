@@ -11,6 +11,7 @@ from deploy.batch import gcs, parents, worker
 from deploy.batch.recipe import destination
 from deploy.batch.storage import run_files
 from deploy.batch.tests.fake_bucket import FakeBucket
+from environments.shared.notebook_runtime import CurriculumHalt
 from environments.shared.reporting.media_runtime import MEDIA_STATUS_SCHEMA
 from environments.shared.result_bundle import initialize_result_bundle, record_trunk_run, write_artifact_manifest
 from environments.shared.scripts.run_report import write_run_report
@@ -71,11 +72,10 @@ def test_final_only_mirrors_failed_run_once_with_manifest_last(tmp_path, monkeyp
             session.storage.snapshot(step)
             assert not bucket.data
         write_artifact_manifest(run, status="failed")
-        raise RuntimeError("failed gate")
+        raise CurriculumHalt("failed gate")
 
     monkeypatch.setattr(worker.WorkerSession, "run", fail_gate)
-    with pytest.raises(RuntimeError, match="failed gate"):
-        worker.run(bucket, None, **OPTIONS, final_only=True)
+    worker.run(bucket, None, **OPTIONS, final_only=True)
     assert bucket.data == {PREFIX + name: file.read_bytes() for name, file in run_files(run)}
     assert list(bucket.data)[-1] == PREFIX + gcs.MANIFEST
     assert list(gcs.archives(bucket, TREE)) == ["trial"]
@@ -84,7 +84,11 @@ def test_final_only_mirrors_failed_run_once_with_manifest_last(tmp_path, monkeyp
             gcs.GCSStorage(bucket, run, IDENTITY).open(resume)
 
 
-def test_resume_during_publication_does_not_retrain_or_rewrite(tmp_path, monkeypatch):
+@pytest.mark.parametrize("sharded", [False, True])
+def test_resume_during_publication_does_not_retrain_or_rewrite(tmp_path, monkeypatch, sharded):
+    if sharded:
+        monkeypatch.setattr(gcs, "MAX_ARCHIVE_BYTES", 512)
+
     bucket = FakeBucket()
     root = tmp_path / "original"
     monkeypatch.setattr(worker, "training_logs_root", lambda: root)
@@ -104,7 +108,10 @@ def test_resume_during_publication_does_not_retrain_or_rewrite(tmp_path, monkeyp
     expected = {PREFIX + name: path.read_bytes() for name, path in run_files(root / TREE / "trial")}
     root = tmp_path / "fresh"
     monkeypatch.setattr(worker.WorkerSession, "run", Mock(side_effect=AssertionError("retrained")))
+    phases = []
+    monkeypatch.setattr(worker.Clock, "event", lambda clock, phase, **_: phases.append(phase))
     worker.run(bucket, None, **OPTIONS, resume=True)
+    assert phases == ["verifying", "verified", "publishing", "published"]
     assert {key: data for key, data in bucket.data.items() if key.startswith(PREFIX)} == expected
     assert list(bucket.data)[-1] == PREFIX + gcs.MANIFEST
 

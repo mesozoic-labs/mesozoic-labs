@@ -152,6 +152,7 @@ class TrainingSession:
 
     # A managed worker can reserve a fresh directory before the trainer starts.
     swimmer_output: Path | None = None
+    swimmer_resume_steps = 0
 
     def __init__(self, repo_root: Path, *, in_colab: bool = False, display_inline: bool = True):
         self.repo_root = repo_root
@@ -505,6 +506,7 @@ class TrainingSession:
                 in_colab=self.in_colab,
                 on_progress=self.progress_for(stage.id),
                 output=self.swimmer_output,
+                resume_steps=self.swimmer_resume_steps,
             )
             if stage.budget:
                 progress = read_json_object(directory / "progress.json") or {}
