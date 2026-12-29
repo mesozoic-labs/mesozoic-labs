@@ -6,6 +6,7 @@ import pytest
 from environments.shared.config import load_stage_config
 from environments.shared.model_id import ModelId
 from environments.shared.plant_contract import current_plant_identity
+from environments.shared.reporting.stance_report import _actuator_pose_mapping
 from environments.shared.species_registry import env_class
 from environments.shared.task_fingerprint import stage_task_fingerprint
 
@@ -89,10 +90,13 @@ def test_authority_matches_a_scaled_policy_except_for_raw_command_costs(model, g
                 if limited.action_filter_cutoff_hz == 0:
                     assert info["filtered_action_delta"] == pytest.approx(gain**2 * info["action_delta"])
             last = value
-    limited.reset(seed=3)
-    limited.step(np.full(limited.model.nu, 2.0))
-    expected = limited._scale_action(np.full(limited.model.nu, gain))
-    np.testing.assert_array_equal(limited.data.ctrl, expected)
+    mapping = _actuator_pose_mapping(limited)
+    for sign, key in ((-1, "action_negative_ctrl"), (1, "action_positive_ctrl")):
+        limited.reset(seed=3)
+        limited.step(np.full(limited.model.nu, 2.0 * sign))
+        expected = limited._scale_action(np.full(limited.model.nu, gain * sign))
+        np.testing.assert_array_equal(limited.data.ctrl, expected)
+        np.testing.assert_array_equal([row[key] for row in mapping], expected)
     limited.close()
     reference.close()
 

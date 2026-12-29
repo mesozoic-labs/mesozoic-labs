@@ -244,13 +244,18 @@ def _train(root: Path, monkeypatch, *, additions: bool, symmetry: bool = False) 
     # The three hold-option reward keys joined DiagnosticsCallback.REWARD_KEYS with the LTSB recipe (the
     # stance-landing decision of 2026-11-06); the hold trained here pays none of them (above), so neither run records
     # them, as before they were listed.  The same holds for the velociraptor's neck term, which no T. rex env emits.
+    # This recipe predates the Hold work cost. Diagnostics reserves both columns even when the cost is off.
+    monkeypatch.setattr(
+        DiagnosticsCallback, "INFO_KEYS", [k for k in DiagnosticsCallback.INFO_KEYS if k != "hold_work_j"]
+    )
     monkeypatch.setattr(
         DiagnosticsCallback,
         "REWARD_KEYS",
         [
             key
             for key in DiagnosticsCallback.REWARD_KEYS
-            if key not in LTSB_REWARD_KEYS and key not in (NECK_HOME_POSE_REWARD_KEY, "reward_termination")
+            if key not in LTSB_REWARD_KEYS
+            and key not in (NECK_HOME_POSE_REWARD_KEY, "reward_termination", "reward_hold_work")
         ],
     )
     if not additions:

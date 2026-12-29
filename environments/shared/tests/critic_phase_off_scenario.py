@@ -62,6 +62,9 @@ def pre_landing_stance(configs: dict[Any, Any]) -> None:
     0.5 / 0.10, stock PPO and the collapse reference 3766.6.  The golden was written at 4c9d5e9b, before it, and on a
     tree before it this changes nothing (test_critic_phase.py pins the pre-landing recipe and each plant's task fingerprint)."""
     stance = configs[1]
+    # The archived policy had full command authority and no work penalty.
+    stance["env_kwargs"].pop("hold_command_scale", None)
+    stance["env_kwargs"].pop("hold_work_weight", None)
     for key in LTSB_ENV_KEYS:
         stance["env_kwargs"].pop(key, None)
     # Restore the settled-width target from before MST-1 Arm M.

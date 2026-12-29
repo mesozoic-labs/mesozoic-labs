@@ -2000,21 +2000,28 @@ def test_a_real_evaluation_records_each_models_pads_and_leg_dc(model_id, tmp_pat
 
 def test_a_held_left_ankle_offset_reads_as_a_negative_left_minus_right_ankle_dc(tmp_path, monkeypatch):
     """Run A's sign (left ankle -0.063 action units below the right): the T. rex, through the real env, in degrees."""
-    callback, data, _traces, _settle, _hook = _real_evaluation(
-        TYRANNOSAURUS_REX, tmp_path, monkeypatch, action=np.eye(15)[10] * -0.063, episodes=1
+    from environments.shared.config import load_stage_config
+    from environments.shared.species_registry import env_class
+
+    # Preserve the original physical offset while exercising the live task's command scale.
+    kwargs = load_stage_config(TYRANNOSAURUS_REX, "hold")["env_kwargs"]
+    command = -0.063 / kwargs["hold_command_scale"]
+    callback, data, traces, settle, _hook = _real_evaluation(
+        TYRANNOSAURUS_REX, tmp_path, monkeypatch, action=np.eye(15)[10] * command, episodes=1
     )
     pair = {pair.key: pair for pair in callback.leg_dc_pairs}["leg_dc_l_minus_r_ankle_deg"]
     assert (pair.left, pair.right, pair.left_sign, pair.right_sign) == (10, 6, 1.0, 1.0)
     # The residual map below home: -0.063 of the span from the home control down to the range's minimum, in radians.
-    from environments.shared.config import load_stage_config
-    from environments.shared.species_registry import env_class
-
-    env = env_class(TYRANNOSAURUS_REX)(**load_stage_config(TYRANNOSAURUS_REX, "hold")["env_kwargs"])
+    env = env_class(TYRANNOSAURUS_REX)(**kwargs)
     try:
-        span = float(env.unwrapped._home_ctrl[10] - env.unwrapped.model.actuator_ctrlrange[10, 0])
+        home = float(env.unwrapped._home_ctrl[10])
+        span = home - float(env.unwrapped.model.actuator_ctrlrange[10, 0])
     finally:
         env.close()
     # The held action is float32, as a policy's is: 1e-5 degrees covers its rounding.
+    assert data["action_dc_per_actuator"][0, 10] == pytest.approx(command)
+    applied = math.degrees(traces[0].ctrl[settle:, 10].mean() - home)
+    assert data["leg_dc_l_minus_r_ankle_deg"][0] == pytest.approx(applied, abs=1e-5)
     assert data["leg_dc_l_minus_r_ankle_deg"][0] == pytest.approx(math.degrees(-0.063 * span), abs=1e-5)
     assert data["leg_dc_l_minus_r_ankle_deg"][0] < -3.0  # about run A's -3.2 degrees
     assert data["leg_dc_l_minus_r_knee_deg"][0] == 0.0

@@ -187,10 +187,12 @@ PORTABLE_PREFIX: tuple[str, ...] = ("reward", "terminated", "truncated", "info_k
 COMPONENTS: tuple[str, ...] = ("reward", "flags", "info", "observation", "reset")
 
 #: Settings a stage had at its capture and has changed since, by (model, stage): replay restores them for both the
-#: rollout and its task digest, which keeps the recorded evidence frozen. No stage needs one now. The Velociraptor
-#: Hold had three, for its settling impact threshold and its leg home-pose term, until its plant moved to physics r7
-#: and the stage got a capture of its own.
-CAPTURE_OVERRIDES: dict[tuple[ModelId, str], dict[str, float | str | None]] = {}
+#: rollout and its task digest, which keeps the recorded evidence frozen. The T. rex r13 and Velociraptor r7
+#: Hold captures predate the smaller command range and the absolute work penalty.
+CAPTURE_OVERRIDES: dict[tuple[ModelId, str], dict[str, float | str | None]] = {
+    (ModelId(species, "anatomical"), "hold"): {"hold_command_scale": 1.0, "hold_work_weight": 0.0}
+    for species in ("tyrannosaurus_rex", "velociraptor_mongoliensis")
+}
 
 #: Every command-free stage of the manifest: each model's hold stage, and its recover stage where one is declared.
 CAPTURE_SPECS: tuple[tuple[ModelId, str], ...] = (

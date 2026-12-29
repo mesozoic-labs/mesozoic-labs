@@ -331,7 +331,8 @@ NOSEDIVE_ANKLE_OFFSET = -0.05
 
 @pytest.fixture(scope="module")
 def nosedive_episode():
-    env = make_env(TYRANNOSAURUS_REX)
+    # The scripted probe applied the full -0.05 ankle offset before filtering.
+    env = make_env(TYRANNOSAURUS_REX, hold_command_scale=1.0)
     try:
         morphology, layout = _layout(env, TYRANNOSAURUS_REX)
         trace, _rows = _episode(env, TYRANNOSAURUS_REX, steps=600, morphology=morphology, offset=NOSEDIVE_ANKLE_OFFSET)

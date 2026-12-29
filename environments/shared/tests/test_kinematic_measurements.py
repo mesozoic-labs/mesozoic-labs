@@ -57,7 +57,8 @@ def test_action_differences_and_positions_share_the_control_clock(model_id, stag
             )
             assert info["filtered_action_delta"] != info["clipped_action_delta"]
         else:
-            assert info["filtered_action_delta"] == pytest.approx(env.model.nu * alpha**2)
+            # The unit jump is scaled before filtering. The raw jump above stays unchanged.
+            assert info["filtered_action_delta"] == pytest.approx(env.model.nu * (env.hold_command_scale * alpha) ** 2)
         env.reset(seed=3042)
         *_, info = env.step(action)
         assert "clipped_action_delta" not in info and "filtered_action_delta" not in info

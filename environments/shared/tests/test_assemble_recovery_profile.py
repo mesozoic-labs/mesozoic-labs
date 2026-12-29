@@ -72,7 +72,10 @@ EDITED_SINCE_MEASUREMENT = {
     # T. rex, while one foot is inside the other). The code is identical, and Compsognathus draws nothing there.
     # 2026-12-24. Docstring only: _reward_with_command_tracking no longer gives the range of the models' windows,
     # which had gone stale. The code is identical, and neither recover stage has a moving command.
-    "environments/shared/base_env.py": "a8baa4534fab6b4690e5d98b113526cae0f203c0dc67ebba04502c3ac53daaee",
+    # Only anatomical T. rex and Velociraptor Hold opt into command scaling and actuator work.
+    # Both Compsognathus models retain scale 1 and work weight 0, preserving the controls and rewards
+    # used for calibration. Both committed profiles still reassemble byte for byte.
+    "environments/shared/base_env.py": "767e8d2412303f46a6d8dc99ecaf95fa09873887bc4b303c814f6ec24a26ad12",
     # Decision D-D62: the species reward reads BaseDinoEnv's forward reference and drift anchor, which under the
     # recover stage's command_mode "none" are the spawn arrays it read before (the same golden proves it).
     # The shared gyro helper reports the same root channels without changing the simulated motion.

@@ -246,8 +246,9 @@ def leg_dc_degrees(
 ) -> dict[str, float]:
     """Left-minus-right and optional mean target offsets about the leftward axis.
 
-    Scale the mean action once. For a nonlinear residual map its target can
-    differ from the mean of the applied controls in the Hold report.
+    Apply the Hold command scale to the raw policy mean before mapping it
+    to joint targets. Filtering and a nonlinear residual map can make this
+    target differ from the mean of the applied controls in the Hold report.
     """
     from .gait.balance_telemetry import mirror_even_key
 
@@ -260,7 +261,8 @@ def leg_dc_degrees(
     dc = np.asarray(action_dc, dtype=np.float64).reshape(-1)
     if dc.size != int(unwrapped.model.nu) or not np.isfinite(dc).all():
         return out
-    target = np.asarray(unwrapped._scale_action(dc), dtype=np.float64).reshape(-1)
+    command = dc * getattr(unwrapped, "hold_command_scale", 1.0)
+    target = np.asarray(unwrapped._scale_action(command), dtype=np.float64).reshape(-1)
     home = np.asarray(unwrapped._scale_action(np.zeros_like(dc)), dtype=np.float64).reshape(-1)
     offset = target - home
     for pair in pairs:

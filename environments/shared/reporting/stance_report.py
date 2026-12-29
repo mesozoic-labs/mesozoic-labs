@@ -446,7 +446,7 @@ def _actuator_joint_names(env: Any) -> list[str]:
 def _actuator_pose_mapping(env: Any) -> list[dict[str, Any]]:
     """Per actuator, separate action origin, home control, and home pose.
 
-    Returns the physical control at normalized actions -1, 0, and +1, the
+    Returns the steady control at normalized policy actions -1, 0, and +1, the
     named home keyframe's control target, and the joint pose in that keyframe.
     These are deliberately distinct: T-Rex maps residuals piecewise around
     ``key_ctrl['home']``, while its ankles use an intentional control preload
@@ -472,8 +472,11 @@ def _actuator_pose_mapping(env: Any) -> list[dict[str, Any]]:
         unwrapped = env.unwrapped
         model = unwrapped.model
         action_shape = tuple(unwrapped.action_space.shape)
+        # A held command reaches this residual once the filter has settled.
+        # ctrl_min and ctrl_max below still describe the full physical range.
+        limit = getattr(unwrapped, "hold_command_scale", 1.0)
         negative_ctrl = np.asarray(
-            unwrapped._scale_action(-np.ones(action_shape, dtype=np.float64)),
+            unwrapped._scale_action(np.full(action_shape, -limit, dtype=np.float64)),
             dtype=np.float64,
         ).ravel()
         action_zero_ctrl = np.asarray(
@@ -481,7 +484,7 @@ def _actuator_pose_mapping(env: Any) -> list[dict[str, Any]]:
             dtype=np.float64,
         ).ravel()
         positive_ctrl = np.asarray(
-            unwrapped._scale_action(np.ones(action_shape, dtype=np.float64)),
+            unwrapped._scale_action(np.full(action_shape, limit, dtype=np.float64)),
             dtype=np.float64,
         ).ravel()
         if any(values.shape != (model.nu,) for values in (negative_ctrl, action_zero_ctrl, positive_ctrl)):
