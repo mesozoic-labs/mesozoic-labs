@@ -67,7 +67,7 @@ def rollout(hold_kwargs):
             env.close()
 
 
-def _bytes(value) -> bytes:
+def _bytes(value: float) -> bytes:
     return np.float64(value).tobytes()
 
 
