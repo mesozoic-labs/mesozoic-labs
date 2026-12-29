@@ -670,7 +670,8 @@ class TestPortedStanceTerms:
             if switch != "tracking_progress_fraction"
             for name in kwargs
         }
-        assert names == {
+        hold_only = {"hold_command_scale", "hold_work_weight"}
+        assert names == hold_only | {
             "tail_home_pose_weight",
             "tail_home_pose_tolerance",
             "neck_home_pose_weight",
@@ -682,10 +683,13 @@ class TestPortedStanceTerms:
             "airborne_substep_weight",
         }
         assert names <= set(stage_task_fingerprint(model_id, "hold")["env"])
-        # The locomote stage pays them only through its stand block (decision D-D62): its [env] leaves each weight at
+        # Hold authority and work pricing must not carry into the walk's stand block.
+        walk = stage_task_fingerprint(model_id, "locomote")
+        assert hold_only.isdisjoint(walk["env"])
+        names -= hold_only
+        # The locomote stage pays the rest through its stand block (decision D-D62): its [env] leaves each weight at
         # 0, and the block turns them on, so every kwarg they list is hashed there too.  A stage that left them off
         # would hash none (test_walk_command_mechanism.py covers the rule).
-        walk = stage_task_fingerprint(model_id, "locomote")
         assert names <= set(walk["env"]), "the stand block turns the options on in the locomote stage"
         assert {name: walk["env"][name] for name in names if name.endswith("_weight")} == dict.fromkeys(
             ("tail_home_pose_weight", "neck_home_pose_weight", "floor_impact_weight", "airborne_substep_weight"), 0.0
@@ -744,9 +748,12 @@ class TestSettlingImpacts:
                 if speed is not None:
                     env.set_direction(env._heading(), speed)
             rng = np.random.default_rng(52600 + 9042)
+            # Keep the same physical perturbation when Hold scales the policy's command.
+            # Otherwise this seed no longer crosses the impact threshold during settling.
+            sigma = 0.05 / current.hold_command_scale
             cost = 0.0
             for i in range(120):
-                action = rng.normal(0, 0.05, current.action_space.shape).astype(np.float32)
+                action = rng.normal(0, sigma, current.action_space.shape).astype(np.float32)
                 obs, reward, term, trunc, info = current.step(action)
                 old_obs, old_reward, old_term, old_trunc, old = original.step(action)
                 assert np.array_equal(obs, old_obs)
