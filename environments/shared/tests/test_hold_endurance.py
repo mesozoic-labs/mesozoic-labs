@@ -87,7 +87,11 @@ def panels(monkeypatch):
                 {
                     "seed": kw["seed"] + i,
                     "reached_horizon": not policy,
-                    "biped_hold": {"action_alternating_rms": 0.1 if policy else 0.0},
+                    "biped_hold": {
+                        "action_alternating_rms": 0.1 if policy else 0.0,
+                        "action_oscillation_rms": 0.2 if policy else 0.0,
+                        "action_dominant_hz": 5.35 if policy else float("nan"),
+                    },
                 }
             )
         return {"episodes": episodes, "stance_metrics": metrics}
@@ -134,6 +138,8 @@ def test_endurance_stays_bound_to_publication_and_never_issues_a_verdict(tmp_pat
     assert first["window_displacement_m"] is None and first["over_drift_limit"] is None
     assert partial["over_drift_limit"] and not partial["reached_horizon"]
     assert partial["action_alternating_rms"] == 0.1
+    assert partial["action_oscillation_rms"] == 0.2 and partial["action_dominant_hz"] == 5.35
+    assert ref["action_oscillation_rms"] == 0 and ref["action_dominant_hz"] is None
     assert ref["role"] == "zero_action" and ref["over_drift_limit"] is False
     summary = target.with_suffix(".txt").read_text()
     assert "6/6 over 50.00 mm" in summary and "Zero action 12/12 full" in summary

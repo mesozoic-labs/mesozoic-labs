@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Sequence
 import numpy as np
 from numpy.lib.stride_tricks import sliding_window_view
 
-from ..action_statistics import OSCILLATION_FIELDS, action_oscillation
+from ..action_statistics import OSCILLATION_FIELDS, SPECTRUM_FIELDS, action_oscillation, action_spectrum
 from .constants import LOAD_WINDOW_S
 from .events import down_mask, steps_for
 from .reductions import NAN, check_settle, finite_max
@@ -54,7 +54,17 @@ def _leg_fields(labels: Sequence[str]) -> tuple[str, ...]:
     )
 
 
-HOLD_WINDOW_FIELDS = _COMMON_FIELDS + _leg_fields(_BIPED + _QUADRUPED) + _PAIR_FIELDS + _PRESSURE_FIELDS
+# The panel can also report work and path when it measures quiet Hold. The
+# training ledger already records path in body_telemetry, so keep these out
+# of hold_window_fields(), which selects that ledger's columns.
+HOLD_WINDOW_FIELDS = (
+    _COMMON_FIELDS
+    + _leg_fields(_BIPED + _QUADRUPED)
+    + _PAIR_FIELDS
+    + _PRESSURE_FIELDS
+    + SPECTRUM_FIELDS
+    + ("hold_work_j", "window_path_length_m")
+)
 
 
 def hold_window_fields(labels: Sequence[str], box_labels: Sequence[str]) -> tuple[str, ...]:
@@ -65,7 +75,7 @@ def hold_window_fields(labels: Sequence[str], box_labels: Sequence[str]) -> tupl
         fields = _COMMON_FIELDS + _leg_fields(_QUADRUPED) + _PAIR_FIELDS
     else:
         return ()
-    return fields + _PRESSURE_FIELDS if box_labels else fields
+    return fields + (_PRESSURE_FIELDS if box_labels else ()) + SPECTRUM_FIELDS
 
 
 def _load_windows(trace: "EpisodeTrace", settle: int, width: int, out: dict[str, float | str]) -> None:
@@ -119,6 +129,7 @@ def episode_hold_windows(trace: "EpisodeTrace", *, settle_steps: int) -> dict[st
     if trace.length - settle < width:
         return out
     out.update(action_oscillation(trace.action[settle:], steps_for(1.0, trace.dt)))
+    out.update(action_spectrum(trace.action[settle:], control_dt=trace.dt))
     _load_windows(trace, settle, width, out)
     if boxes.size:
         means = sliding_window_view(scores, width, axis=0).mean(axis=-1)

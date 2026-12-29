@@ -33,6 +33,8 @@ description = "Hold the stance against scheduled external pushes and recover fro
 # the per-foot pressure band. These terms begin paying at step 141.
 # Only an explicit clock experiment adds the settle phase to the critic.
 foot_contact_saturation_force = 350.0
+hold_work_weight = 0.0  # Leave corrective effort available under external pushes.
+hold_command_scale = 1.0
 stance_terms_gate = "settle"
 stance_width_weight = 0.1
 stance_width_reference = "settled"

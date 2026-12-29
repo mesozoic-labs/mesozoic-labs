@@ -178,6 +178,7 @@ class DiagnosticsCallback(_BaseCallback):
         "reward_drift",
         "reward_alive",
         "reward_energy",
+        "reward_hold_work",
         "reward_tail",
         "reward_posture",
         "reward_nosedive",
@@ -226,6 +227,7 @@ class DiagnosticsCallback(_BaseCallback):
         # (visualization.plot_diagnostics_graphs).
     ]
     INFO_KEYS = [
+        "hold_work_j",
         "forward_vel",
         "backward_vel",
         "pelvis_height",

@@ -1,4 +1,4 @@
-"""The statue survives PPO's initial exploration noise: the hold recipe sits at the noise cliff (2026-11-06; r7 2026-12-23).
+"""The statue survives PPO's initial exploration noise: the original full-authority recipe sits at the noise cliff (2026-11-06; r7 2026-12-23).
 
 Every velociraptor hold policy trained at SB3's default action std 1.0, where the
 stochastic policy's flight is the exploration noise: on the physics r4 statue,
@@ -26,8 +26,8 @@ most 5 of the first 12 (it keeps 2, seeds 3049 and 3050; at its 7/40 rate a
 12-episode block keeps 6 or more with probability 0.01) and sigma 0.20 on
 none of the first 5.  A plant change that moves the cliff down past 0.10, or up far
 enough that half the statue's episodes survive 0.15, fails here and moves
-``log_std_init`` with it.  The reward terms read no action noise into the
-trajectory, so the hold [env] as committed is rolled.
+``log_std_init`` with it.  The cliff is a property of the full-authority plant. Keep that control
+separate from the current Hold recipe, which halves the applied noise.
 """
 
 from __future__ import annotations
@@ -44,8 +44,11 @@ from environments.velociraptor_mongoliensis.anatomical.env import VelociraptorMo
 MODEL_ID = ModelId("velociraptor_mongoliensis", "anatomical")
 
 
-def _survivors(sigma: float, episodes: int) -> int:
-    env = VelociraptorMongoliensisAnatomicalEnv(**load_stage_config(MODEL_ID, "hold")["env_kwargs"])
+def _survivors(sigma: float, episodes: int, *, full_authority: bool = False) -> int:
+    kwargs = dict(load_stage_config(MODEL_ID, "hold")["env_kwargs"])
+    if full_authority:
+        kwargs["hold_command_scale"] = 1.0
+    env = VelociraptorMongoliensisAnatomicalEnv(**kwargs)
     survivors = 0
     try:
         for index in range(episodes):
@@ -75,5 +78,5 @@ def test_the_statue_survives_the_recipes_initial_exploration_noise(sigma, episod
 
 def test_the_cliff_is_where_the_recipe_was_set():
     """Past the cliff the statue falls: a plant change that moves it re-opens the start's sigma."""
-    assert _survivors(0.15, 12) <= 5
-    assert _survivors(0.20, 5) == 0
+    assert _survivors(0.15, 12, full_authority=True) <= 5
+    assert _survivors(0.20, 5, full_authority=True) == 0

@@ -135,6 +135,8 @@ class VelociraptorMongoliensisEnv(BaseDinoEnv):
     #: historical single-threshold task when replaying an older config.
     _SETTLE_IMPACT_SETTINGS = ("floor_impact_settle_threshold_bw", "floor_impact_settle_steps")
     OPT_IN_TASK_KWARGS = (
+        ("hold_work_weight", 0.0, ("hold_work_weight",)),
+        ("hold_command_scale", 1.0, ("hold_command_scale",)),
         ("tracking_progress_fraction", 0.0, ("tracking_progress_fraction",)),
         ("tail_home_pose_weight", 0.0, ("tail_home_pose_weight", "tail_home_pose_tolerance")),
         ("floor_impact_weight", 0.0, ("floor_impact_weight", "floor_impact_threshold_bw", *_SETTLE_IMPACT_SETTINGS)),
@@ -258,6 +260,8 @@ class VelociraptorMongoliensisEnv(BaseDinoEnv):
         floor_impact_settle_threshold_bw: float | None = None,
         floor_impact_settle_steps: int = 100,
         tracking_progress_fraction: float = 0.0,
+        hold_work_weight: float = 0.0,
+        hold_command_scale: float = 1.0,
     ):
         model_path = str(self.MODEL_PATH)
 
@@ -388,6 +392,8 @@ class VelociraptorMongoliensisEnv(BaseDinoEnv):
             command_mode=command_mode,
             command_config=command_config,
             tracking_progress_fraction=tracking_progress_fraction,
+            hold_work_weight=hold_work_weight,
+            hold_command_scale=hold_command_scale,
         )
 
         # Leg-pose target for the leg_home_pose term: the named home keyframe,
@@ -773,6 +779,9 @@ class VelociraptorMongoliensisEnv(BaseDinoEnv):
         # Jerk BEFORE smoothness: _reward_action_smoothness rotates the action
         # history, so calling it first would leave the jerk term reading this
         # step's own action as its first lag.
+        # Preserve the raw command costs when Hold reduces the applied target.
+        if self.hold_command_scale != 1.0 and self._substep_contact_step == self._step_count:
+            action = self._step_clipped_command
         reward_action_jerk, action_jerk = self._reward_action_jerk(action)
         info["action_jerk"] = action_jerk
         info["reward_action_jerk"] = reward_action_jerk
@@ -828,6 +837,8 @@ class VelociraptorMongoliensisEnv(BaseDinoEnv):
             total_reward += reward_floor_impact
         if self.airborne_substep_weight > 0.0:
             total_reward += reward_airborne_substeps
+        if self.hold_work_weight:
+            total_reward += self._hold_work_penalty(info, bilateral_support_quality, self._body_weight_n)
         info["reward_total"] = total_reward
 
         return total_reward, info

@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking changes to training and reporting
 
+- Anatomical T. rex and Velociraptor Hold now apply half the clipped command around home and charge
+  absolute actuator work during bilateral support. Start new Hold training runs. The new task fingerprints
+  prevent a same-stage resume from the previous settings. Saved unscaled tasks keep their original
+  dynamics. Recover and Locomote retain full command authority, so check their transitions before
+  promoting a new Hold checkpoint. See the [Hold measurements](docs/TRAINING_ARTIFACT_PRESENTATION.md#hold-effort-and-command-authority).
+
 - The anatomical Velociraptor has a new body, the evidence-based proportions of an adult the size of IGM 100/986 at life
   size (decision D-D86). It still weighs 15 kg and stands 0.44 m high at the hips, down from 0.55 m. Every Velociraptor
   checkpoint is refused, the certified Hold of run `20261215_160857` among them. Start a fresh Hold run, then train

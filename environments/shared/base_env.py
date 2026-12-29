@@ -345,6 +345,8 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
         observation_noise_std: Mapping[str, float] | None = None,
         observation_noise_eval: bool = False,
         tracking_progress_fraction: float = 0.0,
+        hold_work_weight: float = 0.0,
+        hold_command_scale: float = 1.0,
     ):
         super().__init__()
 
@@ -354,6 +356,13 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
         if tracking_progress_fraction and command_config is None:
             raise ValueError("tracking_progress_fraction requires live direction commands")
         self.tracking_progress_fraction = tracking_progress_fraction
+        self.hold_command_scale = self._reward_scalar(hold_command_scale, "hold_command_scale")
+        if not 0 < self.hold_command_scale <= 1:
+            raise ValueError("hold_command_scale must be in (0, 1]")
+        self.hold_work_weight = self._reward_scalar(hold_work_weight, "hold_work_weight")
+        if not np.isfinite(self.hold_work_weight) or self.hold_work_weight < 0:
+            raise ValueError("hold_work_weight must be finite and nonnegative")
+        self._hold_work_j = 0.0
 
         # Load MuJoCo model
         self.model = mujoco.MjModel.from_xml_path(model_path)
@@ -1414,7 +1423,7 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
         return int(np.count_nonzero(np.all(block <= CONTACT_THRESHOLD_N, axis=1)))
 
     def _accumulate_substep(self, substep: int) -> None:
-        """Species hook, called by :meth:`step` after every physics substep; a no-op here.
+        """Collect opt-in Hold work after every physics substep. Species overrides call super().
 
         ``substep`` counts from 0 within the control step, so an override
         resets its own per-step state at 0.  It reads ``model`` and
@@ -1424,6 +1433,29 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
         taking ``_substep_probe_hook``, the slot the floor-truth recorder
         and the validation probes own.
         """
+
+        if self.hold_work_weight:
+            # The force and velocity have the same MuJoCo evaluation phase. Sum
+            # magnitudes before reducing across actuators or integration steps.
+            if substep == 0:
+                self._hold_work_j = 0.0
+            power = self.data.actuator_force * self.data.actuator_velocity
+            self._hold_work_j += float(np.abs(power).sum()) * self.model.opt.timestep
+
+    def _hold_work_penalty(self, info: dict[str, float], support: float, body_weight_n: float) -> float:
+        """Price supported standing without adding a hidden clock to the critic.
+
+        Use the existing bilateral support quality. Its positive reward on both
+        Holds exceeds the maximum discount, so unloading a foot never improves
+        their combined score at fixed work. The step tag excludes stale work
+        after a reset or an out-of-band pose change.
+        """
+        work = self._hold_work_j if self._substep_contact_step == self._step_count else 0.0
+        home_height = float(self.model.key_qpos[self.home_keyframe_id, 2])
+        cost = self.hold_work_weight * work / (body_weight_n * home_height)
+        info["hold_work_j"] = work
+        info["reward_hold_work"] = -support * min(cost, 0.12)
+        return info["reward_hold_work"]
 
     def _aggregated_min_height(self, check_index: int, instantaneous: float) -> float:
         """MIN clearance of a ``_substep_height_checks`` entry across the last step.
@@ -2076,6 +2108,11 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
             # The heading the tracking yaw rate is measured from.
             self._heading_before = self._heading()
         clipped_command = self._step_clipped_command
+        # A task-local authority limit around home. The plant, policy action
+        # space and raw command costs keep their original units. Apply once,
+        # before seeding the filter on the first step or updating it later.
+        if self.hold_command_scale != 1.0:
+            action = self.hold_command_scale * clipped_command
         previous_filtered = self._action_filter_state
         if self.action_filter_cutoff_hz > 0.0:
             # Both the dynamics and the action-derived reward terms below
@@ -2224,7 +2261,7 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
         info["xy_displacement_m"] = float(np.linalg.norm(current_pos_2d - self._initial_pos_2d))
         info["control_dt_s"] = self.dt
         info["action_dim"] = clipped_command.size
-        filtered = action if self.action_filter_cutoff_hz > 0.0 else clipped_command
+        filtered = action if self.action_filter_cutoff_hz > 0.0 or self.hold_command_scale != 1.0 else clipped_command
         info["clipped_action_abs_mean"] = float(np.abs(clipped_command).mean())
         info["filtered_action_abs_mean"] = float(np.abs(filtered).mean())
         # Squared changes summed over actuators, before scaling or delay.
@@ -2232,7 +2269,9 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
         if self._step_count > 1 and self._previous_clipped_command is not None:
             clipped_change = clipped_command - self._previous_clipped_command
             info["clipped_action_delta"] = float(np.sum(clipped_change**2))
-            filtered_change = clipped_change if previous_filtered is None else filtered - previous_filtered
+            filtered_change = (
+                self.hold_command_scale * clipped_change if previous_filtered is None else filtered - previous_filtered
+            )
             info["filtered_action_delta"] = float(np.sum(filtered_change**2))
         self._previous_clipped_command = clipped_command
         if delay_fifo is not None:

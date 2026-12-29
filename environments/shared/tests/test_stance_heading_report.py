@@ -263,6 +263,7 @@ def test_sliding_diagnostics_survive_reporting_without_entering_the_gate(tmp_pat
     for output in (short, text):
         assert f"{family} Hold · sliding 1 s after settling (diagnostics only)" in output
         assert "Alternating action RMS" in output
+        assert "Full-window action RMS" in output
         assert ("Front pair imbalance" in output) == (len(labels) == 4)
         assert ("Rear pair imbalance" in output) == (len(labels) == 4)
         assert ("Pad CoP (half-lengths)" in output) == box and "seed 3042" in output
@@ -282,8 +283,9 @@ def test_sliding_diagnostics_survive_reporting_without_entering_the_gate(tmp_pat
         assert float(row["yaw_deg"]) == episode["yaw_deg"]
         assert row["lightest_foot_sliding"] == diag["lightest_foot_sliding"] in labels
         assert float(row["foot_load_share_sliding_min"]) == diag["foot_load_share_sliding_min"]
-        for metric in ("action_alternating_rms", "action_25hz_rms"):
+        for metric in ("action_alternating_rms", "action_25hz_rms", "action_oscillation_rms"):
             assert float(row[metric]) == diag[metric] == 0
+        assert math.isnan(float(row["action_dominant_hz"])) and diag["action_dominant_hz"] is None
         assert 0 < diag["foot_load_share_sliding_min"] <= episode["min_foot_load_share_windowed"] + 1e-12
         assert ("sole_cop_fore_aft_sliding_max" in row) == box
         if box:
@@ -305,6 +307,19 @@ def test_sliding_diagnostics_survive_reporting_without_entering_the_gate(tmp_pat
             assert "foot_load_share_sliding_min" not in old
             assert {key: new[key] for key in old} == old
     assert "sliding 1 s" not in stance_report.render_hold_summary(report)
+
+
+def test_spectrum_summary_keeps_the_peak_frequency_with_its_episode():
+    rows = [
+        {"seed": 7, "biped_hold": {"action_oscillation_rms": 0.16, "action_dominant_hz": 5.35}},
+        {"seed": 8, "biped_hold": {"action_oscillation_rms": 0.07, "action_dominant_hz": 28.56}},
+        {"seed": 9, "biped_hold": {"action_25hz_rms": 0.01}},  # Older report
+    ]
+    summary = " ".join(stance_report.render_hold_extremes(rows).split())
+    assert "Biped Hold · policy commands over the full interval after settling" in summary
+    assert "Full-window action RMS 0.16 seed 7, detrended over all scored steps, dominant 5.35 Hz" in summary
+    assert "28.56" not in summary and "(2/3 measured)" in summary
+    assert "Full-window action RMS" not in stance_report.render_hold_extremes(rows[-1:])
 
 
 def test_sliding_summary_excludes_references_and_keeps_missing_measurements_out_of_the_count():

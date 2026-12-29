@@ -8,7 +8,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-from ..action_statistics import OSCILLATION_FIELDS
+from ..action_statistics import OSCILLATION_FIELDS, SPECTRUM_FIELDS
 from ..constants import PUBLICATION_SEED_START
 from ..curriculum.stance_gate_v2 import StanceV2Thresholds
 from ..curriculum.stance_heading_gate import HEADING_GRID_DEG, STANCE_HEADING_GATE_KIND
@@ -86,7 +86,7 @@ def endurance_rows(
                         "window_displacement_m": drift,
                         "over_drift_limit": bool(drift > limit) if math.isfinite(drift) else None,
                         "all_feet_support": metrics.all_feet_support,
-                        **{key: diagnostics.get(key) for key in OSCILLATION_FIELDS},
+                        **{key: diagnostics.get(key) for key in (*OSCILLATION_FIELDS, *SPECTRUM_FIELDS)},
                     }
                 )
     return rows

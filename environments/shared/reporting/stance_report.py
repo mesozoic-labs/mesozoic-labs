@@ -676,6 +676,8 @@ def _roll_episodes(
         bilateral = 0
         single = 0
         measured = 0
+        hold_work_j = 0.0
+        work_steps = 0
         while True:
             # Before the action is commanded, so the policy's first response to
             # the shove is the step that follows it rather than the one it was
@@ -694,6 +696,11 @@ def _roll_episodes(
                 yaw_turned += math.remainder(yaw_now - yaw_previous, 2.0 * math.pi)
                 yaw_previous = yaw_now
             if measure_step:
+                if "hold_work_j" in info:
+                    # Absolute mechanical work integrated over this control step's substeps.
+                    work = _finite_number(info["hold_work_j"])
+                    hold_work_j += work if work is not None and work >= 0 else math.nan
+                    work_steps += 1
                 # ``data.ctrl`` is the target the environment actually
                 # applied.  Reading it after ``step`` avoids a second call to
                 # a potentially species-specific mapping and also remains
@@ -729,6 +736,20 @@ def _roll_episodes(
                     if hold_windows is not None:
                         try:
                             diagnostics = episode_hold_windows(trace, settle_steps=settle_steps)
+                            if work_steps:
+                                # Use the same window origin as body_telemetry._drift. A missing
+                                # sample must not make a policy look less costly.
+                                diagnostics["hold_work_j"] = (
+                                    hold_work_j if work_steps == steps - settle_steps else math.nan
+                                )
+                                path = (
+                                    trace.root_pos[settle_steps - 1 :, :2]
+                                    if settle_steps
+                                    else np.vstack((trace.spawn_root_pos[:2], trace.root_pos[:, :2]))
+                                )
+                                diagnostics["window_path_length_m"] = float(
+                                    np.linalg.norm(np.diff(path, axis=0), axis=1).sum()
+                                )
                         except Exception:  # Report-only telemetry must never change a verdict.
                             logger.warning("Hold window telemetry unavailable for seed %d", seed + index, exc_info=True)
                             diagnostics = {}
@@ -2484,7 +2505,7 @@ def _hold_window_lines(rows: list[dict[str, Any]]) -> list[str]:
     else:
         return []
     title = family.replace("_", " ").title()
-    lines = [f"{title} · sliding {LOAD_WINDOW_S:g} s after settling (diagnostics only)"]
+    lines = []
     for key, label, reduce, spec in (
         ("foot_load_share_sliding_min", "Lightest leg", min, ".2%"),
         ("front_load_imbalance_sliding_max", "Front pair imbalance", max, ".2%"),
@@ -2492,18 +2513,29 @@ def _hold_window_lines(rows: list[dict[str, Any]]) -> list[str]:
         ("sole_cop_fore_aft_sliding_max", "Pad CoP (half-lengths)", max, ".3f"),
         ("action_alternating_rms", "Alternating action RMS", max, ".4g"),
         ("action_25hz_rms", "25 Hz action RMS", max, ".4g"),
+        ("action_oscillation_rms", "Full-window action RMS", max, ".4g"),
     ):
+        if not any(key in row[family] for row in measured):
+            continue
+        if key == "action_oscillation_rms":
+            lines.append(f"{title} · policy commands over the full interval after settling")
+        elif not lines:
+            lines.append(f"{title} · sliding {LOAD_WINDOW_S:g} s after settling (diagnostics only)")
         candidates = [(value, row) for row in measured if (value := _finite_number(row[family].get(key))) is not None]
         if not candidates:
-            if any(key in row[family] for row in measured):
-                lines.append(f"  {label:<28}        n/a")
+            lines.append(f"  {label:<28}        n/a")
             continue
         value, row = reduce(candidates, key=lambda item: item[0])
         diag = row[family]
         line = f"  {label:<28} {format(value, spec):>10}   seed {row.get('seed', 'n/a')}"
         if "yaw_deg" in row:
             line += f", yaw {_hold_number(row['yaw_deg'], '+g')}°"
-        if key == "foot_load_share_sliding_min":
+        if key == "action_oscillation_rms":
+            # Report the frequency from the same episode as the largest RMS.
+            line += ", detrended over all scored steps"
+            if (hz := _finite_number(diag.get("action_dominant_hz"))) is not None:
+                line += f", dominant {hz:.2f} Hz"
+        elif key == "foot_load_share_sliding_min":
             leg = diag.get("lightest_foot_sliding") or ("no load" if value == 0 else "n/a")
             line += f", {leg} at +{_hold_number(diag.get('lightest_foot_start_s'), '.2f')} s"
             line += f", all down {_hold_number(diag.get('lightest_window_all_feet_support'), '.1%')}"

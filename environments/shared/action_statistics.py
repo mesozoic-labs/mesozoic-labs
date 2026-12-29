@@ -61,6 +61,47 @@ def action_oscillation(actions: np.ndarray, control_hz: int) -> dict[str, float]
     return {"action_alternating_rms": alternating, "action_25hz_rms": fixed}
 
 
+SPECTRUM_FIELDS = ("action_oscillation_rms", "action_dominant_hz")
+
+
+def action_spectrum(actions: np.ndarray, *, control_dt: float) -> dict[str, float]:
+    """Broadband normalized command RMS and strongest frequency over one scored episode.
+
+    Remove a straight line per actuator so a static bias or slow ramp does not
+    count as chatter. RMS uses the entire detrended record, without tapering.
+    For frequency only, taper the ends and sum power across actuators to keep
+    opposite-phase commands from cancelling. A peak alone does not establish
+    periodic motion. A flat trace has zero RMS and no frequency.
+    """
+    x = np.asarray(actions, dtype=np.float64)
+    if (
+        x.ndim != 2
+        or not x.size
+        or not math.isfinite(control_dt)
+        or control_dt <= 0
+        or len(x) < max(4, round(1 / control_dt))
+        or not np.isfinite(x).all()
+    ):
+        return dict.fromkeys(SPECTRUM_FIELDS, math.nan)
+
+    t = np.linspace(-1, 1, len(x))
+    residual = x - x.mean(axis=0)
+    residual -= t[:, None] * ((t @ residual) / (t @ t))
+    amplitude = rms(residual)
+    if amplitude <= 1e-12:  # Ignore roundoff in the fit to normalized commands.
+        return {"action_oscillation_rms": 0.0, "action_dominant_hz": math.nan}
+
+    # Interpolate between native bins. Only consider periods that fit in
+    # the observation window, up to and including the Nyquist frequency.
+    oversample = 8
+    tapered = np.hanning(len(x))[:, None] * residual
+    spectrum = np.fft.rfft(tapered, n=oversample * len(x), axis=0)
+    power = np.square(np.abs(spectrum)).sum(axis=1)
+    peak = oversample + int(np.argmax(power[oversample:]))
+    hz = peak / (oversample * len(x) * control_dt)
+    return {"action_oscillation_rms": amplitude, "action_dominant_hz": hz}
+
+
 def effective_frequency_hz(delta: float, jerk: float, control_dt: float) -> float:
     """For a narrowband signal, jerk/delta = (2 sin(pi f dt))². A flat signal has no frequency."""
     if not (

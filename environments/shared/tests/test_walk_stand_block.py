@@ -49,8 +49,9 @@ _IDLE = (
 
 #: Reward weights a zero command pays at another value than the hold stage's, on purpose.
 WEIGHT_DIFFERENCES: dict[ModelId, dict[str, str]] = {
-    VELOCIRAPTOR_MONGOLIENSIS: {},
+    VELOCIRAPTOR_MONGOLIENSIS: {"hold_work_weight": "Only Hold prices supported work"},
     TYRANNOSAURUS_REX: {
+        "hold_work_weight": "Only Hold prices supported work",
         "stance_width_weight": "Arm M removed the width bonus from Hold alone. Walking keeps its zero-command bonus",
     },
     BRACHIOSAURUS_ALTITHORAX: {"idle_penalty_weight": _IDLE},
@@ -68,8 +69,13 @@ _TERMINATION = "a termination on every step, cruise steps included; the locomote
 #: Settings (constructor parameters that are not stand-block weights) the locomote stage holds at another value than
 #: the hold stage's, on purpose.  The stand block swaps weights only, so each of these is also what a stand step runs.
 SETTING_DIFFERENCES: dict[ModelId, dict[str, str]] = {
-    VELOCIRAPTOR_MONGOLIENSIS: {"fall_penalty": _FALL, "forward_vel_max": _FORWARD_ONLY},
+    VELOCIRAPTOR_MONGOLIENSIS: {
+        "fall_penalty": _FALL,
+        "forward_vel_max": _FORWARD_ONLY,
+        "hold_command_scale": "Walking keeps full authority even on a stop",
+    },
     TYRANNOSAURUS_REX: {
+        "hold_command_scale": "Walking keeps full authority even on a stop",
         "stance_width_reference": "the stand block retains its settled width target, as in Recovery",
         "stance_terms_gate": "lean, stagger and pressure retain the walk's 200-step settling window",
         "fall_penalty": _FALL,

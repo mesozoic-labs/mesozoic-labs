@@ -5,6 +5,8 @@ recover_defaults = true
 name = "recover"
 
 [env]
+hold_work_weight = 0.0  # Leave corrective effort available under external pushes.
+hold_command_scale = 1.0
 perturbation_capture_velocity_multiple = 1.2
 
 [ppo]

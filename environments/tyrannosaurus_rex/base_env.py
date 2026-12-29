@@ -229,6 +229,8 @@ class TyrannosaurusRexEnv(BaseDinoEnv):
     #: them off keeps its task_sha256; on, every listed kwarg is hashed
     #: (task_fingerprint.inert_opt_in_env_kwargs).
     OPT_IN_TASK_KWARGS = (
+        ("hold_work_weight", 0.0, ("hold_work_weight",)),
+        ("hold_command_scale", 1.0, ("hold_command_scale",)),
         ("tracking_progress_fraction", 0.0, ("tracking_progress_fraction",)),
         ("lateral_lean_weight", 0.0, ("lateral_lean_weight", "lateral_lean_tolerance_m")),
         ("leg_home_pose_reference", "keyframe", ("leg_home_pose_reference",)),
@@ -399,6 +401,8 @@ class TyrannosaurusRexEnv(BaseDinoEnv):
         command_mode: str = "none",
         command_config: DirectionCommandConfig | None = None,
         tracking_progress_fraction: float = 0.0,
+        hold_work_weight: float = 0.0,
+        hold_command_scale: float = 1.0,
     ):
         model_path = str(self.MODEL_PATH)
 
@@ -624,6 +628,8 @@ class TyrannosaurusRexEnv(BaseDinoEnv):
             command_mode=command_mode,
             command_config=command_config,
             tracking_progress_fraction=tracking_progress_fraction,
+            hold_work_weight=hold_work_weight,
+            hold_command_scale=hold_command_scale,
         )
         # Build the CoP band's reader now, so a model it cannot describe fails
         # here, whether [env] or a live stage's stand block pays the band.
@@ -991,8 +997,8 @@ class TyrannosaurusRexEnv(BaseDinoEnv):
         """Keep the policy's own clipped command, then low-pass it as the base class does.
 
         ``BaseDinoEnv.step`` replaces the command with its filtered value
-        before the reward sees it, so this is the only point the pre-filter
-        command exists.  Under ``action_penalty_source = "raw"`` the jerk,
+        before the reward sees it. For a scaled Hold use the clipped command
+        captured before the task transform. Under ``action_penalty_source = "raw"`` the jerk,
         smoothness and saturation terms price it; the filtered command still
         drives the plant and the energy term.  The clip is the base class's
         own (and the floor-truth recorder's), so the reward prices exactly
@@ -1000,7 +1006,11 @@ class TyrannosaurusRexEnv(BaseDinoEnv):
         with the step count the reward will see (``step`` increments it
         after the filter).
         """
-        self._policy_action = np.clip(np.asarray(action, dtype=np.float64), -1.0, 1.0)
+        self._policy_action = (
+            self._step_clipped_command
+            if self.hold_command_scale != 1.0
+            else np.clip(np.asarray(action, dtype=np.float64), -1.0, 1.0)
+        )
         self._policy_action_step = self._step_count + 1
         return super()._filter_action(action)
 
@@ -1502,6 +1512,8 @@ class TyrannosaurusRexEnv(BaseDinoEnv):
             total_reward += info["reward_stance_stagger"]
         if self.stance_cop_band_weight > 0.0:
             total_reward += info["reward_stance_cop_band"]
+        if self.hold_work_weight:
+            total_reward += self._hold_work_penalty(info, bilateral_support_quality, self._body_weight_n)
         info["reward_total"] = total_reward
 
         return total_reward, info

@@ -803,6 +803,9 @@ class SubstepContactRecorder:
                     if isinstance(state, np.ndarray) and state.shape == (self._nu,)
                     else np.full(self._nu, np.nan)
                 )
+            elif getattr(env, "hold_command_scale", 1.0) != 1.0:
+                # An unfiltered scaled Hold still has a distinct applied target.
+                self._filtered_actions.append(env.hold_command_scale * env._step_clipped_command)
             if self._sites_extra.size:
                 self._site_rows.append(data.site_xpos[self._sites_extra])
         # Called only at the substeps it copies: the spawn substep and the boundary one.

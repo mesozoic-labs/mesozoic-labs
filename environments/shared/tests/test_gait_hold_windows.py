@@ -8,6 +8,7 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
+from environments.shared.action_statistics import action_spectrum
 from environments.shared.gait.hold_windows import (
     TEXT_FIELDS,
     episode_hold_windows,
@@ -16,6 +17,35 @@ from environments.shared.gait.hold_windows import (
 from environments.shared.gait.stance_metrics import episode_stance_metrics
 
 from .test_gait_stance_metrics import statue_trace
+
+
+@pytest.mark.parametrize("frequency", [5.35, 16.7, 28.6])
+def test_spectrum_finds_off_bin_commands_in_opposite_phase_after_settling(frequency):
+    settle, samples = 200, 800
+    trace = statue_trace(settle + samples, dt=0.01)
+    trace.action[:settle:2] = 1  # Ignore stronger alternation while settling.
+    ticks = np.arange(samples)
+    wave = 0.2 * np.sin(2 * np.pi * frequency * ticks * trace.dt + 0.8)
+    trace.action[settle:, :2] = np.column_stack((wave, -wave)) + 0.4 - ticks[:, None] / 1000
+    original = trace.action.copy()
+    diag = episode_hold_windows(trace, settle_steps=settle)
+    assert diag["action_dominant_hz"] == pytest.approx(frequency, abs=0.02)
+    assert diag["action_oscillation_rms"] == pytest.approx(0.2 / math.sqrt(trace.action.shape[1]), rel=0.005)
+    np.testing.assert_array_equal(trace.action, original)
+
+
+def test_spectrum_reports_no_frequency_for_a_constant_or_linear_ramp():
+    for actions in (np.full((200, 2), 0.3), np.linspace(-1, 1, 200)[:, None]):
+        spectrum = action_spectrum(actions, control_dt=0.01)
+        assert spectrum["action_oscillation_rms"] == 0
+        assert math.isnan(spectrum["action_dominant_hz"])
+
+
+def test_spectrum_distinguishes_unmeasured_from_quiet_and_includes_nyquist():
+    for actions in (np.empty((0, 2)), np.zeros((49, 2)), np.full((100, 2), np.nan)):
+        assert all(math.isnan(value) for value in action_spectrum(actions, control_dt=0.02).values())
+    alternating = ((-1.0) ** np.arange(50))[:, None]
+    assert action_spectrum(alternating, control_dt=0.02)["action_dominant_hz"] == 25
 
 
 @pytest.mark.parametrize("dt", [0.01, 0.02])

@@ -1326,7 +1326,10 @@ PERTURBATION_KEYS = [
 ]
 # Recovery overrides only the timing and reward settings measured on each model.
 RECOVERY_ENV_OVERRIDES = {
+    VELOCIRAPTOR_MONGOLIENSIS: {"hold_work_weight": 0.0, "hold_command_scale": 1.0},
     TYRANNOSAURUS_REX: {
+        "hold_work_weight": 0.0,
+        "hold_command_scale": 1.0,
         "stance_terms_gate": "settle",
         "stance_width_weight": 0.1,
         "stance_width_reference": "settled",
@@ -1397,7 +1400,13 @@ class TestRecoveryStageConfig:
             assert recovery["recover_defaults"] is True
             assert recovery["stage"] == {"name": "recover"}
             assert recovery["env"]["perturbation_capture_velocity_multiple"] > 0
-            assert set(recovery["env"]) <= {"perturbation_capture_velocity_multiple", "perturbation_jitter"}
+            overridden = RECOVERY_ENV_OVERRIDES.get(model_id, {})
+            assert set(recovery["env"]) <= {
+                "perturbation_capture_velocity_multiple",
+                "perturbation_jitter",
+                *overridden,
+            }
+            assert {key: recovery["env"][key] for key in overridden} == overridden
             if model_id.embodiment == "robot":
                 assert recovery["curriculum"] == {"recovery_t_recover_steps": 50, "recovery_dwell_steps": 25}
             else:

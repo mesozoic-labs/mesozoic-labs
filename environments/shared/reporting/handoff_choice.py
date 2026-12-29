@@ -20,8 +20,9 @@ certification panel's size, whose seeds are checked disjoint from the
 certification panel's, judged by the gate and ranked by the kind's
 selection key (``command_tracking_gate.handoff_selection_key``,
 ``stance_heading_gate.handoff_selection_key``, :func:`recovery_selection_key`:
-passed first, then the certifying bound; ties keep
-the candidate order, so a tie hands on what the reward rule did).  The hold
+passed first, then the certifying bound). Hold stages that price actuator
+work break ties with the selection panel's survival and motion measurements.
+Remaining ties keep the candidate order. The hold
 and recover choosers roll candidates that are one policy once
 (``robust_best_model`` and ``best_model`` are often the same checkpoint, saved
 twice) and choose without a panel when every candidate is one policy; the
@@ -42,6 +43,7 @@ from __future__ import annotations
 
 import logging
 import math
+import statistics
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
@@ -234,6 +236,30 @@ def _record_choice(
 # ── the six-heading hold certificate ─────────────────────────────────────────
 
 
+_QUIET_HOLD_METRICS = ("hold_work_j", "action_oscillation_rms", "max_foot_slide_m", "window_path_length_m")
+
+
+def _quiet_hold_tiebreak(report: Mapping[str, Any]) -> tuple[dict[str, Any], tuple[float, ...]]:
+    """Use the policy's full-length selection episodes only, never the statue or certification draws.
+
+    First prefer more survivors so falling early cannot improve a tie by
+    shortening the work and travel windows. An incomplete measurement for
+    any survivor ranks behind a complete reading for that metric.
+    """
+    rows = [row for heading in report["headings"] for row in heading["episode_evidence"] if row["reached_horizon"]]
+    medians: dict[str, float | None] = {}
+    for metric in _QUIET_HOLD_METRICS:
+        values: list[float] = []
+        for row in rows:
+            value = row.get(metric) if metric == "max_foot_slide_m" else (row.get("biped_hold") or {}).get(metric)
+            if value is None or not math.isfinite(value) or value < 0:
+                break
+            values.append(float(value))
+        medians[metric] = statistics.median(values) if values and len(values) == len(rows) else None
+    key = (float(len(rows)), *(-value if value is not None else -math.inf for value in medians.values()))
+    return {"full_horizon_episodes": len(rows), "medians": medians}, key
+
+
 def stance_certificate_episodes(curriculum: Mapping[str, Any]) -> int:
     """The six-heading certificate's seeds per heading: ``hold_report_episodes``, else ``min_eval_episodes``.
 
@@ -276,7 +302,8 @@ def choose_stance_heading_handoff(
     (``reporting.stance_report.roll_stance_heading_grid``: the certificate's
     headings, seeds per heading and statue references, the statue grid
     rolled once and shared), judged by the certificate's own gate and ranked
-    by ``curriculum.stance_heading_gate.handoff_selection_key``.  Raises
+    by ``curriculum.stance_heading_gate.handoff_selection_key``. A positive
+    ``hold_work_weight`` adds the selection panel's quietness tie-break. Raises
     :class:`HandoffChoiceError` (writing nothing) when the stage is not of
     the kind, its certificate rolls no episode, the selection seeds meet the
     certification panel's, or no candidate could be rolled.
@@ -308,6 +335,15 @@ def choose_stance_heading_handoff(
             "certification draws would certify the best of several, so no handoff is chosen"
         )
     statue_cache: dict[Any, Any] = {}
+    quiet_hold = stage_config["env_kwargs"].get("hold_work_weight", 0.0) > 0
+    rule = HANDOFF_SELECTION_RULE
+    if quiet_hold:
+        rule = (
+            HANDOFF_SELECTION_RULE.partition(";")[0]
+            + ", then more full-horizon episodes, then lower post-settle medians on those episodes for "
+            + ", ".join(_QUIET_HOLD_METRICS)
+            + " in that order (unmeasured last). Remaining ties keep the candidate order."
+        )
 
     def score(name: str, stem: str, vecnorm: str) -> tuple[dict[str, Any], tuple[float, ...]]:
         report, verdict = roll_stance_heading_grid(
@@ -323,6 +359,10 @@ def choose_stance_heading_handoff(
         if report.get("seeds") != plan["seeds"]:  # the grid rolled is the plan recorded
             raise HandoffChoiceError(f"the selection grid of {name} rolled seeds other than the plan's")
         key = handoff_selection_key(verdict)
+        extra = {}
+        if quiet_hold:
+            extra["quiet_hold"], tiebreak = _quiet_hold_tiebreak(report)
+            key += tiebreak
         return {
             "passed": verdict.passed,
             "key": list(key),
@@ -331,6 +371,7 @@ def choose_stance_heading_handoff(
             "clean_seed_lcb": verdict.clean_seed_lcb,
             "headings_passed": [float(yaw) for yaw, heading in verdict.per_heading if heading.passed],
             "failures": list(verdict.failures),
+            **extra,
         }, key
 
     scored, winner, best_key = _rank(candidates, score, stage=stage, deduplicate=True)
@@ -340,7 +381,7 @@ def choose_stance_heading_handoff(
         stage=stage,
         stage_config=stage_config,
         kind=STANCE_HEADING_GATE_KIND,
-        rule=HANDOFF_SELECTION_RULE,
+        rule=rule,
         seed_start=seed_start,
         plan=plan,
         scored=scored,
