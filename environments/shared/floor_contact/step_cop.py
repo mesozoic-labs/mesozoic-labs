@@ -321,8 +321,8 @@ class StepFootCop:
         foot_cop_m = weighted / weight_sum
         pad_cop = pad_weighted / pad_sum
         # The limb's floor force at each substep (EpisodeTrace.leg_floor_max and _mean, the mean as np.mean takes it).
-        leg = np.bincount(self._leg_bins[pair], normal, substeps * bins)
-        leg = leg.reshape(substeps, bins)[:, :n_feet]
+        leg_flat = np.bincount(self._leg_bins[pair], normal, substeps * bins)
+        leg = leg_flat.reshape(substeps, bins)[:, :n_feet]
         leg_force_max = leg.max(axis=0)
         leg_force_mean = np.add.reduce(leg, axis=0) / substeps
         _spanned, foot_cop, foot_loaded = normalized_foot_cop(

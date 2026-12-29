@@ -75,7 +75,7 @@ def decode_normal_forces(
     base = np.where(valid, address, 0)[:, None]
     last = efc_force.size - 1
     if edge_offsets is not None:
-        gathered = efc_force[np.minimum(base + edge_offsets, last)]
+        gathered: np.ndarray = efc_force[np.minimum(base + edge_offsets, last)]
         return np.where(valid, gathered.sum(axis=1), 0.0)
     dim = np.asarray(contact.dim)
     edges = np.ones_like(dim) if elliptic else np.where(dim > 1, 2 * (dim - 1), 1)
