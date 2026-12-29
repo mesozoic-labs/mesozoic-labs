@@ -1,5 +1,6 @@
 """Exercise the publisher with local command doubles and no network."""
 
+import json
 import shutil
 import subprocess
 from pathlib import Path
@@ -15,7 +16,8 @@ def publish(tmp_path, outcome="ok", **env):
     batch.mkdir(parents=True)
     script = shutil.copy(PUBLISH, batch)
     for name, body in {
-        tmp_path / "git": "echo revision",
+        tmp_path
+        / "git": 'if [ "$1" = ls-remote ]; then echo "${REMOTE:-revision} refs/heads/main"; else echo revision; fi',
         batch / "build.sh": 'echo "build $*"',
         batch / "smoke.sh": 'echo "test $*"; test "$OUTCOME" != smoke-failed',
         tmp_path / "docker": """
@@ -61,3 +63,16 @@ def test_publish_propagates_failures(tmp_path, outcome):
 def test_rejects_missing_or_invalid_values(tmp_path, env):
     result = publish(tmp_path, **env)
     assert result.returncode != 0 and not result.stdout
+
+
+def test_stale_checkout_never_builds_or_publishes(tmp_path):
+    result = publish(tmp_path, REMOTE="different")
+    assert result.returncode != 0 and "current official main" in result.stderr
+    assert "build " not in result.stderr and "push " not in result.stderr
+
+
+def test_receipt_ties_the_pushed_image_to_the_source(tmp_path):
+    receipt = tmp_path / "release.json"
+    result = publish(tmp_path, BATCH_RELEASE_FILE=str(receipt))
+    assert result.returncode == 0
+    assert json.loads(receipt.read_text()) == {"revision": "revision", "image_digest": DIGEST}
