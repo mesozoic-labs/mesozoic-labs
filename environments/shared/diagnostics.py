@@ -846,7 +846,7 @@ class DiagnosticsCallback(_BaseCallback):
                     return
                 logger.info("Copied the prior session's %s aside to %s before rewriting it.", target, aside.name)
             self._prior_copied = True
-        save_dict = {"timesteps": _np.array(self._history_timesteps)}
+        save_dict: dict[str, _np.ndarray] = {"timesteps": _np.array(self._history_timesteps)}
         for key in self.INFO_KEYS:
             save_dict[key] = _np.array(self._history[key])
         for key in self.REWARD_KEYS:
