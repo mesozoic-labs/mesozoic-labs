@@ -119,6 +119,7 @@ def _failed_bundle(run_dir: Path) -> None:
     stage_results, stage_configs = _complete_bundle_inputs(
         run_dir,
         algorithm="PPO",
+        stage_refs=(1,),
         dirname=lambda stage: stage_dirname(ModelId("velociraptor_mongoliensis", "anatomical"), stage),
     )
     for stage_result in stage_results:
@@ -198,21 +199,17 @@ def test_the_reader_cells_read_todays_layout(tmp_path, monkeypatch, capsys, stab
     for run in (valid, conflict):
         root = model.path(logs) / run
         _initialize_run(root, model)
-        configs = _judged_run(root, model, (1, 2))
+        configs = _judged_run(root, model, (1, "recover", 2))
         _publish(_namespace(root, model, "locomote", configs))
     # The second run's summary no longer matches its artifact manifest, a canonical conflict.
     summary = model.path(logs) / conflict / "publication" / "summary.json"
     summary.write_text(summary.read_text(encoding="utf-8") + "\n", encoding="utf-8")
-    _complete_bundle(
-        logs / "tyrannosaurus_rex" / "anatomical" / partial,
-        algorithm="PPO",
-        backend="stable-baselines3",
-        model_id=ModelId("tyrannosaurus_rex", "anatomical"),
-        stage_refs=tuple(
-            entry.reference for entry in load_stage_manifest(ModelId("tyrannosaurus_rex", "anatomical")).stages
-        ),
-        dirname=lambda stage: stage_dirname(ModelId("tyrannosaurus_rex", "anatomical"), stage),
-    )
+    trex = ModelId("tyrannosaurus_rex", "anatomical")
+    run = trex.path(logs) / partial
+    _initialize_run(run, trex)
+    refs = tuple(node.reference for node in load_stage_manifest(trex).curriculum_stages)
+    configs = _judged_run(run, trex, refs, failed=("follow_direction",))
+    _publish(_namespace(run, trex, "follow_direction", configs))
     _failed_bundle(logs / "velociraptor_mongoliensis" / "anatomical" / failed)
     interrupted = "ppo/20260930_120000"
     _interrupted_run(logs / "velociraptor_mongoliensis" / "anatomical" / interrupted)
@@ -237,7 +234,7 @@ def test_the_reader_cells_read_todays_layout(tmp_path, monkeypatch, capsys, stab
         exec(compile(sources[index], f"google_drive_summary code cell {index}", "exec"), namespace)
 
     out = capsys.readouterr().out
-    # The Velociraptor runs end at locomote. The T. rex run also has recovery and direction following.
+    # Velociraptor completed Locomote in one run and failed Hold in another. T. rex failed Follow.
     assert "Found 8 stage results across 3 training runs." in out
     assert "Runs marked legacy-unverified appear only in this audit." in out
     assert "Skipped top-level directories (not a species of the manifest; not read): pre_rename_tree" in out
@@ -252,7 +249,7 @@ def test_the_reader_cells_read_todays_layout(tmp_path, monkeypatch, capsys, stab
     expected = [
         *(
             ("velociraptor_mongoliensis", valid, str(s), f"Stage {s}", "True", "training", sb3, "canonical-valid")
-            for s in (1, 2)
+            for s in (1, "recover", 2)
         ),
         *(
             (
@@ -260,7 +257,7 @@ def test_the_reader_cells_read_todays_layout(tmp_path, monkeypatch, capsys, stab
                 partial,
                 str(s),
                 f"Stage {s}",
-                str(s != "recover"),
+                str(s != "follow_direction"),
                 "training",
                 sb3,
                 "canonical-partial",
@@ -269,7 +266,7 @@ def test_the_reader_cells_read_todays_layout(tmp_path, monkeypatch, capsys, stab
         ),
         *(
             ("velociraptor_mongoliensis", failed, str(s), f"Stage {s}", "False", "training", sb3, "failed")
-            for s in (1, 2)
+            for s in (1,)
         ),
     ]
     assert sorted(rows) == sorted(expected)
@@ -277,7 +274,7 @@ def test_the_reader_cells_read_todays_layout(tmp_path, monkeypatch, capsys, stab
     assert set(df["algorithm"]) == {"PPO"}
     assert set(zip(df["run_dir"], df["run_id"])) == {
         (valid, Path(valid).name),
-        (partial, "tyrannosaurus_rex-anatomical-stable-baselines3-ppo-test"),
+        (partial, Path(partial).name),
         (failed, "velociraptor_mongoliensis-anatomical-stable-baselines3-ppo-failed"),
     }
     # The training library and backend versions come from their own provenance fields.
@@ -333,7 +330,7 @@ def test_a_pass_under_the_earlier_stride_count_is_listed_with_its_warning_on_scr
     model = ModelId("velociraptor_mongoliensis", "anatomical")
     run = model.path(logs) / "ppo" / "20261121_175147"
     _initialize_run(run, model)
-    _publish(_namespace(run, model, "locomote", _judged_run(run, model, (1, 2))))
+    _publish(_namespace(run, model, "locomote", _judged_run(run, model, (1, "recover", 2))))
     panel = stage_file(run / "stages" / stage_dirname(model, 2), COMMAND_TRACKING_PANEL_CSV)
     text = panel.read_text(encoding="utf-8")
     assert GAIT_MEASUREMENT in text
@@ -341,7 +338,7 @@ def test_a_pass_under_the_earlier_stride_count_is_listed_with_its_warning_on_scr
     write_artifact_manifest(run, status="complete")
 
     scan = scan_logs(logs)
-    assert scan.quarantined == [] and [row["certified"] for row in scan.rows] == [True, True]
+    assert scan.quarantined == [] and [row["certified"] for row in scan.rows] == [True, True, True]
     (audit,) = scan.audits.values()
     (warning,) = [text for text in audit["warnings"] if "earlier stride count" in text]
     audit["warnings"] = ["stage 2 trained 102,400 timesteps, short of its curriculum budget of 10,000,000", warning]
@@ -392,7 +389,7 @@ def test_scan_quarantines_copied_screens_under_a_different_model_algorithm_or_ki
         shutil.copytree(source, target)
 
     scan = scan_logs(logs)
-    assert len(scan.rows) == 2
+    assert [row["stage"] for row in scan.rows] == [1, "recover", 2, "follow_direction"]
     assert {(row["species"], row["run_kind"]) for row in scan.rows} == {(model.species, "screen")}
     assert all(row["recorded_certified"] and row["panel_passed"] for row in scan.rows)
     assert not any(
@@ -433,7 +430,7 @@ def test_malformed_records_are_quarantined_without_interrupting_the_scan(tmp_pat
     _failed_bundle(valid)
 
     scan = scan_logs(logs)
-    assert [row["run_path"] for row in scan.rows] == [f"ppo/{valid.name}"] * 2
+    assert [(row["run_path"], row["stage"]) for row in scan.rows] == [(f"ppo/{valid.name}", 1)]
     assert [record["status"] for record in scan.quarantined] == ["legacy-conflict", "canonical-conflict"]
     assert "summary.json must contain an object" in scan.audits[str(broken)]["errors"]
     assert "stage" in str(scan.audits[str(failed)]["errors"])
@@ -859,9 +856,9 @@ def test_selected_course_and_certification_match_the_drive_pivot_and_run_page(tm
     assert not scan.quarantined
     index = build_run_index(run)
     page = render_run_report(run, index=index)
-    by_stage = {int(row["key"]): row for row in index["deliverables"]}
+    by_stage = {str(row["key"]): row for row in index["deliverables"]}
     for row in scan.rows:
-        record = by_stage[row["stage"]]
+        record = by_stage[str(row["stage"])]
         for column in (
             "source",
             "run_kind",
@@ -883,8 +880,8 @@ def test_selected_course_and_certification_match_the_drive_pivot_and_run_page(tm
         assert row["certified"] and not row["replicated"] and row["panel_passed"]
     displayed = []
     namespace = {"df": pd.DataFrame(scan.rows), "LOGS_DIR": tmp_path, "display": displayed.append}
-    namespace["df"]["ppo_gamma"] = [0.99, 0.99]
-    namespace["df"]["env_reward_scale"] = [1, 2]
+    namespace["df"]["ppo_gamma"] = 0.99
+    namespace["df"]["env_reward_scale"] = [1, 2, 3, 4]
     for marker in ("import pandas as pd", "Training runs pivot", "styled =", "Settings vs Outcome"):
         exec(compile(code_cell(DRIVE_SUMMARY_PATH, marker), marker, "exec"), namespace)
     pivot = displayed[0].iloc[0]
@@ -893,8 +890,9 @@ def test_selected_course_and_certification_match_the_drive_pivot_and_run_page(tm
     assert pivot["s1_selected_model_course"] == "Course completion unavailable (0 eligible starts)"
     assert f"| 3.0 | {pivot['s2_selected_model_course']} |" in page
     details = displayed[1].data
-    assert list(details["final_model_mean_reward"]) == [51.0, 52.0]
-    assert list(details["selected_model_mean_reward"]) == [2.0, 3.0]
+    assert list(details["stage"]) == [1, "recover", 2, "follow_direction"]
+    assert list(details["final_model_mean_reward"]) == [51.0, 51.0, 52.0, 51.0]
+    assert list(details["selected_model_mean_reward"]) == [2.0, 2.0, 3.0, 2.0]
     assert "best_mean_reward" not in details
     settings = displayed[2]
     for key in (

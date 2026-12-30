@@ -1078,9 +1078,14 @@ def test_jax_evidence_has_no_sidecar_to_bind_and_no_warning(
     # Reconstruct the old on-disk format without enabling a retired writer.
     provenance = json.loads(paths["provenance"].read_text(encoding="utf-8"))
     summary = json.loads(paths["summary"].read_text(encoding="utf-8"))
+    from environments.shared.stage_manifest import stage_label
+
+    from .result_bundle_helpers import _legacy_stage_dirname
+
     configs = []
-    for stage in (1, 2):
-        config_path = run_dir / f"stage{stage}" / "stage_config.json"
+    for stage in (1, "recover", 2, "follow_direction"):
+        name = _legacy_stage_dirname(stage)
+        config_path = run_dir / name / "stage_config.json"
         config = json.loads(config_path.read_text(encoding="utf-8"))
         config["algorithm"] = "JAX_PPO"
         config["jax_kwargs"] = config.pop("ppo_kwargs")
@@ -1088,14 +1093,12 @@ def test_jax_evidence_has_no_sidecar_to_bind_and_no_warning(
         configs.append(config_path)
         provenance["selected_checkpoints"][str(stage)].update(normalization_hash=None, normalization_path=None)
         provenance["deliverables"][str(stage)]["normalization_hash"] = None
-        models = run_dir / f"stage{stage}" / "models"
-        (models / f"stage{stage}_final.zip").rename(models / f"stage{stage}_final.pkl")
+        models = run_dir / name / "models"
+        (models / f"{stage_label(stage)}_final.zip").rename(models / f"{stage_label(stage)}_final.pkl")
         for sidecar in models.glob("*_vecnorm.pkl"):
             sidecar.unlink()
         for label in ("selected", "final"):
-            _rewrite_csv_column(
-                run_dir / f"stage{stage}" / f"evaluation_{label}.csv", field="normalization_sha256", value=None
-            )
+            _rewrite_csv_column(run_dir / name / f"evaluation_{label}.csv", field="normalization_sha256", value=None)
     provenance.update(backend="jax-mjx", config_hash=aggregate_file_hash(configs, root=run_dir))
     summary.update(backend="jax-mjx", provenance=provenance)
     paths["provenance"].write_text(json.dumps(provenance), encoding="utf-8")
@@ -1115,7 +1118,7 @@ def _write_stage_budget(run_dir: Path, stage: int, *, curriculum: int | None, ru
     if curriculum is not None:
         config["curriculum_kwargs"]["timesteps"] = curriculum
     if run is not None:
-        config["run"] = {"seed": 42, "n_envs": 4, "timesteps": run}
+        config.setdefault("run", {}).update(seed=42, n_envs=4, timesteps=run)
     config_path.write_text(json.dumps(config, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 

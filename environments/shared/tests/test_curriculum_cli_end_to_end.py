@@ -10,10 +10,11 @@ argv to artifacts.  These tests do: the real entry point,
 ``environments/shared/train.py --species <s> --embodiment <e> curriculum``, runs in a
 subprocess with tiny budgets. They check the run's on-disk contract.
 
-The Compsognathus robot's hold and locomote stages are both judged after
-training on the selected checkpoint. The short hold uses two seeds at all
-six headings. A 64-step policy on 32-step locomote episodes settles no
-heading, so the target records a FAIL and the run still completes.
+The Compsognathus robot's short Hold uses two seeds at all six headings.
+An in-process child reuses that Hold and trains Recover and Locomote, with
+the recovery controls and verdict stubbed because the 32-step smoke-test
+horizon cannot reproduce a full calibrated push panel. Locomote fails its
+real command gate at that horizon, so Follow Direction never trains.
 
 The historical touch-duty hold also runs in process with its pre-D-D74
 curriculum to exercise the overridden 32-step horizon (cleanup CU-10a).
@@ -53,6 +54,7 @@ from environments.shared.tests.stance_v1_helpers import legacy_hold_curriculum
 from environments.shared.train_base import (
     COMMAND_TRACKING_POST_TRAINING_JUDGED_BY,
     CURRICULUM_MANAGER_JUDGED_BY,
+    RECOVERY_POST_TRAINING_JUDGED_BY,
     STANCE_HEADING_POST_TRAINING_JUDGED_BY,
 )
 
@@ -168,23 +170,23 @@ def _assert_checkpoints_record_the_run_seed(models: Path, run: dict[str, Any]) -
 
 @pytest.fixture(scope="module")
 def ladder(tmp_path_factory):
-    """One full CLI curriculum run (hold -> locomote), shared by the tests below."""
+    """A short certified Hold for the handoff and reuse checks below."""
     run_dir = tmp_path_factory.mktemp("cli_curriculum") / "ladder"
-    result = _run_cli(run_dir)
+    result = _run_cli(run_dir, "--target", "hold")
     return run_dir, result
 
 
-def test_the_cli_curriculum_trains_every_advancing_stage_and_records_it(ladder):
+def test_the_cli_curriculum_trains_and_records_the_requested_prefix(ladder):
     run_dir, result = ladder
     _assert_succeeded(result)
     _assert_no_cloud_imports(result)
     assert "Curriculum training complete!" in result.stderr
     # Each stage logs the same 30 episodes its one in-training evaluation ran.
-    assert re.findall(r"Stage (\d+) terminations \((\d+) eps\)", result.stderr) == [("1", "30"), ("2", "30")]
+    assert re.findall(r"Stage (\d+) terminations \((\d+) eps\)", result.stderr) == [("1", "30")]
 
     manifest = load_stage_manifest(MODEL_ID)
-    chain = [entry for entry in manifest.stages if entry in manifest.advancing_stages]
-    assert [entry.reference for entry in chain] == [1, 2]
+    chain = manifest.chain_for("hold")
+    assert [entry.reference for entry in chain] == [1]
     configs = _expected_configs(*RUN_SHAPE, *SHORT_HOLD)
 
     # The run directory: one stage directory per advancing node, the run's
@@ -201,7 +203,6 @@ def test_the_cli_curriculum_trains_every_advancing_stage_and_records_it(ladder):
     # (docs/KNOWN_ISSUES.md, Post-training artifacts item 2: CLI curriculum parity).
     assert not (run_dir / "collected_results.csv").exists()
 
-    parent_dir = parent_verdict = None
     for entry in chain:
         stage = entry.reference
         stage_dir = run_dir / stage_dirname(MODEL_ID, stage)
@@ -229,24 +230,17 @@ def test_the_cli_curriculum_trains_every_advancing_stage_and_records_it(ladder):
         assert verdict["stage"] == stage and verdict["stage_id"] == entry.id
         cur_kwargs = configs[stage]["curriculum_kwargs"]
         assert verdict["gate_sha256"] == gate_config_sha256(gate_config_view(cur_kwargs))
-        if entry.id == "hold":
-            assert verdict["passed"] is True and verdict["failures"] == [], verdict["failures"]
-            assert verdict["judged_by"] == STANCE_HEADING_POST_TRAINING_JUDGED_BY
-            assert verdict["gate_kind"] == "hold_quality_heading/v1"
-            assert verdict["gate"]["thresholds"]["min_avg_reward"] == -1_000_000_000
-            report = _read(stage_dir / STANCE_HEADING_REPORT_JSON)
-            assert report["horizon"] == 80 and report["settle_steps"] == 16
-            assert report["seeds"] == [3042, 3043]
-            assert [row["yaw_deg"] for row in report["headings"]] == list(HEADING_GRID_DEG)
-            assert report["passed"] and report["result"]["n_clean_seeds"] == 2
-        else:
-            assert verdict["passed"] is False and verdict["failures"]
-            assert verdict["judged_by"] == COMMAND_TRACKING_POST_TRAINING_JUDGED_BY
-            assert verdict["gate_kind"] == "command_tracking/v1"
-            assert (stage_dir / "command_tracking_report.json").is_file()
+        assert verdict["passed"] is True and verdict["failures"] == [], verdict["failures"]
+        assert verdict["judged_by"] == STANCE_HEADING_POST_TRAINING_JUDGED_BY
+        assert verdict["gate_kind"] == "hold_quality_heading/v1"
+        assert verdict["gate"]["thresholds"]["min_avg_reward"] == -1_000_000_000
+        report = _read(stage_dir / STANCE_HEADING_REPORT_JSON)
+        assert report["horizon"] == 80 and report["settle_steps"] == 16
+        assert report["seeds"] == [3042, 3043]
+        assert [row["yaw_deg"] for row in report["headings"]] == list(HEADING_GRID_DEG)
+        assert report["passed"] and report["result"]["n_clean_seeds"] == 2
         choice = _read(models / "handoff_choice.json")
-        if entry.id == "hold":
-            assert choice["plan"]["seeds"] == [2042, 2043]
+        assert choice["plan"]["seeds"] == [2042, 2043]
         assert verdict["checkpoint"] == f"models/{choice['selected']}.zip"
         assert verdict["checkpoint_sha256"] == choice["checkpoint_sha256"]
         checkpoint = stage_dir / verdict["checkpoint"]
@@ -270,26 +264,14 @@ def test_the_cli_curriculum_trains_every_advancing_stage_and_records_it(ladder):
         assert math.isfinite(run["duration_seconds"]) and run["duration_seconds"] > 0
         assert run["hyperparameters_sha256"].startswith("sha256:")
         assert "parent_run_id" not in run  # nothing was reused from another run
-        if parent_dir is None:
-            # The root loads nothing and records no lineage.
-            assert "load_path" not in run and "load_mode" not in run
-        else:
-            # The handoff: the child entered on exactly the checkpoint its
-            # parent's verdict certified (warm_start_from edge), across a
-            # stage boundary.
-            assert entry.warm_start_from == chain[chain.index(entry) - 1].id
-            assert Path(run["load_path"]) == parent_dir / parent_verdict["checkpoint"]
-            assert run["load_mode"] == "initialize_next_stage"
-            assert run["parent_checkpoint_sha256"] == parent_verdict["checkpoint_sha256"]
-            assert run["parent_task_sha256"] == parent_verdict["task_sha256"]
-        parent_dir, parent_verdict = stage_dir, verdict
+        assert "load_path" not in run and "load_mode" not in run
 
     # curriculum_results.csv: one row per trained stage, through the shared
     # writer (reporting.csv_output.write_results_csv in append mode), so the
     # header is the sorted hyperparameter columns then CSV_METRIC_COLUMNS.
     rows = _rows(run_dir)
-    assert [row["stage"] for row in rows] == ["1", "2"]
-    assert [row["stage_passed"] for row in rows] == ["True", "False"]
+    assert [row["stage"] for row in rows] == ["1"]
+    assert [row["stage_passed"] for row in rows] == ["True"]
     # The CSV records the time learn() took, a part of the node's recorded duration (to 0.1 s).
     for row, entry in zip(rows, chain):
         run = _read(run_dir / stage_dirname(MODEL_ID, entry.reference) / "stage_config.json")["run"]
@@ -312,47 +294,58 @@ def test_the_cli_curriculum_trains_every_advancing_stage_and_records_it(ladder):
     assert header[: -len(CSV_METRIC_COLUMNS)] == sorted(header[: -len(CSV_METRIC_COLUMNS)])
 
 
-def test_a_cli_run_serves_as_the_next_runs_trunk(ladder):
-    """The verdicts the CLI writes are what --trunk-from reuses (D-A5, §4.2): the
-    certified ancestors are recorded under ancestors/, never trained, and only
-    the target is trained here."""
+def test_a_cli_run_serves_as_the_next_runs_trunk(ladder, monkeypatch):
+    """Reuse the certified Hold and exercise both warm starts with real PPO checkpoints."""
+    from environments.shared import train, train_base
+
     trunk, trunk_result = ladder
     _assert_succeeded(trunk_result)
     run_dir = trunk.parent / "child"
-    # Another seed than the trunk's 0 (argparse keeps the last --seed): a warm start that kept its parent's
-    # seed would record 0.
-    result = _run_cli(run_dir, "--trunk-from", str(trunk), "--seed", "1")
-    _assert_succeeded(result)
-    _assert_no_cloud_imports(result)
+    argv = _argv(run_dir, "--trunk-from", str(trunk), "--seed", "1", overrides=RUN_SHAPE + SHORT_HOLD)
+    monkeypatch.setattr(sys, "argv", argv)
+    monkeypatch.setattr(train_base, "_prepare_recovery_gate", lambda *a, **kw: None)
+    monkeypatch.setattr(
+        train_base, "_post_training_recovery_verdict", lambda *a, **kw: (True, [], {"stage": "recover"})
+    )
+    train._main()
 
-    target_dir = stage_dirname(MODEL_ID, 2)
     assert {path.name for path in run_dir.iterdir()} == {
         "ancestors",
-        target_dir,
+        "02_recover",
+        "03_locomote",
         "plant_identity.json",
         "curriculum_results.csv",
     }
     assert sorted(path.name for path in (run_dir / "ancestors").iterdir()) == ["hold"]
-    for stage_id in ("hold",):
-        assert (run_dir / "ancestors" / stage_id / "ancestor.json").is_file()
-        assert (run_dir / "ancestors" / stage_id / "gate_verdict.json").is_file()
-        # A record, never the checkpoint.
-        assert not list((run_dir / "ancestors" / stage_id).glob("*.zip"))
+    ancestor = run_dir / "ancestors" / "hold"
+    assert (ancestor / "ancestor.json").is_file() and (ancestor / "gate_verdict.json").is_file()
+    assert not list(ancestor.glob("*.zip"))
 
-    parent_verdict = _read(trunk / stage_dirname(MODEL_ID, 1) / "gate_verdict.json")
-    run = _read(run_dir / target_dir / "stage_config.json")["run"]
-    assert run["seed"] == 1  # not the trunk's 0, so a warm start that keeps its parent's seed is caught
-    assert Path(run["load_path"]) == trunk / stage_dirname(MODEL_ID, 1) / parent_verdict["checkpoint"]
-    assert run["parent_checkpoint_sha256"] == parent_verdict["checkpoint_sha256"]
-    assert run["parent_run_id"] == trunk.name
-    # The locomote stage is judged on its command panel after the stage (decision D-D62); a 64-step policy fails it.
-    verdict = _read(run_dir / target_dir / "gate_verdict.json")
-    assert verdict["passed"] is False and verdict["judged_by"] == COMMAND_TRACKING_POST_TRAINING_JUDGED_BY
-    # Warm-started from the other run's checkpoint (seed 0), and re-seeded under this run's seed 1 (D-D11).
-    _assert_checkpoints_record_the_run_seed(run_dir / target_dir / "models", run)
+    parent_dir = trunk / stage_dirname(MODEL_ID, 1)
+    parent_verdict = _read(parent_dir / "gate_verdict.json")
+    for stage in ("recover", 2):
+        stage_dir = run_dir / stage_dirname(MODEL_ID, stage)
+        run = _read(stage_dir / "stage_config.json")["run"]
+        assert run["seed"] == 1
+        assert Path(run["load_path"]) == parent_dir / parent_verdict["checkpoint"]
+        assert run["load_mode"] == "initialize_next_stage"
+        assert run["parent_checkpoint_sha256"] == parent_verdict["checkpoint_sha256"]
+        assert run["parent_task_sha256"] == parent_verdict["task_sha256"]
+        assert run.get("parent_run_id") == (trunk.name if stage == "recover" else None)
+        _assert_checkpoints_record_the_run_seed(stage_dir / "models", run)
+        verdict = _read(stage_dir / "gate_verdict.json")
+        if stage == "recover":
+            assert verdict["passed"] and verdict["judged_by"] == RECOVERY_POST_TRAINING_JUDGED_BY
+        else:
+            assert verdict["passed"] is False and verdict["failures"]
+            assert verdict["judged_by"] == COMMAND_TRACKING_POST_TRAINING_JUDGED_BY
+            assert verdict["gate_kind"] == "command_tracking/v1"
+            assert (stage_dir / "command_tracking_report.json").is_file()
+            choice = _read(stage_dir / "models" / "handoff_choice.json")
+            assert verdict["checkpoint_sha256"] == choice["checkpoint_sha256"]
+        parent_dir, parent_verdict = stage_dir, verdict
 
-    # A reused node writes no curriculum_results.csv row.
-    assert [row["stage"] for row in _rows(run_dir)] == ["2"]
+    assert [(row["stage"], row["stage_passed"]) for row in _rows(run_dir)] == [("recover", "True"), ("2", "False")]
 
 
 def test_a_failed_gate_stops_the_cli_curriculum_after_recording_it(tmp_path):

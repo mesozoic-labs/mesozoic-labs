@@ -94,17 +94,14 @@ python -m environments.shared.train --species compsognathus_longipes --embodimen
 python -m environments.shared.train --species compsognathus_longipes --embodiment robot curriculum --algorithm ppo
 ```
 
-It trains hold, then locomote, each warm-started from its parent in `stages.toml` and run with the budget of its
-stage config. The target reaching that followed the locomote stage was removed with every hunt node (decision D-D59).
-To reuse the certified hold of an earlier run and train only what is missing:
-
-```bash
-python -m environments.shared.train --species compsognathus_longipes --embodiment anatomical \
-    curriculum --algorithm ppo --trunk-from <earlier_run_dir> --output-dir <new_run_dir>
-```
+The default curriculum trains **Hold → Recover → Locomote → Follow Direction**.
+Each stage starts from the previous stage's selected policy and matching normalization
+statistics. A failed gate stops the run. Add `--target recover` or `--target locomote`
+to stop earlier, or `--trunk-from auto` to reuse compatible passed stages in sibling runs.
 
 In [`notebooks/sb3_training.ipynb`](../../notebooks/sb3_training.ipynb), set `SPECIES = "compsognathus_longipes"`,
-`EMBODIMENT` to `"anatomical"` or `"robot"` and `BEHAVIOR` to `"hold"`, `"recover"` or `"locomote"`. The
+`EMBODIMENT` to `"anatomical"` or `"robot"` and `BEHAVIOR` to `"hold"`, `"recover"`, `"locomote"` or `"follow_direction"`.
+Run one behavior per session in that order. The
 [behavior recipes guide](https://mesozoiclabs.com/docs/training/recipes) covers stopping at a behavior, retraining a
 stage and the notebook settings; the [quick start](https://mesozoiclabs.com/docs/getting-started/quick-start) shows
 how to evaluate a checkpoint.
@@ -116,11 +113,9 @@ control latency, motor calibration and sim-to-real validation are future work.
 
 Species notes:
 
-- **Recover.** `recover` trains the certified hold against horizontal pushes calibrated for each model. Nothing
-  warm-starts from it, so `curriculum` skips it; train it in the notebook with `BEHAVIOR = "recover"`, which reuses a
-  certified hold first (one behavior a session, D-D79: with none to reuse the session stops before it writes
-  anything). [RECOVERY_CALIBRATION.md](RECOVERY_CALIBRATION.md) gives the push, the judge and
-  the pilot targets.
+- **Recover.** Both models learn to withstand horizontal pushes after Hold. A passed Recover
+  supplies the policy for Locomote. [RECOVERY_CALIBRATION.md](RECOVERY_CALIBRATION.md)
+  gives each model's push strength, scoring rules and pilot targets.
 - **Hold.** The anatomical model uses the shared 100 Hz, 10-second trial.
   At least 37 of 40 starts must stay clean at all six headings. Mean return
   must reach 2,740 and 60% of the matching zero-action baseline. Check foot

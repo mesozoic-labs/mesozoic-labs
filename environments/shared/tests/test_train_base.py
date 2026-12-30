@@ -23,6 +23,7 @@ from environments.shared.plant_contract import (
     validate_model_plant,
 )
 from environments.shared.species_config import SpeciesConfig
+from environments.shared.species_names import model_ids
 from environments.shared.tb_sync import _is_gcs_path, _make_local_tb_dir, _sync_tb_to_gcs
 from environments.shared.train_base import (
     _build_core_callbacks,
@@ -1120,6 +1121,7 @@ class _MockCurriculum:
         eval_panel=None,
         stage_configs=None,
         write_csv=False,
+        verdict_writer=None,
     ):
         """*stage_configs*, when given, is the run's in-memory stage configuration (otherwise the committed
         one, freshly loaded).  *task_sha256* and *plant*, when given, are what every node derives as its task digest and
@@ -1172,7 +1174,7 @@ class _MockCurriculum:
 
         # train_curriculum imports the writer at call time from the package,
         # so the recorder sees every verdict the loop decides to record.
-        monkeypatch.setattr(result_bundle, "write_gate_verdict", write_verdict)
+        monkeypatch.setattr(result_bundle, "write_gate_verdict", verdict_writer or write_verdict)
 
         # The reuse rule and the record writer are imported the same way; a
         # test that passes trunk_from supplies the rule's answer per node.
@@ -1285,63 +1287,205 @@ class _MockCurriculum:
 
 
 class TestFollowDirectionCurriculum(_MockCurriculum):
-    @pytest.mark.parametrize(("target", "follow_passed"), [(None, None), ("follow", True), ("follow_direction", False)])
-    def test_optional_command_stage_uses_locomote_and_its_own_panel_verdict(
-        self, tmp_path, monkeypatch, caplog, target, follow_passed
+    @pytest.fixture
+    def panels(self, monkeypatch):
+        """Keep the real training loop and Recover integration, substituting the expensive panels."""
+        from environments.shared import recovery_evaluation, train_base
+        from environments.shared.harnesses import freeze_recovery_gate as freeze
+        from environments.shared.reporting import stage_artifacts
+
+        events = []
+        results = {"recover": True, "follow": True, "walk": True}
+
+        def record(name):
+            def capture(*args, **kwargs):
+                events.append((name, args, kwargs))
+
+            return capture
+
+        def roll(*args, **kwargs):
+            events.append(("roll", args, kwargs))
+            return SimpleNamespace(successes_by_seed=lambda: {3042: results["recover"]})
+
+        def judge(curriculum, stage_results, *, stage, stage_dir, recovery_successes_by_seed):
+            events.append(("judge", (stage_dir,), recovery_successes_by_seed))
+            assert stage == "recover" and curriculum["gate_kind"] == "recover_quality/v1"
+            passed = recovery_successes_by_seed[3042]
+            return passed, [] if passed else ["failed push"], {"stage": stage, "gate_passed": passed}
+
+        def command_verdict(model_id, stage, config, **kwargs):
+            profile = config["curriculum_kwargs"]["profile"]
+            passed = results[profile]
+            result = {"stage": stage, "command_profile": profile}
+            if profile == "follow":
+                result["command_follow_success_lcb"] = 0.75 if passed else 0.25
+            return passed, [] if passed else ["failed command"], result
+
+        monkeypatch.setattr(freeze, "freeze_recovery_gate", record("freeze"))
+        monkeypatch.setattr(freeze, "validate_recovery_resolution", record("validate"))
+        monkeypatch.setattr(freeze, "roll_policy_panel", roll)
+        monkeypatch.setattr(recovery_evaluation, "write_recovery_evidence", record("write"))
+        monkeypatch.setattr(stage_artifacts, "judge_stage", judge)
+        monkeypatch.setattr(stage_artifacts, "ensure_handoff_choice", record("choose"))
+        monkeypatch.setattr(train_base, "_cruise_ramp_callback", lambda *args, **kwargs: None)
+        monkeypatch.setattr(train_base, "_post_training_command_verdict", command_verdict)
+        return events, results
+
+    @pytest.mark.parametrize("model_id", model_ids(), ids=str)
+    def test_default_walks_every_declared_edge_with_frozen_recovery(
+        self, tmp_path, monkeypatch, caplog, panels, model_id
     ):
         import csv
 
         from environments.shared import train_base
 
-        def command_verdict(model_id, stage, config, **kwargs):
-            profile = config["curriculum_kwargs"]["profile"]
-            passed = True if stage == 2 else follow_passed
-            result = {"stage": stage, "command_profile": profile}
-            if profile == "follow":
-                result["command_follow_success_lcb"] = 0.75 if passed else 0.25
-            return passed, [] if passed else ["failed turn"], result
-
-        # This test exercises the curriculum loop without the optional SB3 callbacks.
-        # The live ramp and its removal are covered by test_follow_direction_training.
-        monkeypatch.setattr(train_base, "_cruise_ramp_callback", lambda *args, **kwargs: None)
-        monkeypatch.setattr(train_base, "_post_training_command_verdict", command_verdict)
-        record = self._run(VELOCIRAPTOR_MONGOLIENSIS, tmp_path, monkeypatch, caplog, target=target, write_csv=True)
-        assert "Skipping optional recover stage. Select it with run --behavior recover." in caplog.text
+        events, _ = panels
+        record = self._run(model_id, tmp_path, monkeypatch, caplog, write_csv=True)
         verdicts = record["verdicts"]
+        assert [v["stage_id"] for v in verdicts] == ["hold", "recover", "locomote", "follow_direction"]
+        assert record["parents"] == [None, "hold", "recover", "locomote"]
+        assert record["loads"] == [
+            None,
+            str(tmp_path / "01_hold" / "models" / "stage1_final"),
+            str(tmp_path / "02_recover" / "models" / "recover_final"),
+            str(tmp_path / "03_locomote" / "models" / "stage2_final"),
+        ]
+        assert verdicts[1]["judged_by"] == train_base.RECOVERY_POST_TRAINING_JUDGED_BY
+        assert verdicts[3]["judged_by"] == train_base.COMMAND_TRACKING_POST_TRAINING_JUDGED_BY
+        assert verdicts[3]["stage_dir"] == tmp_path / "04_follow_direction"
+        assert record["managers"][0].current_stage == 2
+        assert [name for name, _, _ in events] == [
+            "choose",
+            "freeze",
+            "validate",
+            "choose",
+            "roll",
+            "write",
+            "judge",
+            "choose",
+            "choose",
+        ]
+        for _, args, kwargs in events[1:3]:
+            assert args == (tmp_path / "02_recover",)
+            assert kwargs["policy_zip"] == record["loads"][1] + ".zip"
+            assert kwargs["vecnorm"] == record["loads"][1] + "_vecnorm.pkl"
+            assert kwargs["algorithm"] == "ppo"
+        assert events[3][2]["stage"] == "recover"
+        assert events[4][1] == (
+            tmp_path / "02_recover",
+            record["loads"][2] + ".zip",
+            record["loads"][2] + "_vecnorm.pkl",
+        )
         with (tmp_path / "curriculum_results.csv").open(newline="", encoding="utf-8") as stream:
             rows = list(csv.DictReader(stream))
-        assert [row["stage"] for row in rows] == [str(verdict["stage"]) for verdict in verdicts]
-        assert rows[1]["command_profile"] == "walk"
-        if target is None:
-            assert [v["stage_id"] for v in verdicts] == ["hold", "locomote"]
-            return
+        assert [row["stage"] for row in rows] == ["1", "recover", "2", "follow_direction"]
+        assert all(row["stage_passed"] == "True" for row in rows)
+        assert rows[2]["command_profile"] == "walk" and rows[3]["command_profile"] == "follow"
+        assert rows[2]["command_follow_success_lcb"] == "" and rows[3]["command_follow_success_lcb"] == "0.75"
 
-        assert [v["stage_id"] for v in verdicts] == ["hold", "locomote", "follow_direction"]
-        assert record["parents"] == [None, "hold", "locomote"]
-        assert record["loads"][-1] == str(tmp_path / "02_locomote" / "models" / "stage2_final")
-        follow = verdicts[-1]
-        assert follow["stage"] == "follow_direction"
-        assert follow["stage_dir"] == tmp_path / "03_follow_direction"
-        assert follow["gate_kind"] == "command_tracking/v1"
-        assert follow["judged_by"] == train_base.COMMAND_TRACKING_POST_TRAINING_JUDGED_BY
-        assert follow["stage_result"]["command_profile"] == "follow"
-        assert follow["passed"] is follow_passed
-        assert follow["failures"] == ([] if follow_passed else ["failed turn"])
-        assert rows[-1]["stage_passed"] == str(follow_passed)
-        assert rows[-1]["command_profile"] == "follow"
-        assert rows[-1]["command_follow_success_lcb"] == ("0.75" if follow_passed else "0.25")
-        assert rows[1]["command_follow_success_lcb"] == ""
+    @pytest.mark.parametrize(
+        ("target", "failed", "last"),
+        [
+            ("recover", None, "recover"),
+            (2, None, "locomote"),
+            (None, "recover", "recover"),
+            ("follow", "walk", "locomote"),
+            ("follow_direction", "follow", "follow_direction"),
+        ],
+    )
+    def test_partial_targets_and_failed_gates_stop_the_walk(
+        self, tmp_path, monkeypatch, caplog, panels, target, failed, last
+    ):
+        _, results = panels
+        if failed:
+            results[failed] = False
+        record = self._run(VELOCIRAPTOR_MONGOLIENSIS, tmp_path, monkeypatch, caplog, target=target)
+        stages = ["hold", "recover", "locomote", "follow_direction"]
+        assert [v["stage_id"] for v in record["verdicts"]] == stages[: stages.index(last) + 1]
+        assert record["verdicts"][-1]["passed"] is (failed is None)
+        assert len(record["loads"]) == len(record["verdicts"])
+        assert record["managers"][0].current_stage == (1 if last == "recover" else 2)
+        assert ("Curriculum training complete!" in caplog.text) is (failed is None)
+        if failed:
+            assert f"Stopping curriculum at {last}. Gate failed:" in caplog.text
+
+    def test_recover_verdict_write_failure_stops_before_locomote(self, tmp_path, monkeypatch, caplog, panels):
+        attempts = []
+
+        def write(stage_dir, *, stage_id, passed, **kwargs):
+            attempts.append((stage_id, passed))
+            if stage_id == "recover":
+                raise OSError("could not persist Recover verdict")
+            return stage_dir / "gate_verdict.json"
+
+        with pytest.raises(OSError, match="could not persist Recover verdict"):
+            self._run(TYRANNOSAURUS_REX, tmp_path, monkeypatch, caplog, verdict_writer=write)
+        assert attempts == [("hold", True), ("recover", True)]
+        assert not (tmp_path / "03_locomote").exists()
+        assert not (tmp_path / "04_follow_direction").exists()
+        assert "Auto-advanced to stage 2" not in caplog.text
+
+    def test_existing_recovery_controls_require_validation_before_training(self, tmp_path, monkeypatch, caplog, panels):
+        from environments.shared.harnesses import freeze_recovery_gate as freeze
+
+        stage = tmp_path / "02_recover"
+        stage.mkdir()
+        (stage / "gate_resolution.json").write_text("{}")
+
+        def reject(*args, **kwargs):
+            raise ValueError("mismatched Hold checkpoint")
+
+        monkeypatch.setattr(freeze, "validate_recovery_resolution", reject)
+        with pytest.raises(ValueError, match="mismatched Hold"):
+            self._run(TYRANNOSAURUS_REX, tmp_path, monkeypatch, caplog)
+        events, _ = panels
+        assert [name for name, _, _ in events] == ["choose"]
+        assert events[0][2]["stage"] == 1
+        assert not (tmp_path / "03_locomote").exists()
+
+    def test_legacy_locomote_edge_cannot_bypass_recover(self):
+        from environments.shared.stage_manifest import load_stage_manifest
+        from environments.shared.train_base import _resolve_curriculum_target
+
+        manifest = load_stage_manifest(VELOCIRAPTOR_MONGOLIENSIS)
+        stages = tuple(
+            dataclasses.replace(node, warm_start_from="hold") if node.id == "locomote" else node
+            for node in manifest.stages
+        )
+        broken = dataclasses.replace(manifest, stages=stages)
+        for target in (None, 2, "locomote", "follow"):
+            with pytest.raises(ValueError, match="skips required stage.*recover"):
+                _resolve_curriculum_target(broken, target)
+
+    def test_recovery_reuse_loads_parent_for_locomote_without_refreezing(self, tmp_path, monkeypatch, caplog, panels):
+        events, _ = panels
+        trunk = tmp_path / "trunk"
+        make = TestTrainCurriculumWalksTheManifest._certified_ancestor
+        hold = make(trunk)
+        recover = make(trunk, "recover", "recover", model_sha256="b" * 64)
+        queried = []
+
+        def find_ancestor(run_dir, *, entry, parent_model_sha256, **kwargs):
+            queried.append((entry.id, parent_model_sha256))
+            return {"hold": hold, "recover": recover}[entry.id]
+
+        record = self._run(
+            VELOCIRAPTOR_MONGOLIENSIS,
+            tmp_path / "run",
+            monkeypatch,
+            caplog,
+            trunk_from=trunk,
+            find_ancestor=find_ancestor,
+            retrain_from="locomote",
+        )
+        assert queried == [("hold", None), ("recover", hold.model_sha256)]
+        assert record["loads"][0] == recover.model_stem
+        assert record["parents"] == ["recover", "locomote"]
+        assert [name for name, _, _ in events] == ["choose", "choose"]
 
 
 class TestTrainCurriculumWalksTheManifest(_MockCurriculum):
-    """Review TC7/OP6: the curriculum iterates the manifest, not ``range(1, 4)``.
-
-    Indexed into ``load_all_stages``' ``[1, "recover", 2, 3]`` the range
-    skipped trex's recover stage without a log line. The three-stage fixture
-    ladder (``ladder_helpers``) substitutes an advancing node for the optional
-    follow_direction stage, so a run has an ancestor between its root and
-    its target and can advance the manager three times.
-    """
+    """Use the synthetic three-numbered-stage ladder to exercise the integer manager and reuse."""
 
     @pytest.fixture(autouse=True)
     def _three_stage_ladder(self, tmp_path_factory, monkeypatch):
@@ -1681,96 +1825,18 @@ class TestTrainCurriculumWalksTheManifest(_MockCurriculum):
         assert "ancestors/locomote/ancestor.json to follow" in not_reused[0].message
         assert "'behavior'" in not_reused[1].message and "it is this run's target" in not_reused[1].message
 
-    def test_a_reused_child_needs_its_parent_resolved_first(self, tmp_path, monkeypatch, caplog):
-        """The parent check precedes reuse: with locomote's edge pointing at the never-certified
-        recover node, the trunk is not even consulted for locomote — a certified locomote stage from
-        anywhere is worth nothing on top of a parent this run does not have."""
-        from environments.shared.ancestors import AncestorReuseError
-
-        trunk = tmp_path / "trunk-run"
-        asked: list[str] = []
-
-        def find_ancestor(run_dir, *, entry, **kwargs):
-            asked.append(entry.id)
-            raise AncestorReuseError("nothing certified here")
-
-        record = self._run_with_recovery_edge(
-            tmp_path, monkeypatch, caplog, trunk_from=trunk, find_ancestor=find_ancestor
-        )
-
-        assert asked == ["hold"]
-        assert [stage for stage, _, _ in record["saved"]] == [1]
-        skipped = [r for r in caplog.records if "Skipping 'locomote'" in r.message]
-        assert len(skipped) == 1 and "declared parent 'recover' has no certified checkpoint" in skipped[0].message
-
-    def _run_with_recovery_edge(self, tmp_path, monkeypatch, caplog, **run_kwargs):
-        """The trex curriculum with locomote's edge retargeted at the non-advancing recover node."""
-        import shutil
-
-        from environments.shared import config as config_module
-        from environments.shared import stage_manifest
-
-        configs = tmp_path / "configs"
-        shutil.copytree(TYRANNOSAURUS_REX.path(stage_manifest._CONFIGS_DIR), TYRANNOSAURUS_REX.path(configs))
-        manifest_path = TYRANNOSAURUS_REX.path(configs) / "stages.toml"
-        lines = manifest_path.read_text(encoding="utf-8").splitlines()
-        marker = 'warm_start_from = "hold"         # the 2026-08-23 lineage rule'
-        (index,) = [i for i, line in enumerate(lines) if line.startswith(marker)]
-        lines[index] = 'warm_start_from = "recover"'
-        manifest_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-        monkeypatch.setattr(stage_manifest, "_CONFIGS_DIR", configs)
-        monkeypatch.setattr(config_module, "_CONFIGS_DIR", configs)
-        return self._run(TYRANNOSAURUS_REX, tmp_path, monkeypatch, caplog, **run_kwargs)
-
-    def test_a_node_whose_parent_has_no_certified_checkpoint_stops_the_curriculum(self, tmp_path, monkeypatch, caplog):
-        """Nothing is trained from scratch silently: with locomote's edge pointing at the
-        non-advancing recover node (plan A2), the CLI curriculum stops after hold and says why."""
-        record = self._run_with_recovery_edge(tmp_path, monkeypatch, caplog)
-
-        assert [stage for stage, _, _ in record["saved"]] == [1]
-        assert [v["stage_id"] for v in record["verdicts"]] == ["hold"]
-        skipped = [r for r in caplog.records if "Skipping 'locomote'" in r.message]
-        assert len(skipped) == 1 and skipped[0].levelno == logging.WARNING
-        assert "declared parent 'recover' has no certified checkpoint" in skipped[0].message
-        assert record["loads"] == [None]
-
-    def test_tyrannosaurus_rex_visits_the_advancing_stages_in_manifest_order_and_logs_the_skip(
-        self, tmp_path, monkeypatch, caplog
-    ):
-        from environments.shared.stage_manifest import load_stage_manifest
-
+    def test_numbered_ladder_uses_declared_parent_and_skips_siblings(self, tmp_path, monkeypatch, caplog):
         record = self._run(TYRANNOSAURUS_REX, tmp_path, monkeypatch, caplog)
-
-        manifest = load_stage_manifest(TYRANNOSAURUS_REX)
-        assert [stage for stage, _, _ in record["saved"]] == [entry.reference for entry in manifest.advancing_stages]
-        assert [stage for stage, _, _ in record["saved"]] == [1, 2, 3]
-        skips = [r for r in caplog.records if "Skipping optional recover stage" in r.message]
-        assert len(skips) == 1 and skips[0].levelno == logging.INFO
-        assert "run --behavior recover" in skips[0].message
-        # Shaping is keyed on the node's declared EDGE (BEHAVIOR_RECIPES_PLAN
-        # §4.2), never on its position: hold is a root, locomote (legacy
-        # 2, position 3) enters from hold and behavior from locomote.
-        assert record["parents"] == [None, "hold", "locomote"]
-
-    def test_the_handoff_skips_over_the_non_advancing_stage(self, tmp_path, monkeypatch, caplog):
-        record = self._run(TYRANNOSAURUS_REX, tmp_path, monkeypatch, caplog)
-
         stance_final = str(tmp_path / "01_hold" / "models" / "stage1_final")
-        locomotion_final = str(tmp_path / "03_locomote" / "models" / "stage2_final")
+        locomotion_final = str(tmp_path / "02_locomote" / "models" / "stage2_final")
+        assert record["parents"] == [None, "hold", "locomote"]
         assert record["loads"] == [None, stance_final, locomotion_final]
-        # And the lineage the next stage's config records is that same handoff.
         assert record["saved"] == [
             (1, None, None),
             (2, stance_final, "initialize_next_stage"),
             (3, locomotion_final, "initialize_next_stage"),
         ]
-
-    def test_recover_after_the_ladder_does_not_change_the_advancing_chain(self, tmp_path, monkeypatch, caplog):
-        record = self._run(VELOCIRAPTOR_MONGOLIENSIS, tmp_path, monkeypatch, caplog)
-
-        assert [stage for stage, _, _ in record["saved"]] == [1, 2, 3]
-        assert record["parents"] == [None, "hold", "locomote"]
-        assert "Skipping optional recover stage. Select it with run --behavior recover." in caplog.text
+        assert "Skipping stage 'recover'" in caplog.text
 
     def test_every_trained_node_is_seeded_and_records_its_duration(self, tmp_path, monkeypatch, caplog):
         """Decision D-D11 on the curriculum's path: every node is built (the root) or warm-started (its
@@ -1971,17 +2037,15 @@ class TestTrainCurriculumWalksTheManifest(_MockCurriculum):
     @pytest.mark.parametrize(
         ("retrain_from", "match"),
         [
-            ("recover", "non-advancing stage 'recover'"),
+            ("recover", "'recover', which is not on the chain"),
             ("no_such_node", "not a stage of tyrannosaurus_rex/anatomical"),
             (7, "not a stage of tyrannosaurus_rex/anatomical"),
         ],
     )
-    def test_an_unknown_or_non_advancing_retrain_from_raises_before_any_directory_is_written(
+    def test_unknown_or_off_chain_retrain_from_raises_before_any_directory_is_written(
         self, tmp_path, monkeypatch, caplog, retrain_from, match
     ):
-        """A retrain-from that the curriculum cannot walk (trex's non-advancing recover node, an unknown
-        id, an unknown legacy number) is a ValueError naming the advancing ids, raised before the run
-        directory exists — a typo leaves no footprint."""
+        """Reject unknown stages and the fixture's off-chain Recover before writing a run."""
         run_dir = tmp_path / "fresh-run"
 
         with pytest.raises(ValueError, match=match) as excinfo:
@@ -2034,10 +2098,10 @@ class TestTrainCurriculumWalksTheManifest(_MockCurriculum):
         assert len(banner) == 1 and banner[0].message.endswith(
             "(target 'locomote', its chain in manifest order): hold -> locomote"
         )
-        skipped = [r for r in caplog.records if r.message.startswith("Skipping advancing stage 'behavior'")]
+        skipped = [r for r in caplog.records if r.message.startswith("Skipping stage 'behavior'")]
         assert len(skipped) == 1 and skipped[0].levelno == logging.INFO
         assert "target 'locomote' (hold -> locomote)" in skipped[0].message
-        assert "Skipping optional recover stage. Select it with run --behavior recover." in caplog.text
+        assert "Skipping stage 'recover'" in caplog.text
         # The manager: full ladder, advanced exactly once (hold -> 2), left mid-ladder.
         [manager] = record["managers"]
         assert manager.total_stages == 3 and manager.current_stage == 2 and not manager.is_final_stage
@@ -2111,7 +2175,7 @@ class TestTrainCurriculumWalksTheManifest(_MockCurriculum):
             b.endswith("(target 'behavior', its chain in manifest order): hold -> locomote -> behavior")
             for b in banners
         )
-        assert not [r for r in caplog.records if r.message.startswith("Skipping advancing stage")]
+        assert not [r for r in caplog.records if r.message.startswith("Skipping stage 'behavior'")]
 
         caplog.clear()
         # The label as the manifest declares it, the stage id and the legacy number (one name for the first two
@@ -2126,7 +2190,7 @@ class TestTrainCurriculumWalksTheManifest(_MockCurriculum):
             walks[name] = self._walk(record, run_dir)
         assert walks["id"] == walks["two"] == walks["label"]
         assert [stage for stage, _, _ in walks["label"]["saved"]] == [1, 2]
-        assert len([r for r in caplog.records if r.message.startswith("Skipping advancing stage 'behavior'")]) == 3
+        assert len([r for r in caplog.records if r.message.startswith("Skipping stage 'behavior'")]) == 3
 
     def test_target_stance_on_the_tyrannosaurus_rex_walks_stance_alone_like_its_legacy_number(
         self, tmp_path, monkeypatch, caplog
@@ -2157,30 +2221,6 @@ class TestTrainCurriculumWalksTheManifest(_MockCurriculum):
             "tyrannosaurus_rex/anatomical has no behavior 'stand': "
             "'stand' was renamed to 'stance' (decision D-D38) and 'stance' to 'hold' (decision D-D82); use 'hold'"
         )
-        assert not run_dir.exists()
-
-    @pytest.mark.parametrize("target", ["recover"])
-    def test_a_target_whose_chain_runs_through_a_non_advancing_stage_raises_before_any_directory_is_written(
-        self, tmp_path, monkeypatch, caplog, target
-    ):
-        """On T-Rex ``recover`` is the label of the recover node (its only deliverable, decision D-D35) and, since
-        decision D-D82, its id, so the label and the id are one target (``recovery``, the id until then, is
-        refused: test_a_target_named_by_a_d_d82_retired_name_raises_its_pointer_before_any_directory_is_written);
-        its chain is hold -> recover, which the integer-keyed manager cannot judge.
-        The ValueError names the offending node, the advancing ids and the notebook's BEHAVIOR knob,
-        and the run directory does not exist afterwards."""
-        run_dir = tmp_path / "fresh-run"
-
-        with pytest.raises(ValueError) as excinfo:
-            self._run(TYRANNOSAURUS_REX, tmp_path, monkeypatch, caplog, output_dir=run_dir, target=target)
-
-        message = str(excinfo.value)
-        assert message.startswith(
-            f"target {target!r} resolves to 'recover', whose chain ['hold', 'recover'] runs through"
-        )
-        assert "the non-advancing stage(s) ['recover']" in message
-        assert "advancing stages ['hold', 'locomote', 'behavior']" in message
-        assert f"run --behavior {target} or set BEHAVIOR = {target!r} in the notebook" in message
         assert not run_dir.exists()
 
     @pytest.mark.parametrize(
@@ -2230,14 +2270,11 @@ class TestTrainCurriculumWalksTheManifest(_MockCurriculum):
         monkeypatch.setattr(config_module, "_CONFIGS_DIR", configs)
         return self._run(VELOCIRAPTOR_MONGOLIENSIS, tmp_path, monkeypatch, caplog, **run_kwargs)
 
-    @pytest.mark.parametrize("target", [LADDER_LEAF_LABEL, "behavior", 3])
+    @pytest.mark.parametrize("target", [None, LADDER_LEAF_LABEL, "behavior", 3])
     def test_a_target_whose_chain_skips_a_ladder_stage_raises_before_any_directory_is_written(
         self, tmp_path, monkeypatch, caplog, target
     ):
-        """An explicit target's chain must be a PREFIX of the advancing ladder, not merely all-advancing:
-        with behavior's edge on hold, the leaf's chain is hold -> behavior and the manager — advanced
-        once after hold, so at stage 2 of 3 — would judge behavior against locomote's thresholds.
-        Refused naming the skipped stage, the ladder and the notebook, with no run directory."""
+        """Both default and explicit targets reject a gap before creating the run."""
         run_dir = tmp_path / "fresh-run"
 
         with pytest.raises(ValueError) as excinfo:
@@ -2245,23 +2282,9 @@ class TestTrainCurriculumWalksTheManifest(_MockCurriculum):
 
         message = str(excinfo.value)
         assert message.startswith(f"target {target!r} resolves to 'behavior', whose chain ['hold', 'behavior'] skips")
-        assert "the advancing stage(s) ['locomote'] below it on the ladder ['hold', 'locomote', 'behavior']" in message
-        assert "judge the node after the gap against the skipped stage's thresholds" in message
-        expected_behavior = target if isinstance(target, str) else "behavior"
-        assert f"notebook's BEHAVIOR knob (BEHAVIOR = {expected_behavior!r})" in message
+        assert "required stage(s) ['locomote']" in message
+        assert "Check warm_start_from in stages.toml" in message
         assert not run_dir.exists()
-
-    def test_the_default_target_still_walks_the_whole_ladder_over_an_off_ladder_edge(
-        self, tmp_path, monkeypatch, caplog
-    ):
-        """``target=None`` is the ladder itself and is not validated as a chain (the walk before D-A24,
-        bit for bit): with behavior's edge on hold every ladder node is still walked in order and
-        behavior warm-starts from hold's handoff along its declared edge."""
-        record = self._run_with_behavior_edge_on_stance(tmp_path, monkeypatch, caplog)
-
-        assert [stage for stage, _, _ in record["saved"]] == [1, 2, 3]
-        assert record["parents"] == [None, "hold", "hold"]
-        assert record["loads"][2] == str(tmp_path / "01_hold" / "models" / "stage1_final")
 
     @pytest.mark.parametrize(
         ("target", "match"),
@@ -2611,11 +2634,12 @@ class TestTrainRefusesAnUndeclaredParent:
     def test_the_declared_parent_is_accepted_and_nothing_else_is(self, tmp_path, monkeypatch):
         from environments.shared.task_fingerprint import TaskFingerprintError
 
-        outcome, output_dir = self._train(tmp_path, monkeypatch, parent_stage=1, child_stage=2)
+        outcome, output_dir = self._train(tmp_path, monkeypatch, parent_stage="recover", child_stage=2)
         assert outcome == "passed-the-check"
 
-        with pytest.raises(TaskFingerprintError, match="declares warm_start_from"):
-            self._train(tmp_path, monkeypatch, parent_stage=3, child_stage=2)
+        for parent in (1, 3):
+            with pytest.raises(TaskFingerprintError, match="declares warm_start_from"):
+                self._train(tmp_path, monkeypatch, parent_stage=parent, child_stage=2)
         # Refused before a stage directory, a config or an environment existed.
         assert not any(output_dir.iterdir())
 
@@ -2871,8 +2895,8 @@ class TestTrainResumeKeepsTheEdge:
         from environments.shared.result_bundle import sha256_file
 
         stage_configs = load_all_stages(VELOCIRAPTOR_MONGOLIENSIS)
-        stage_dir = tmp_path / "run" / "02_locomote"
-        parent = self._zip(tmp_path / "run" / "01_hold" / "models" / "hold_final.zip")
+        stage_dir = tmp_path / "run" / "03_locomote"
+        parent = self._zip(tmp_path / "run" / "02_recover" / "models" / "recover_final.zip")
         save_stage_config(
             stage_dir,
             2,

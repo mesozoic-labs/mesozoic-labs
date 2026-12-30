@@ -71,7 +71,9 @@ def test_unknown_source_tree_cannot_establish_a_certification_kind(tmp_path):
 def test_drive_and_publication_join_numbered_stages_to_named_claims(tmp_path, stable_provenance):
     pytest.importorskip("pandas")
     run = VELOCIRAPTOR_MONGOLIENSIS.path(tmp_path) / "ppo" / "20261216_165502"
-    paths, _, _ = _complete_bundle(run, algorithm="PPO", backend="stable-baselines3")
+    paths, _, _ = _complete_bundle(
+        run, algorithm="PPO", backend="stable-baselines3", stage_refs=(1, "recover", 2), target_deliverable="locomote"
+    )
     summary = json.loads(paths["summary"].read_text(encoding="utf-8"))
     provenance = summary["provenance"]
     for field in ("deliverables", "selected_checkpoints"):
@@ -84,11 +86,12 @@ def test_drive_and_publication_join_numbered_stages_to_named_claims(tmp_path, st
 
     scan = scan_logs(tmp_path)
     assert not scan.quarantined
+    assert [row["stage"] for row in scan.rows] == [1, "recover", 2]
     hold = next(row for row in scan.rows if row["stage"] == 1)
     assert hold["certified"]
     assert hold["bundle_recorded_primary_deliverable"] == "locomote"
     assert hold["bundle_primary_deliverable"] == "2"
-    assert hold["bundle_certified_deliverables"] == "1, 2"
+    assert hold["bundle_certified_deliverables"] == "1, recover, 2"
     checkpoint = provenance["selected_checkpoints"]["hold"]
     assert hold["selected_model_hash"] == checkpoint["model_hash"]
     assert hold["selected_normalization_hash"] == checkpoint["normalization_hash"]

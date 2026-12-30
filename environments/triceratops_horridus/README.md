@@ -48,10 +48,10 @@ The [December 10 review](../../docs/reviews/TRICERATOPS_HORRIDUS_ANATOMICAL_REFE
 ## Adult training
 
 No policy has trained on the present body, and nobody has shown that one can be trained. Checkpoints from physics r1 are
-refused. Start with a fresh Hold run, then train Recover and Locomote from it.
+refused. Start with a fresh Hold run, then train Recover, Locomote and Follow Direction in order.
 
 In the [SB3 notebook](../../notebooks/sb3_training.ipynb), choose `SPECIES = "triceratops_horridus"`,
-`EMBODIMENT = "anatomical"` and `BEHAVIOR = "hold"`. A later locomote session can reuse a certified hold.
+`EMBODIMENT = "anatomical"` and `BEHAVIOR = "hold"`. Each later session reuses its certified parent.
 The adult now uses the [same six-heading test](../../docs/investigations/ADULT_TRICERATOPS_HOLD_2026_12.md)
 as the other legged models. Its three pads per foot, torque controls and
 pyramidal friction cone distinguish it from the robot. The CLI selects
@@ -160,11 +160,15 @@ Run the remaining cells in order. Section 3 should print `TriceratopsHorridusRob
 Record the new run ID from the Drive directory. Section 4 checks the zero-action baseline. Section 6
 trains for up to 11 million steps and judges the selected checkpoint on six headings. Check for
 `hold: gate PASSED` and `Result bundle verified: complete`. Keep the full run directory, including
-`01_hold/gate_verdict.json`, the selected model and its matching normalization statistics.
+`stages/01_hold/evaluation/gate_verdict.json`, the selected model and its matching normalization statistics.
 Only a certified run can supply the parent. Quick tests and screens stay in separate run trees.
 
-**2. Check exploration noise.** Before the first locomote run, use a separate CPU runtime. Run section 1
-with the saved commit, then run this cell with the hold run ID. The scan writes a report outside the
+**2. Certify Recover.** Use a fresh session with `BEHAVIOR = "recover"`. Set
+`ADVANCED = {"trunk_from": "REPLACE_WITH_HOLD_RUN_ID"}`. Keep the original Hold run
+and check `stages/02_recover/evaluation/gate_verdict.json` before continuing.
+
+**3. Check exploration noise.** Before the first locomote run, use a separate CPU runtime. Run section 1
+with the saved commit, then run this cell with the Recover run ID. The scan writes a report outside the
 certified run and leaves the training settings unchanged.
 
 ```python
@@ -174,7 +178,7 @@ from pathlib import Path
 from google.colab import drive
 
 drive.mount("/content/drive")
-hold_id = "REPLACE_WITH_HOLD_RUN_ID"
+recover_id = "REPLACE_WITH_RECOVER_RUN_ID"
 root = Path("/content/drive/MyDrive/mesozoic-labs/logs/triceratops_horridus/robot")
 subprocess.run(
     [
@@ -186,9 +190,9 @@ subprocess.run(
         "--embodiment",
         "robot",
         "--stage-dir",
-        root / "ppo" / hold_id / "01_hold",
+        root / "ppo" / recover_id / "stages" / "02_recover",
         "--out-dir",
-        root / "reports" / "ppo" / f"{hold_id}.probes" / "noise_scan",
+        root / "reports" / "ppo" / f"{recover_id}.probes" / "noise_scan",
     ],
     cwd=repo_root,
     check=True,
@@ -199,14 +203,18 @@ Read `warm_start_noise_scan.txt` for falls under the parent's learned noise and 
 `log_std` at which every episode reached its horizon. The scan measures survival as the speed ramp starts.
 The JSON report records the four +0.70 pitch offsets in `warm_start_policy.initial_action_bias`.
 
-**3. Certify locomote.** In a fresh training runtime use the same commit and settings, changing
-`BEHAVIOR = "locomote"` and `TRUNK_FROM = "REPLACE_WITH_HOLD_RUN_ID"`. Leave `RUN_ID = ""` for a new run.
-Check for `hold -> locomote` and `Reusing certified hold` from the intended run. The 10-million-step stage
-tracks cruise and stop commands. Check `02_locomote/gate_verdict.json` for a passed `command_tracking/v1`
+**4. Certify Locomote.** In a fresh session, set `BEHAVIOR = "locomote"` and
+`ADVANCED = {"trunk_from": "REPLACE_WITH_RECOVER_RUN_ID"}`. Check that the trainer reuses
+both Hold and Recover. The 10-million-step stage tracks cruise and stop commands.
+Check `stages/03_locomote/evaluation/gate_verdict.json` for a passed `command_tracking/v1`
 gate and verify the complete bundle. A failed gate stops the chain.
 
+**5. Certify Follow Direction.** Set `BEHAVIOR = "follow_direction"` and
+`ADVANCED = {"trunk_from": "REPLACE_WITH_LOCOMOTE_RUN_ID"}` in the next session.
+The trainer evaluates changing commands under `stages/04_follow_direction/evaluation/`.
+
 If Colab interrupts training, reopen the same commit and settings with that run's `RUN_ID`. In section 2
-choose `MODE = "resume"`, set `STAGE_OVERRIDE` to the interrupted stage (`"hold"` or `"locomote"`)
+choose `MODE = "resume"`, set `STAGE_OVERRIDE` to the interrupted stage
 and select **Run all**.
 
 ### Optional exploratory runs with the pilot budgets
@@ -220,7 +228,7 @@ at the default interval. Use `CHECKPOINT_EVERY` to request more frequent backups
 Locomote stays in the 100,000-step warm-up and reaches only 25.375% of the final commanded speeds. Selection and
 certification still test the full 0.1375–0.275 m/s cruise range. The pilot scripts score final checkpoints.
 The notebook can select another checkpoint in `models/handoff_choice.json`, so results can differ.
-Use the short hold's exact run ID as `TRUNK_FROM` only if it passes. A passing short run enters the
+Use a passed short Hold only for Recover. Locomote still requires a passed Recover. A passing short run enters the
 certification tree. Keep its label visible and use an explicit full-length parent for full-length runs.
 
 ### Train from the repository root
@@ -336,7 +344,7 @@ On this stage the servo targets move in 1 ms increments between the 50 Hz update
 target to target. The robot model here has no head or tail servos, so the walk moves the legs only.
 
 PPO adds 0.70 to each pitch output bias once on entry to locomote. This starts the actor just above full stride
-while preserving the hold's learned corrections. Started at 0.50, training noise could only shorten the stride, and
+while preserving the corrections learned through Recover. Started at 0.50, training noise could only shorten the stride, and
 [policies learned to take short steps](ROBOT_PILOT.md#what-short-training-changes). A resume keeps the saved bias. The combined targets pass
 through the filter and servo delay. For replay, load the stage configuration and matched checkpoint pair.
 A bare `TriceratopsHorridusRobotEnv()` leaves both settings off.

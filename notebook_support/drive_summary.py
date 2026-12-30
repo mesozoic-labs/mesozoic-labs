@@ -203,6 +203,9 @@ def _training_rows(model: ModelId, layout: RunLayout, relative: str, report: Row
         model, provenance.get("selected_checkpoints") or {}, field="selected_checkpoints"
     )
     manifest = load_stage_manifest(model)
+    # JSON key order places legacy stage 2 before Recover. Use the curriculum
+    # order for both the table rows and their list of certified deliverables.
+    rows.sort(key=lambda row: manifest.resolve(row["stage"]).position)
     certified = {}
     for row in rows:
         stage_key = manifest.resolve(row["stage"]).key

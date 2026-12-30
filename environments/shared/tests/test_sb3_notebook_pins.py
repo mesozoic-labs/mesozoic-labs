@@ -519,15 +519,20 @@ class TestReuseRule:
         assert ast.unparse(else_assign.value) == (
             "[RUN_DIR] + ([TRUNK_DIR] if TRUNK_DIR is not None and unjudged is None else [])"
         ), "RUN_DIR is tried first; the trunk only when one is set and RUN_DIR holds no unjudged node"
-        unjudged_assign, lineage_if, last = target_if.orelse
-        assert last is else_assign
+        # All unjudged stages, including the target, must match their actual parent.
+        unjudged_assign, lineage_if = loop.body[loop.body.index(covered_if) - 2 : loop.body.index(covered_if)]
         assert isinstance(unjudged_assign, ast.Assign) and ast.unparse(unjudged_assign.targets[0]) == "unjudged"
-        assert ast.unparse(unjudged_assign.value) == "unjudged_stage_dir(RUN_DIR, model_id=MODEL_ID, entry=NODE)"
+        assert ast.unparse(unjudged_assign.value) == (
+            "None if covered else unjudged_stage_dir(RUN_DIR, model_id=MODEL_ID, entry=NODE)"
+        )
         assert isinstance(lineage_if, ast.If)
-        assert ast.get_source_segment(src, lineage_if.test) == "unjudged is not None and TRUNK_DIR is not None"
-        assert not lineage_if.orelse
-        refuse, printed = lineage_if.body
+        assert ast.unparse(lineage_if.test) == "unjudged is not None"
+        (refuse,) = lineage_if.body
         assert isinstance(refuse, ast.Expr) and refuse.value is _call(loop, "refuse_judging_off_the_resolved_parent")
+        skip_trunk, last = target_if.orelse
+        assert last is else_assign and isinstance(skip_trunk, ast.If)
+        assert ast.unparse(skip_trunk.test) == "unjudged is not None and TRUNK_DIR is not None"
+        (printed,) = skip_trunk.body
         assert [ast.unparse(arg) for arg in refuse.value.args] == ["unjudged"]
         assert _keyword_names(refuse.value) == {"entry", "parent_model_sha256"}
         assert _keyword_source(src, refuse.value, "entry") == "NODE"
@@ -1222,7 +1227,7 @@ class TestAutoTrunk:
         assert storage_at < resolve_at < _cell_index(cells, CHAIN_CELL_MARKER)
         src = cells[resolve_at]
         tree = ast.parse(src)
-        auto_if = _the_if(tree, src, lambda test: test == "AUTO_TRUNK", "selecting the trunk")
+        auto_if = _the_if(tree, src, lambda test: test == "AUTO_TRUNK and MANUAL_NODE is None", "selecting the trunk")
         assert auto_if in tree.body, "the selection runs at the top level of the resolve cell"
         select = _call(auto_if, "select_trunk")
         assert ast.unparse(select.args[0]) == "MODEL_ID.path(LOG_BASE) / ALGORITHM.lower()", (
@@ -1241,6 +1246,17 @@ class TestAutoTrunk:
         assigns = _top_level_assigns(src)
         assert "CHAIN" in assigns and "RETRAIN_NODE" in assigns
         assert assigns["CHAIN"].lineno < auto_if.lineno and assigns["RETRAIN_NODE"].lineno < auto_if.lineno
+
+    def test_manual_locomote_uses_the_explicit_checkpoint_without_searching_a_partial_chain(self):
+        from environments.shared.config import load_all_stages
+
+        namespace = {"load_all_stages": load_all_stages, "load_stage_manifest": load_stage_manifest}
+        _configure(_cell(CONFIG_CELL_MARKER), namespace)
+        namespace.update(MANUAL_NODE="locomote", AUTO_TRUNK=True)
+        exec(_cell(RESOLVE_CELL_MARKER), namespace)
+        (node,) = namespace["CHAIN"]
+        assert node.id == "locomote" and node.warm_start_from == "recover"
+        assert namespace["TRUNK_SELECTION"] is None
 
     def test_the_chain_loop_rederives_the_auto_trunk_from_the_selection(self):
         """A storage-cell rerun resets TRUNK_DIR to None (only a pinned TRUNK_FROM fills it there), so
@@ -1270,7 +1286,7 @@ class TestAutoTrunk:
         resolve_at = _cell_index(cells, RESOLVE_CELL_MARKER)
         src = cells[resolve_at]
         tree = ast.parse(src)
-        auto_if = _the_if(tree, src, lambda test: test == "AUTO_TRUNK", "selecting the trunk")
+        auto_if = _the_if(tree, src, lambda test: test == "AUTO_TRUNK and MANUAL_NODE is None", "selecting the trunk")
         guard = _the_if(tree, src, lambda test: test == "RUN_DIR is not None", "on a bound RUN_DIR")
         assert guard is tree.body[-1] and guard.lineno > auto_if.end_lineno, "last, once TRUNK_DIR is final"
         complete = _call(guard, "refuse_complete_run_session")
@@ -1328,7 +1344,7 @@ class TestAutoTrunk:
         namespace.update(LOG_BASE=run_dir.parent / "logs", RUN_DIR=run_dir, TRUNK_DIR=None, BEHAVIOR="hold")
         exec(_cell(RESOLVE_CELL_MARKER), namespace)  # hold is reused in place: nothing to refuse
         namespace["BEHAVIOR"] = "locomote"
-        with pytest.raises(ResultBundleError, match="would judge or train 'locomote' here") as excinfo:
+        with pytest.raises(ResultBundleError, match="would judge or train 'recover', 'locomote' here") as excinfo:
             exec(_cell(RESOLVE_CELL_MARKER), namespace)
         assert 'TRUNK_FROM = "20260920_010912"' in str(excinfo.value)
         assert {path: path.read_bytes() for path in run_dir.rglob("*") if path.is_file()} == before
@@ -2010,6 +2026,9 @@ class TestChainLoop:
         locomotion = run_dir / stage_dirname(ModelId("velociraptor_mongoliensis", "anatomical"), "locomote")
         locomotion.mkdir(parents=True)
         (locomotion / "gate_verdict.json").write_text("{}")
+        recovery = run_dir / stage_dirname(ModelId("velociraptor_mongoliensis", "anatomical"), "recover")
+        recovery.mkdir()
+        (recovery / "gate_verdict.json").write_text("{}")
         (run_dir / "artifact_manifest.json").write_text(json.dumps({"status": "complete"}))
         prepare(run_dir)
         before = {path: path.read_bytes() for path in run_dir.rglob("*") if path.is_file()}
@@ -2170,8 +2189,9 @@ class TestJudgeFirst:
 
     RUN_ID = "20261003_000000"
     TRUNK_ID = "20260921_000000"
-    #: The handoff digest of the trunk's (stubbed) copy of every node.
+    #: Simulate distinct Hold and Recover pairs to catch accidental Hold → Locomote transfers.
     TRUNK_SHA = "sha256:" + "a" * 64
+    HOLD_SHA = "sha256:" + "d" * 64
 
     class Judged(Exception):
         """The loop reached the JUDGE branch: what follows it is pinned elsewhere."""
@@ -2218,7 +2238,7 @@ class TestJudgeFirst:
                     model_stem=str(stage_dir / "models" / "handoff"),
                     normalization_path=stage_dir / "models" / "handoff_vecnorm.pkl",
                     source_run_dir=trunk_dir,
-                    model_sha256=cls.TRUNK_SHA,
+                    model_sha256=cls.HOLD_SHA if entry.id == "hold" else cls.TRUNK_SHA,
                     normalization_sha256="sha256:" + "b" * 64,
                     handoff_name="handoff",
                     verdict={},
@@ -2324,17 +2344,21 @@ class TestJudgeFirst:
             capsys.readouterr().out
         )
 
-    def test_follow_trains_from_the_reused_locomote_pair(self, tmp_path, monkeypatch):
+    @pytest.mark.parametrize(
+        "behavior,stage,ancestors",
+        [("locomote", 2, ["hold", "recover"]), ("follow", "follow_direction", ["hold", "recover", "locomote"])],
+    )
+    def test_commands_train_from_the_immediate_parents_pair(self, tmp_path, monkeypatch, behavior, stage, ancestors):
         namespace, asked, recorded, judged, trained = self._loop(
-            tmp_path, monkeypatch, behavior="follow", prepare=lambda run: None
+            tmp_path, monkeypatch, behavior=behavior, prepare=lambda run: None
         )
         with pytest.raises(self.Trained):
             exec(_cell(CHAIN_CELL_MARKER), namespace)
-        assert trained == ["follow_direction"] and not judged
-        assert recorded == ["hold", "locomote"]
-        assert asked[-1] == (self.RUN_ID, "follow_direction")
+        assert trained == [stage] and not judged
+        assert recorded == ancestors
+        assert asked[-1] == (self.RUN_ID, namespace["TARGET_NODE"].id)
         assert namespace["task_load_mode"] == "initialize_next_stage"
-        handoff = self._stage_dir(namespace["TRUNK_DIR"], "locomote") / "models"
+        handoff = self._stage_dir(namespace["TRUNK_DIR"], ancestors[-1]) / "models"
         assert namespace["load_path"] == str(handoff / "handoff")
         assert namespace["vecnorm_path"] == str(handoff / "handoff_vecnorm.pkl")
 
@@ -2347,13 +2371,13 @@ class TestJudgeFirst:
         )
         with pytest.raises(self.Judged):
             exec(_cell(CHAIN_CELL_MARKER), namespace)
-        assert recorded == ["hold", "locomote"] and not trained
+        assert recorded == ["hold", "recover", "locomote"] and not trained
         assert asked[-1] == (self.RUN_ID, "follow_direction")
         stage_dir = self._stage_dir(namespace["RUN_DIR"], "follow_direction")
         assert judged == [stage_dir / "models" / "follow_direction_final"]
 
     def test_executed_an_unjudged_ancestor_on_the_resolved_parent_is_judged(self, tmp_path, monkeypatch):
-        """The follow session reuses the trunk's hold and judges the locomote stage trained here."""
+        """The follow session reuses the trunk's hold and recover and judges the locomote stage trained here."""
         finals: dict = {}
         namespace, asked, recorded, judged, trained = self._loop(
             tmp_path,
@@ -2366,28 +2390,47 @@ class TestJudgeFirst:
         with pytest.raises(self.Judged):
             exec(_cell(CHAIN_CELL_MARKER), namespace)
         assert judged == [finals["locomote"]]
-        assert recorded == ["hold"]
-        assert asked == [(self.RUN_ID, "hold"), (self.TRUNK_ID, "hold"), (self.RUN_ID, "locomote")]
+        assert recorded == ["hold", "recover"]
+        assert asked == self._prerequisite_lookups() + [(self.RUN_ID, "locomote")]
 
-    def test_executed_an_unjudged_ancestor_on_another_parent_is_refused_before_the_trunk_is_asked(
-        self, tmp_path, monkeypatch
-    ):
-        """Rule 4 before the trunk is skipped: JUDGE applies no chain check, so a node trained on another parent
-        than the one resolved here is refused, with the remedy that works (a fresh RUN_ID), not judged; and the
-        trunk's copy may not stand in for it either. Run on the deeper chain, as above."""
+    @classmethod
+    def _prerequisite_lookups(cls):
+        return [(run, node) for node in ("hold", "recover") for run in (cls.RUN_ID, cls.TRUNK_ID)]
+
+    @pytest.mark.parametrize("behavior", ["locomote", "follow"])
+    def test_an_old_locomote_pair_from_hold_is_refused_before_judging(self, tmp_path, monkeypatch, behavior):
+        """Reject a pre-Recover walker whether it is the target or a prerequisite."""
         from environments.shared.result_bundle import ResultBundleError
 
         namespace, asked, recorded, judged, trained = self._loop(
             tmp_path,
             monkeypatch,
-            behavior="follow",
-            prepare=lambda run: self._final_pair(run, "locomote", run_block=self._edge("sha256:" + "c" * 64)),
+            behavior=behavior,
+            prepare=lambda run: self._final_pair(run, "locomote", run_block=self._edge(self.HOLD_SHA)),
         )
         with pytest.raises(ResultBundleError, match="does not chain onto the parent this session resolved") as excinfo:
             exec(_cell(CHAIN_CELL_MARKER), namespace)
         assert "fresh RUN_ID" in str(excinfo.value) and "gate_verdict.json" not in str(excinfo.value)
         assert judged == [] and trained == []
-        assert asked == [(self.RUN_ID, "hold"), (self.TRUNK_ID, "hold")], "locomote is never looked up"
+        assert asked == self._prerequisite_lookups(), "locomote is never looked up"
+
+    def test_an_old_locomote_pair_is_refused_after_local_recover(self, tmp_path, monkeypatch):
+        """Even without a trunk, re-judging a local walker requires the resolved Recover parent."""
+        from environments.shared.result_bundle import ResultBundleError
+
+        namespace, asked, recorded, judged, trained = self._loop(
+            tmp_path,
+            monkeypatch,
+            behavior="locomote",
+            trunk=False,
+            prepare=lambda run: self._final_pair(run, "locomote", run_block=self._edge(self.HOLD_SHA)),
+        )
+        # Start where the loop would be after training and certifying the prerequisites here.
+        namespace["CHAIN"] = (namespace["TARGET_NODE"],)
+        namespace["NODE_HANDOFF"]["recover"] = {"model_sha256": self.TRUNK_SHA}
+        with pytest.raises(ResultBundleError, match="does not chain onto the parent this session resolved"):
+            exec(_cell(CHAIN_CELL_MARKER), namespace)
+        assert not (asked or recorded or judged or trained)
 
     @pytest.mark.parametrize("held", ["periodic checkpoints only", "a final pair without its sidecar"])
     def test_executed_an_interrupted_node_under_a_certifying_trunk_is_refused_toward_resume(
@@ -2437,8 +2480,8 @@ class TestJudgeFirst:
         )
         with pytest.raises(self.Trained):  # the target, locomote, is trained next
             exec(_cell(CHAIN_CELL_MARKER), namespace)
-        assert asked == [(self.RUN_ID, "hold"), (self.TRUNK_ID, "hold"), (self.RUN_ID, "locomote")]
-        assert recorded == ["hold"] and judged == []
+        assert asked == self._prerequisite_lookups() + [(self.RUN_ID, "locomote")]
+        assert recorded == ["hold", "recover"] and judged == []
         assert "Not consulting the trunk" not in capsys.readouterr().out
 
     def test_executed_a_node_the_run_holds_as_an_ancestor_record_keeps_the_trunk(self, tmp_path, monkeypatch, capsys):
@@ -2456,7 +2499,7 @@ class TestJudgeFirst:
         with pytest.raises(self.Trained):
             exec(_cell(CHAIN_CELL_MARKER), namespace)
         assert judged == [], "a record-held node is never judged"
-        assert asked[:2] == [(self.RUN_ID, "hold"), (self.TRUNK_ID, "hold")] and recorded == ["hold"]
+        assert asked[:-1] == self._prerequisite_lookups() and recorded == ["hold", "recover"]
         assert "Not consulting the trunk" not in capsys.readouterr().out
 
     def test_executed_a_covered_node_trains_and_no_trunk_is_asked(self, tmp_path, monkeypatch, capsys):
@@ -2492,7 +2535,7 @@ class TestJudgeFirst:
         assert "Not consulting the trunk" not in capsys.readouterr().out
 
     def test_executed_without_a_trunk_the_loop_judges_as_before(self, tmp_path, monkeypatch, capsys):
-        """No trunk, nothing to skip: no rule-4 check and no print, and JUDGE takes the node as before."""
+        """No trunk, nothing to skip. A root with no recorded parent can be judged."""
         finals: dict = {}
         namespace, asked, recorded, judged, trained = self._loop(
             tmp_path,
@@ -3147,13 +3190,11 @@ class TestResumeCell:
 
     def test_the_resume_cell_refuses_a_node_off_the_chain_before_it_trains(self, tmp_path):
         """Executed: the chain loop visits only CHAIN, so a node off it would train and never be judged — a
-        ``recover`` run's recover stage reopened under ``locomote`` is refused with the knobs to restore."""
+        ``locomote`` stage reopened under ``recover`` is refused with the knobs to restore."""
         with pytest.raises(
-            RuntimeError, match=r"'recover', which is not on the chain of behavior 'locomote'"
+            RuntimeError, match=r"'locomote', which is not on the chain of behavior 'recover'"
         ) as refused:
-            self._run_resume_cell(
-                tmp_path, ModelId("compsognathus_longipes", "robot"), "locomote", "recover", "recover"
-            )
+            self._run_resume_cell(tmp_path, ModelId("compsognathus_longipes", "robot"), "recover", "locomote", 2)
         assert "BEHAVIOR" in str(refused.value) and "select Run all" in str(refused.value)
 
     @pytest.mark.parametrize("steps", [100_000, None])
@@ -3938,26 +3979,28 @@ class TestDeliverableAwareCells:
         runner.chain = runner.manifest.chain_for("locomote")
         runner.stage_configs = load_all_stages(model)
         reused = tmp_path / "earlier" / "01_hold"
-        here = tmp_path / "current" / "02_locomote"
+        recovery = tmp_path / "earlier" / "02_recover"
+        here = tmp_path / "current" / "03_locomote"
         runner.node_handoff = {
             "hold": {"stage_dir": reused, "run_id": "earlier"},
+            "recover": {"stage_dir": recovery, "run_id": "earlier"},
             "locomote": {"stage_dir": here, "run_id": None},
         }
         runner.completed_stages = [(2, here)]
-        for stage in (reused, here):
+        for stage in (reused, recovery, here):
             (stage / "replays").mkdir(parents=True)
             (stage / "replays/best.mp4").touch()
 
         videos = runner.replays()
-        assert [video.path for video in videos] == [stage / "replays/best.mp4" for stage in (reused, here)]
-        assert "earlier" in videos[0].label and "this run" in videos[1].label
+        assert [video.path for video in videos] == [stage / "replays/best.mp4" for stage in (reused, recovery, here)]
+        assert all("earlier" in video.label for video in videos[:2]) and "this run" in videos[2].label
         runner.prepare_plots()
         charts = runner.plots()
         assert [chart.path for chart in charts] == [here, here]
         assert all(chart.label.startswith("locomote") for chart in charts)
         assert "curves" in charts[0].label and "Diagnostics" in charts[1].label
         del runner.node_handoff["hold"]
-        assert runner.replays()[0].path == here / "replays/best.mp4"
+        assert runner.replays()[0].path == recovery / "replays/best.mp4"
 
         # The completion cell reports every chain node from NODE_HANDOFF and keeps the complete-bundle check.
         completion = _cell(COMPLETION_CELL_MARKER)
@@ -4103,7 +4146,7 @@ class TestNotebookBehaviorSelection:
         _configure(config, namespace)
         exec(_cell(RESOLVE_CELL_MARKER), namespace)
         assert namespace["MODEL_ID"] == model_id
-        assert [node.id for node in namespace["CHAIN"]] == ["hold", "locomote", "follow_direction"]
+        assert [node.id for node in namespace["CHAIN"]] == ["hold", "recover", "locomote", "follow_direction"]
         assert namespace["TARGET_NODE"].recipe == "follow"
         follow = namespace["STAGE_CONFIGS"][namespace["TARGET_NODE"].reference]
         assert follow["env_kwargs"]["command_mode"] == "heading_and_speed"
@@ -4113,7 +4156,7 @@ class TestNotebookBehaviorSelection:
     @pytest.mark.parametrize("model_id", MODELS_WITH_MANIFESTS, ids=lambda m: f"{m.species}-{m.embodiment}")
     def test_every_model_defaults_to_the_stance_and_refuses_auto_and_hunt(self, model_id):
         """One behavior a session (2026-11-28): the default is the hold stage alone on every model, ``"locomote"``
-        is hold -> locomote (decision D-D59), ``BEHAVIOR = "auto"`` stops the configuration cell before anything
+        is hold -> recover -> locomote, ``BEHAVIOR = "auto"`` stops the configuration cell before anything
         is written, and ``"hunt"`` stops the resolve cell with the one-hop pointer to ``"locomote"`` (decision
         D-D82), binding no chain."""
         from environments.shared.config import load_all_stages
@@ -4133,7 +4176,7 @@ class TestNotebookBehaviorSelection:
         _configure(config.replace('BEHAVIOR = "hold"', 'BEHAVIOR = "locomote"', 1), walk)
         exec(resolve, walk)
         assert walk["TARGET_NODE"].recipe == "locomote"
-        assert [node.id for node in walk["CHAIN"]] == ["hold", "locomote"]
+        assert [node.id for node in walk["CHAIN"]] == ["hold", "recover", "locomote"]
         auto = {"load_all_stages": load_all_stages, "load_stage_manifest": load_stage_manifest}
         with pytest.raises(ValueError, match=r'BEHAVIOR = "auto" was removed .* one behavior'):
             _configure(config.replace('BEHAVIOR = "hold"', 'BEHAVIOR = "auto"', 1), auto)
@@ -4599,7 +4642,7 @@ class TestOneBehaviorASession:
     def test_the_resolve_cell_says_which_ancestors_must_be_reused(self, tmp_path, monkeypatch, capsys):
         self._run(tmp_path / "locomote", monkeypatch, behavior="locomote")
         out = capsys.readouterr().out
-        assert "One behavior a session: the chain loop trains only 'locomote'; 'hold' must be reused" in out
+        assert "One behavior a session: the chain loop trains only 'locomote'; 'hold', 'recover' must be reused" in out
         for kwargs in ({"behavior": "hold"}, {"behavior": "locomote", "quick_test": True}):
             self._run(tmp_path / str(len(kwargs)), monkeypatch, **kwargs)
             assert "One behavior a session" not in capsys.readouterr().out, kwargs
@@ -4612,7 +4655,7 @@ class TestOneBehaviorASession:
         _, halts, trained = self._run(tmp_path / "quick", monkeypatch, behavior="locomote", quick_test=True)
         assert halts == [] and [call["stage"] for call in trained] == [1]
 
-    def test_a_reused_stance_lets_the_walk_train(self, tmp_path, monkeypatch, capsys):
+    def test_a_reused_hold_does_not_allow_skipping_recover(self, tmp_path, monkeypatch, capsys):
         import types
 
         trunk = tmp_path / "trunk" / "20261127_000000"
@@ -4642,10 +4685,10 @@ class TestOneBehaviorASession:
         _, halts, trained = self._run(
             tmp_path / "run", monkeypatch, behavior="locomote", stance_reuse=ancestor, trunk_dir=trunk
         )
-        assert halts == [] and [call["stage"] for call in trained] == [2]
-        assert (
-            trained[0]["task_load_mode"] == "initialize_next_stage" and trained[0]["load_path"] == ancestor.model_stem
-        )
+        assert trained == []
+        [(reason, _)] = halts
+        assert "Refusing to train 'recover' on the way to 'locomote'" in reason
+        assert "set RETRAIN_FROM = 'recover'" in reason
         out = capsys.readouterr().out
         assert "Hold panel — Velociraptor mongoliensis (Anatomical) — PASS" in out
         # The hold stage was certified with the critic phase, which CRITIC_PHASE = False does not give it here: a

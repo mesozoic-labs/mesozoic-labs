@@ -360,6 +360,10 @@ runtime and actual hardware performance remain unverified.
 From the repository root, install the training packages with the repository constraints. Use only
 trusted checkpoints. The hold and walking gates take substantially longer than the short training runs.
 
+The historical trials above loaded Hold directly. The current `locomote_pilot --hold` command
+first trains Recover for 8,192 steps (`--recover-steps`), then loads it for Locomote.
+The noise scan uses that Recover checkpoint. These short probes do not certify the full curriculum.
+
 ```sh
 python -m pip install -c constraints.txt -e ".[train]"
 for seed in 42 43
@@ -369,5 +373,5 @@ do
 done
 python -m environments.triceratops_horridus.scripts.locomote_pilot --guide --out /tmp/guide
 python -m environments.triceratops_horridus.scripts.locomote_pilot --seed 42 --hold /tmp/hold-42 --steps 98304 --panel-seed 4042 --out /tmp/extra-walk
-python -m environments.shared.scripts.warm_start_noise_scan --species triceratops_horridus --embodiment robot --model /tmp/hold-42/models/stage1_final.zip --vecnorm /tmp/hold-42/models/stage1_final_vecnorm.pkl --out-dir /tmp/scan --seeds 3042,3043,3052 --streams 1 --log-std -1.6 -1.0
+python -m environments.shared.scripts.warm_start_noise_scan --species triceratops_horridus --embodiment robot --model /tmp/walk-42/recover/models/recover_final.zip --vecnorm /tmp/walk-42/recover/models/recover_final_vecnorm.pkl --out-dir /tmp/scan --seeds 3042,3043,3052 --streams 1 --log-std -1.6 -1.0
 ```

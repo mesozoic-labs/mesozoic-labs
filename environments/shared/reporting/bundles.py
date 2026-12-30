@@ -166,8 +166,8 @@ def save_result_bundle(
     ``warm_start_from`` ancestor is present with a passed gate — trained in
     this run or carried by an ``ancestors/<stage_id>/`` record of a node
     reused from another run.  The bundle status is target-aware (decision
-    D-A1). By default *target_deliverable* is the last advancing deliverable
-    (locomote), falling back to the last deliverable if none advance. The
+    D-A1). By default *target_deliverable* is the final curriculum deliverable
+    (Follow Direction on land), falling back to the last deliverable. The
     notebook passes the target explicitly from the first save, so a run
     aiming for follow_direction stays writable after locomote passes.
     The status is ``complete`` iff the target is
@@ -175,10 +175,10 @@ def save_result_bundle(
     ``partial`` iff at least one deliverable is certified, ``failed``
     otherwise.  A public ``summary.json`` is written whenever at least one
     deliverable is certified, so a failed leaf publishes its certified
-    trunk and a locomote-only run writes a valid bundle; its
+    trunk and a run targeting Locomote writes a valid bundle; its
     ``selected_model_path`` / ``model_hash`` are the PRIMARY deliverable's —
     the target when certified, else the deepest certified one.  A hold-only
-    run targeting locomote is ``partial``, never ``complete``, so the bundle stays
+    run targeting Follow Direction is ``partial``, never ``complete``, so the bundle stays
     writable for the chain's next node; a ``complete`` marker is immutable.
 
     Every present stage's declared parent must be present or carried by an
@@ -223,7 +223,7 @@ def save_result_bundle(
         validate_evaluation_evidence,
         validate_result_bundle,
     )
-    from ..result_bundle.audit import _audit_load_lineage, _lineage_parent_keys
+    from ..result_bundle.audit import _audit_load_lineage, _audit_stage_parents, _lineage_parent_keys
     from ..result_bundle.judgement import resolve_judgement
     from ..result_bundle.manifest import _manifest_location
     from ..result_bundle.naming import sb3_output_identity
@@ -272,9 +272,8 @@ def save_result_bundle(
     if not declared_deliverables:
         raise ResultBundleError(f"the {model_id} stage manifest declares no deliverable node to publish")
     if target_deliverable is None:
-        # A new optional behavior must not change the target of an existing curriculum.
         target_entry = next(
-            (entry for entry in reversed(declared_deliverables) if entry.legacy_number is not None),
+            (entry for entry in reversed(stage_manifest.curriculum_stages) if entry.deliverable),
             declared_deliverables[-1],
         )
     else:
@@ -303,9 +302,10 @@ def save_result_bundle(
     # The historical "contiguous curriculum prefix" rule, restated over the
     # manifest's EDGES: a stage's record is only coherent if the parent it
     # warm-started from was trained in this run or reused as an ancestor.
-    # Transitively that is the old rule for every legacy chain; a node
-    # nobody warm-starts from (recover today) may be absent anywhere.
-    for entry, _ in keyed_results:
+    # Check reused nodes too. A copied Locomote record cannot skip Recover.
+    for entry in stage_manifest.stages:
+        if entry.id not in present_id_set and entry.key not in ancestor_records:
+            continue
         parent = stage_manifest.parent_of(entry.id)
         if parent is None or parent.id in present_id_set or parent.key in ancestor_records:
             continue
@@ -323,9 +323,7 @@ def save_result_bundle(
             )
         gate_values[entry.key] = gate_value
     # Certification per deliverable: its own gate plus every chain ancestor's,
-    # in this run or in an ancestor record.  The recover stage's honest False verdict
-    # (gate_kind none/v1 refuses to pass) leaves the recover stage uncertified and
-    # everything else untouched — it neither completes nor fails the run.
+    # in this run or in an ancestor record. A failed Recover blocks both moving stages.
     try:
         certified = certified_deliverables(
             [(entry.key, entry) for entry, _ in keyed_results],
@@ -528,9 +526,7 @@ def save_result_bundle(
             raise ResultBundleError(str(exc)) from exc
 
     if publishable:
-        # Every RECORDED stage — the failed leaf and the optional recover
-        # pilot included — must carry its evaluation evidence; a stage in
-        # the bundle without evidence would publish unverifiable numbers.
+        # Every recorded stage, including a failed leaf, must carry evaluation evidence.
         for ref in ordered_refs:
             for checkpoint_label in ("selected", "final"):
                 evidence_path = stage_layouts[ref].file(f"evaluation_{checkpoint_label}.csv")
@@ -739,6 +735,15 @@ def save_result_bundle(
             )
             if lineage_problems:
                 raise ResultBundleError("; ".join(lineage_problems))
+        parent_errors = _audit_stage_parents(
+            run_path,
+            manifest=stage_manifest,
+            selected_checkpoints=selected_checkpoints,
+            ancestor_records=ancestor_records,
+            lineage={str(ref): block for ref, block in run_blocks.items()},
+        )
+        if parent_errors:
+            raise ResultBundleError("; ".join(parent_errors.values()))
         if previous_manifest_verified:
             if existing_summary != prospective_summary:
                 # The replication record is a property of the SET of sibling

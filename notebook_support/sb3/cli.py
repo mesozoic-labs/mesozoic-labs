@@ -15,7 +15,11 @@ def add_behavior_argument(parser: argparse.ArgumentParser) -> None:
     """The launcher handles omission. Keep the raw stage or recipe for model-specific resolution."""
     parser.add_argument(
         "--behavior",
-        help=f"hold, recover, locomote, follow_direction or a stage recipe label (default {TrainingConfig.behavior})",
+        help=(
+            f"Stage ID or recipe label (default {TrainingConfig.behavior}). "
+            "Land models require hold → recover → locomote → follow_direction in order. "
+            "Each run reuses certified prerequisites by default. Swimmers train each behavior independently."
+        ),
     )
 
 
@@ -57,7 +61,7 @@ def _parser(species: str, embodiment: str) -> argparse.ArgumentParser:
     land.add_argument("--run-id", help="Name this run or reopen an existing one")
     land.add_argument("--run-label", help="Label for a new run")
     land.add_argument("--trunk-from", help="Prerequisite run ID, auto, or an empty string to disable reuse")
-    land.add_argument("--retrain-from", help="First prerequisite to train again")
+    land.add_argument("--retrain-from", help="Train from this stage through the target, e.g. hold for the full chain")
     land.add_argument("--stage-override", help="Stage ID or number for resume or manual mode")
     land.add_argument("--manual-vecnorm-path", help="Normalization file paired with a manual checkpoint")
     land.add_argument("--manual-load-mode", choices=("initialize_next_stage", "resume_same_stage"))

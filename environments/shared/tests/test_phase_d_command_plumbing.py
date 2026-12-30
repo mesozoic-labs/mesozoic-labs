@@ -234,7 +234,7 @@ def test_extends_inherits_commands_key_by_key(tmp_path):
     _with_table(directory / "locomote.toml", WALK_COMMANDS)
     child = directory / "recover.toml"
     text = child.read_text().replace(
-        'extends = { stage = "hold", tables = ["stage", "env", "ppo"] }',
+        'extends = { stage = "hold", tables = ["stage", "env", "ppo", "sac"] }',
         'extends = { stage = "locomote", tables = ["commands"] }',
     )
     child.write_text(text + "\n[commands]\nstop_probability = 0.3\nturn_increment_max = 0.5\n")
@@ -250,7 +250,7 @@ def test_extends_inherits_commands_key_by_key(tmp_path):
 def test_extends_refuses_a_commands_table_the_parent_does_not_declare(tmp_path):
     directory = _model_dir(tmp_path, TYRANNOSAURUS_REX)
     child = directory / "recover.toml"
-    child.write_text(child.read_text().replace('"stage", "env", "ppo"]', '"stage", "env", "ppo", "commands"]'))
+    child.write_text(child.read_text().replace("tables = [", 'tables = ["commands", ', 1))
     with pytest.raises(ValueError, match="extends lists \\[commands\\], which .*hold.toml does not declare"):
         load_stage_config(TYRANNOSAURUS_REX, "recover", config_path=str(child))
 

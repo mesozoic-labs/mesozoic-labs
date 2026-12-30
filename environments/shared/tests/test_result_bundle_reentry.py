@@ -41,7 +41,7 @@ TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
 
 MANIFEST = load_stage_manifest(TYRANNOSAURUS_REX)
 STANCE, RECOVERY, LOCOMOTION = (MANIFEST.by_id(node) for node in ("hold", "recover", "locomote"))
-WALK = (STANCE, LOCOMOTION)
+WALK = MANIFEST.chain_for("locomote")
 FRESH = "20260924_120000"
 
 
@@ -116,7 +116,7 @@ class TestCompleteRunSession:
 
     def test_a_reuse_only_session_passes(self, tmp_path):
         _marker(tmp_path, "complete")
-        _judged(tmp_path, STANCE, LOCOMOTION)
+        _judged(tmp_path, *WALK)
         before = _snapshot_files(tmp_path)
         _session(tmp_path)
         _session(tmp_path, chain=(STANCE,), target=STANCE)
@@ -148,14 +148,14 @@ class TestCompleteRunSession:
 
     def test_retrain_from_is_refused_on_a_complete_run(self, tmp_path):
         _marker(tmp_path, "complete")
-        _judged(tmp_path, STANCE, LOCOMOTION)
+        _judged(tmp_path, *WALK)
         with pytest.raises(ResultBundleError, match="RETRAIN_FROM = 'locomote'.*keep RETRAIN_FROM in the fresh run"):
             _session(tmp_path, retrain_from=LOCOMOTION)
 
     @pytest.mark.parametrize("content", ["final pair", "periodic checkpoints only", "empty directory"])
     def test_a_directory_without_a_verdict_would_be_judged_or_resumed(self, tmp_path, content):
         _marker(tmp_path, "complete")
-        _judged(tmp_path, STANCE)
+        _judged(tmp_path, STANCE, RECOVERY)
         models = tmp_path / stage_dirname(TYRANNOSAURUS_REX, LOCOMOTION.reference) / "models"
         models.mkdir(parents=True)
         if content == "final pair":
@@ -172,7 +172,7 @@ class TestCompleteRunSession:
         _marker(tmp_path, "complete")
         (tmp_path / "stage1").mkdir()
         (tmp_path / "stage1" / GATE_VERDICT_FILENAME).write_text("{}")
-        _judged(tmp_path, LOCOMOTION)
+        _judged(tmp_path, RECOVERY, LOCOMOTION)
         assert complete_run_writes(
             tmp_path, model_id=TYRANNOSAURUS_REX, chain=WALK, target=LOCOMOTION, trunk_dir=None
         ) == ("hold",)
@@ -180,7 +180,7 @@ class TestCompleteRunSession:
     def test_an_ancestor_record_stands_in_only_for_a_non_target_node_with_a_trunk(self, tmp_path):
         _marker(tmp_path, "complete")
         _recorded(tmp_path, STANCE)
-        _judged(tmp_path, LOCOMOTION)
+        _judged(tmp_path, RECOVERY, LOCOMOTION)
         trunk = tmp_path.parent / "trunk"
         assert (
             complete_run_writes(
@@ -199,6 +199,7 @@ class TestCompleteRunSession:
         target_only = tmp_path / "target-recorded"
         _marker(target_only, "complete")
         _recorded(target_only, STANCE)
+        _recorded(target_only, RECOVERY)
         _recorded(target_only, LOCOMOTION)
         assert complete_run_writes(
             target_only, model_id=TYRANNOSAURUS_REX, chain=WALK, target=LOCOMOTION, trunk_dir=trunk
@@ -209,7 +210,7 @@ class TestCompleteRunSession:
         the node, so the record beside it no longer counts as writing nothing."""
         _marker(tmp_path, "complete")
         _recorded(tmp_path, STANCE)
-        _judged(tmp_path, LOCOMOTION)
+        _judged(tmp_path, RECOVERY, LOCOMOTION)
         (tmp_path / stage_dirname(TYRANNOSAURUS_REX, STANCE.reference) / "models").mkdir(parents=True)
         trunk = tmp_path.parent / "trunk"
         assert complete_run_writes(
@@ -593,7 +594,7 @@ class TestJudgingOffTheResolvedParent:
         )
         self._passes(locomotion, LOCOMOTION, SHA_A)
         message = self._refused(locomotion, LOCOMOTION, SHA_C)
-        assert f"descends from 'hold' checkpoint {SHA_A}, not the {SHA_C} resolved" in message
+        assert f"descends from checkpoint {SHA_A}, not the {SHA_C} resolved for 'recover'" in message
 
     def test_a_non_root_without_a_recorded_edge_is_refused(self, tmp_path):
         locomotion = tmp_path / stage_dirname(TYRANNOSAURUS_REX, LOCOMOTION.reference)
@@ -608,7 +609,7 @@ class TestJudgingOffTheResolvedParent:
         """The real save_stage_config: a same-stage resume keeps the initialize_next_stage edge (and records the
         periodic checkpoint under RESUME_LINEAGE_KEYS), so a resumed node is judged on the parent it entered from."""
         monkeypatch.setattr(config, "_detect_gpu_info", lambda: {})
-        parent = tmp_path / "hold_final.zip"
+        parent = tmp_path / "recover_final.zip"
         parent.write_bytes(b"parent")
         periodic = tmp_path / "stage2_100000_steps.zip"
         periodic.write_bytes(b"periodic")

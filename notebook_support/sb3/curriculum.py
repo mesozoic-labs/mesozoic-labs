@@ -463,9 +463,9 @@ class Curriculum:
             if requirements := reporting.render_hold_requirements(STAGE_CONFIGS[entry.reference]):
                 print("\n" + requirements)
 
-        # Select the longest certified prefix of this chain from the certification tree.
-        # The selection explains why it accepted or refused each run.
-        if AUTO_TRUNK:
+        # A manual stage never reuses an automatic trunk. Only a complete chain
+        # starting at its root can be searched for certified prerequisites.
+        if AUTO_TRUNK and MANUAL_NODE is None:
             from environments.shared.ancestors import select_trunk
 
             TRUNK_SELECTION = select_trunk(
@@ -1275,19 +1275,23 @@ class Curriculum:
             covered = RETRAIN_NODE is not None and (
                 NODE.id == RETRAIN_NODE.id or RETRAIN_NODE in MANIFEST.ancestors(NODE.id)
             )
+            # The target can also be a completed but unjudged stage. Enforce the same
+            # parent check with or without a trunk so an old Hold → Locomote pair
+            # cannot be judged as a child of a newly selected Recover checkpoint.
+            unjudged = None if covered else unjudged_stage_dir(RUN_DIR, model_id=MODEL_ID, entry=NODE)
+            if unjudged is not None:
+                refuse_judging_off_the_resolved_parent(
+                    unjudged,
+                    entry=NODE,
+                    parent_model_sha256=parent_handoff["model_sha256"] if parent_handoff is not None else None,
+                )
             if covered:
                 candidates = []
                 print(f"Not reusing {NODE.id!r}: RETRAIN_FROM={RETRAIN_FROM!r} covers it. Training it here.")
             elif NODE.id == TARGET_NODE.id:
                 candidates = [RUN_DIR]
             else:
-                unjudged = unjudged_stage_dir(RUN_DIR, model_id=MODEL_ID, entry=NODE)
                 if unjudged is not None and TRUNK_DIR is not None:
-                    refuse_judging_off_the_resolved_parent(
-                        unjudged,
-                        entry=NODE,
-                        parent_model_sha256=parent_handoff["model_sha256"] if parent_handoff is not None else None,
-                    )
                     print(
                         f"Not consulting the trunk for {NODE.id!r}: {unjudged} holds checkpoints this run trained but never judged."
                     )

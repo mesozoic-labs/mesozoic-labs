@@ -5,14 +5,14 @@ Each model (species, embodiment; decision D-D33) has a
 configs/<species>/<embodiment>/ directory with one TOML file per stage,
 named by its stage with no number, as the model's stage manifest
 (``stages.toml`` in the same directory) declares (tyrannosaurus_rex/anatomical:
-hold.toml, recover.toml, locomote.toml).
+hold.toml, recover.toml, locomote.toml, follow_direction.toml).
 
 Each TOML file has up to six tables: [stage], [env], [commands], [ppo],
 [sac] and [curriculum].  A top-level ``extends`` key, before the first table
 header, inherits the listed tables from another stage of the same model, one
 level deep and never [curriculum]:
 
-    extends = { stage = "hold", tables = ["stage", "env", "ppo"] }
+    extends = { stage = "hold", tables = ["stage", "env", "ppo", "sac"] }
 
 A Recover file may set ``recover_defaults = true`` to use the shared
 ``configs/recover_defaults.toml`` schedule and qualification targets.

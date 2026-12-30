@@ -47,7 +47,7 @@ def _staged_session(tmp_path, monkeypatch, **options):
 @pytest.mark.parametrize("algorithm", ("ppo", "sac"))
 def test_staged_settings_follow_the_selected_optimizer_and_are_detached(tmp_path, monkeypatch, algorithm):
     session = _staged_session(tmp_path, monkeypatch, algorithm=algorithm, n_envs=3, run_kind="quick_test")
-    hold, locomote = [stage_settings(session, stage) for stage in session.plan]
+    hold, recover, locomote = [stage_settings(session, stage) for stage in session.plan]
     original = load_all_stages(session.model_id)
     assert hold["hyperparameters"] == original[1][f"{algorithm}_kwargs"]
     assert hold["evaluation"]["episodes"] == 40
@@ -60,18 +60,19 @@ def test_staged_settings_follow_the_selected_optimizer_and_are_detached(tmp_path
         assert hold["rounded_budget"] == 52_224
     else:
         assert hold["rollout_steps"] is None and hold["rounded_budget"] is None
+    assert recover["hyperparameters"] == original["recover"][f"{algorithm}_kwargs"]
     assert locomote["environment"]["command_config"]["cruise_speed"] == 0.04
     hold["hyperparameters"]["policy_kwargs"]["net_arch"][0] = 999
     locomote["environment"]["command_config"]["cruise_speed"] = 1.0
     assert session._curriculum.stage_configs == original
-    json.dumps([hold, locomote], allow_nan=False)
+    json.dumps([hold, recover, locomote], allow_nan=False)
 
 
 @pytest.mark.parametrize("algorithm", ("ppo", "sac"))
 @pytest.mark.parametrize("budget", (1, 65_536))
 def test_custom_timesteps_apply_per_stage_across_all_environments(tmp_path, monkeypatch, algorithm, budget):
     session = _staged_session(tmp_path, monkeypatch, algorithm=algorithm, n_envs=4, total_timesteps=budget)
-    assert len(session.plan) == 2
+    assert [stage.id for stage in session.plan] == ["hold", "recover", "locomote"]
     for stage in session.plan:
         recipe = stage_settings(session, stage)
         assert (recipe["budget"], recipe["unit"]) == (budget, "timesteps")
@@ -96,11 +97,12 @@ def test_periodic_resume_keeps_the_callback_interval_and_has_no_known_remaining_
     session = _staged_session(
         tmp_path, monkeypatch, mode="resume", run_id="original", run_kind="quick_test", stage_override=1
     )
-    resumed, following = [stage_settings(session, stage) for stage in session.plan]
+    resumed, *following = [stage_settings(session, stage) for stage in session.plan]
     assert resumed["rounded_budget"] is None
     assert resumed["evaluation"]["interval_steps"] == DEFAULT_EVAL_FREQ
-    assert following["rounded_budget"] is not None
-    assert following["evaluation"]["interval_steps"] == 50_000
+    for stage in following:
+        assert stage["rounded_budget"] is not None
+        assert stage["evaluation"]["interval_steps"] == 50_000
 
 
 @pytest.mark.parametrize("mode", ("train", "resume"))

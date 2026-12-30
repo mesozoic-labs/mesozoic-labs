@@ -1269,11 +1269,12 @@ Assumptions (state an objection and the plan changes):
   The hunting node keeps id `behavior` (recipe label "hunt"); the new
   nodes are `follow_direction` and `follow_direction_speed` (recipe
   "follow").
-- A2 Locomotion's parent stays `stance` until a recovery checkpoint passes
-  the frozen gate; the flip is a manifest edit.
+- A2 *Superseded.* All nine land manifests now require
+  `hold → recover → locomote → follow_direction`. Passing the frozen recovery
+  gate is required before training Locomote in a curriculum run.
 - A3 A speed command dim is reserved even though the first follow node
   trains at fixed cruise speed.
-- A4 The follow leaf is T-Rex only until other species pass plant preflight.
+- A4 *Superseded.* Follow Direction is available on all nine land models.
 - A5 Results stay at `results/<species>/<algo>/` with deliverables inside. *Superseded 2026-10-11 by D-D33:* `results/<species>/<embodiment>/<algo>/`.
 - A6 Sweeps stay trunk-only and integer-keyed for now. Superseded by D-D17: the sweeps are retired (cleanup PR-A); adding one back is a new decision (the cleanup plan's §4.10).
 - A7 SB3 is the evidence backend; MJX fails closed on command-mode configs. Narrowed by D-D17: SB3 is the evidence backend; nothing trains on MJX, and the frozen core only feeds the probe.

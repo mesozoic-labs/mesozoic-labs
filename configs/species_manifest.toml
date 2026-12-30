@@ -103,6 +103,13 @@ label = "Hold quality at six headings (hold_quality_heading/v1)"
 definition = "The hold checkpoint clears the hold_quality_heading/v1 gate (the six-heading certificate, decision D-D32 and the maintainer's decision of 2026-11-06), judged post-stage on the handoff pair: the 40 certification-panel seeds are rolled with the whole scene turned -90, -45, 0, 45, 90 and 180 degrees; at every heading the hold_quality/v2 decision on floor truth (horizon reached, no hop or impact in the settle window, both feet down and loaded, the MTP pad and digits III and IV of each foot loaded, no actuator held at its limit) passes against the statue rolled at that heading, and the one-sided 95% lower bound on the share of seeds clean at every heading meets the configured bound, with the reward rails as collapse floors only. The clean-seed count and its bound are recorded in gate_verdict.json but not exported to summary.json until a later phase (decision D-A9, deferred by D-B15), so the catalog names them with no value."
 
 [[species.velociraptor_mongoliensis.embodiments.anatomical.deliverable_metrics]]
+deliverable = "recover"
+backends = ["stable-baselines3"]
+key = "recover_quality"
+label = "Recovery under pushes (recover_quality/v1)"
+definition = "Each episode must survive and recover from every scored push. The 95% lower bounds for success and improvement over both the home pose and a fixed brace must meet the registered targets."
+
+[[species.velociraptor_mongoliensis.embodiments.anatomical.deliverable_metrics]]
 deliverable = "locomote"
 backends = ["stable-baselines3"]
 key = "command_tracking"
@@ -115,13 +122,6 @@ backends = ["stable-baselines3"]
 key = "command_tracking"
 label = "Direction following (command_tracking/v1)"
 definition = "The follow profile tests 25-second episodes on flat ground. Every 5–7 seconds the requested heading can change by up to 30 degrees and the speed can change between half and full cruise or drop to zero. Success requires reaching the horizon, meeting the tracking and gait criteria, and settling the requested turns and stops. The provisional gate checks the 95% lower bounds on survival and success and requires at least five episodes each with eligible stops and turns."
-
-[[species.velociraptor_mongoliensis.embodiments.anatomical.deliverable_metrics]]
-deliverable = "recover"
-backends = ["stable-baselines3"]
-key = "recover_quality"
-label = "Recovery under pushes (recover_quality/v1)"
-definition = "Each episode must survive and recover from every scored push. The 95% lower bounds for success and improvement over both the home pose and a fixed brace must meet the registered targets."
 
 [[species.velociraptor_mongoliensis.embodiments.anatomical.stage_videos]]
 stage = "hold"
@@ -231,6 +231,13 @@ label = "Hold quality at six headings (hold_quality_heading/v1)"
 definition = "The hold_quality_heading/v1 gate tests the selected checkpoint on the same 40 seeds with the whole scene turned -90, -45, 0, 45, 90 and 180 degrees. The hold_quality/v2 decision at each heading requires at least 38 episodes to reach the full horizon. Clean episodes require sustained contact on all four legs, at least 12% of the load on each leg, support on the registered foot surfaces, and limited drift, turning, impact and actuator saturation. At least 37 seeds must be clean at every heading to clear the one-sided 95% lower bound of 0.80. The mean reward remains a separate minimum. The thresholds are provisional (D-D74)."
 
 [[species.brachiosaurus_altithorax.embodiments.anatomical.deliverable_metrics]]
+deliverable = "recover"
+backends = ["stable-baselines3"]
+key = "recover_quality"
+label = "Recovery under pushes (recover_quality/v1)"
+definition = "Each episode must survive and recover from every scored push. The 95% lower bounds for success and improvement over both the home pose and a fixed brace must meet the registered targets."
+
+[[species.brachiosaurus_altithorax.embodiments.anatomical.deliverable_metrics]]
 deliverable = "locomote"
 backends = ["stable-baselines3"]
 key = "command_tracking"
@@ -243,13 +250,6 @@ backends = ["stable-baselines3"]
 key = "command_tracking"
 label = "Direction following (command_tracking/v1)"
 definition = "The follow profile tests 25-second episodes on flat ground. Every 5–7 seconds the requested heading can change by up to 30 degrees and the speed can change between half and full cruise or drop to zero. Success requires reaching the horizon, meeting the tracking and gait criteria, and settling the requested turns and stops. The provisional gate checks the 95% lower bounds on survival and success and requires at least five episodes each with eligible stops and turns."
-
-[[species.brachiosaurus_altithorax.embodiments.anatomical.deliverable_metrics]]
-deliverable = "recover"
-backends = ["stable-baselines3"]
-key = "recover_quality"
-label = "Recovery under pushes (recover_quality/v1)"
-definition = "Each episode must survive and recover from every scored push. The 95% lower bounds for success and improvement over both the home pose and a fixed brace must meet the registered targets."
 
 [[species.brachiosaurus_altithorax.embodiments.anatomical.stage_videos]]
 stage = "hold"
@@ -297,6 +297,13 @@ label = "Hold quality at six headings (hold_quality_heading/v1)"
 definition = "The hold_quality_heading/v1 gate tests the selected checkpoint on the same 40 seeds with the whole scene turned -90, -45, 0, 45, 90 and 180 degrees. The hold_quality/v2 decision at each heading requires at least 38 episodes to reach the full horizon. Clean episodes require sustained contact on all four legs, at least 9% of the load on each leg, support on the registered foot surfaces, and limited drift, turning, impact and actuator saturation. At least 37 seeds must be clean at every heading to clear the one-sided 95% lower bound of 0.80. The mean reward remains a separate minimum. The thresholds are provisional (D-D74)."
 
 [[species.dibothrosuchus_elaphros.embodiments.anatomical.deliverable_metrics]]
+deliverable = "recover"
+backends = ["stable-baselines3"]
+key = "recover_quality"
+label = "Recovery under pushes (recover_quality/v1)"
+definition = "Each episode must survive and recover from every scored push. The 95% lower bounds for success and improvement over both the home pose and a fixed brace must meet the registered targets."
+
+[[species.dibothrosuchus_elaphros.embodiments.anatomical.deliverable_metrics]]
 deliverable = "locomote"
 backends = ["stable-baselines3"]
 key = "command_tracking"
@@ -309,13 +316,6 @@ backends = ["stable-baselines3"]
 key = "command_tracking"
 label = "Direction following (command_tracking/v1)"
 definition = "The follow profile tests 25-second episodes on flat ground. Every 5–7 seconds the requested heading can change by up to 30 degrees and the speed can change between half and full cruise or drop to zero. Success requires reaching the horizon, meeting the tracking and gait criteria, and settling the requested turns and stops. The provisional gate checks the 95% lower bounds on survival and success and requires at least five episodes each with eligible stops and turns."
-
-[[species.dibothrosuchus_elaphros.embodiments.anatomical.deliverable_metrics]]
-deliverable = "recover"
-backends = ["stable-baselines3"]
-key = "recover_quality"
-label = "Recovery under pushes (recover_quality/v1)"
-definition = "Each episode must survive and recover from every scored push. The 95% lower bounds for success and improvement over both the home pose and a fixed brace must meet the registered targets."
 
 [species.compsognathus_longipes]
 display_order = 5
@@ -437,6 +437,13 @@ label = "Hold quality at six headings (hold_quality_heading/v1)"
 definition = "The hold_quality_heading/v1 gate tests the selected checkpoint on the same 40 seeds with the whole scene turned -90, -45, 0, 45, 90 and 180 degrees. At each heading the hold_quality/v2 decision requires at least 38 trials to last 10 seconds and the mean reward to reach its minimum. After settling, each foot must carry at least 40% of the combined load on the feet overall and at least 35% in every one-second block. At least 37 of the 40 seeds must be clean at every heading to meet the one-sided 95% lower confidence bound of 0.80. The thresholds are provisional (D-D74)."
 
 [[species.allosaurus_fragilis.embodiments.anatomical.deliverable_metrics]]
+deliverable = "recover"
+backends = ["stable-baselines3"]
+key = "recover_quality"
+label = "Recovery under pushes (recover_quality/v1)"
+definition = "Each episode must survive and recover from every scored push. The 95% lower bounds for success and improvement over both the home pose and a fixed brace must meet the registered targets."
+
+[[species.allosaurus_fragilis.embodiments.anatomical.deliverable_metrics]]
 deliverable = "locomote"
 backends = ["stable-baselines3"]
 key = "command_tracking"
@@ -449,13 +456,6 @@ backends = ["stable-baselines3"]
 key = "command_tracking"
 label = "Direction following (command_tracking/v1)"
 definition = "The follow profile tests 25-second episodes on flat ground. Every 5–7 seconds the requested heading can change by up to 30 degrees and the speed can change between half and full cruise or drop to zero. Success requires reaching the horizon, meeting the tracking and gait criteria, and settling the requested turns and stops. The provisional gate checks the 95% lower bounds on survival and success and requires at least five episodes each with eligible stops and turns."
-
-[[species.allosaurus_fragilis.embodiments.anatomical.deliverable_metrics]]
-deliverable = "recover"
-backends = ["stable-baselines3"]
-key = "recover_quality"
-label = "Recovery under pushes (recover_quality/v1)"
-definition = "Each episode must survive and recover from every scored push. The 95% lower bounds for success and improvement over both the home pose and a fixed brace must meet the registered targets."
 
 [species.triceratops_horridus]
 display_order = 7
@@ -485,6 +485,13 @@ label = "Hold quality at six headings (hold_quality_heading/v1)"
 definition = "The hold_quality_heading/v1 gate tests the selected checkpoint on the same 40 seeds with the whole scene turned -90, -45, 0, 45, 90 and 180 degrees. At each heading the hold_quality/v2 decision requires at least 38 trials to last 10 seconds and a mean return of at least 900. After settling, each foot must carry at least 16% of the combined leg load and average at least 1.2 of its three pads in contact under load. Horizontal displacement may reach 25 mm. At least 37 of the 40 seeds must be clean at every heading to meet the one-sided 95% lower confidence bound of 0.80."
 
 [[species.triceratops_horridus.embodiments.anatomical.deliverable_metrics]]
+deliverable = "recover"
+backends = ["stable-baselines3"]
+key = "recover_quality"
+label = "Recovery under pushes (recover_quality/v1)"
+definition = "Each episode must survive and recover from every scored push. The 95% lower bounds for success and improvement over both the home pose and a fixed brace must meet the registered targets."
+
+[[species.triceratops_horridus.embodiments.anatomical.deliverable_metrics]]
 deliverable = "locomote"
 backends = ["stable-baselines3"]
 key = "command_tracking"
@@ -497,13 +504,6 @@ backends = ["stable-baselines3"]
 key = "command_tracking"
 label = "Direction following (command_tracking/v1)"
 definition = "The follow profile tests 25-second episodes on flat ground. Every 5–7 seconds the requested heading can change by up to 30 degrees and the speed can change between half and full cruise or drop to zero. Success requires reaching the horizon, meeting the tracking and gait criteria, and settling the requested turns and stops. The provisional gate checks the 95% lower bounds on survival and success and requires at least five episodes each with eligible stops and turns."
-
-[[species.triceratops_horridus.embodiments.anatomical.deliverable_metrics]]
-deliverable = "recover"
-backends = ["stable-baselines3"]
-key = "recover_quality"
-label = "Recovery under pushes (recover_quality/v1)"
-definition = "Each episode must survive and recover from every scored push. The 95% lower bounds for success and improvement over both the home pose and a fixed brace must meet the registered targets."
 
 [species.triceratops_horridus.embodiments.robot]
 tagline = "Twelve-Servo 60 cm Quadruped Prototype"
@@ -529,6 +529,13 @@ label = "Hold quality at six headings (hold_quality_heading/v1)"
 definition = "The hold checkpoint clears the hold_quality_heading/v1 gate (the six-heading certificate, decision D-D32), judged post-stage on the handoff pair: the 40 certification-panel seeds are rolled with the whole scene turned -90, -45, 0, 45, 90 and 180 degrees; at every heading the hold_quality/v2 decision on floor truth (horizon reached, no hop or impact in the settle window, all four feet down and loaded with no foot's share of the load below the configured share, no touchdown chatter, the root's travel over the scored window bounded, no actuator held at its limit, no leg touching another, no touch sensor reading a load the floor does not carry and no floor load on the body beyond small configured shares, the heading held over the episode) passes at that heading (the gate declares no bar relative to the statue, so no statue is rolled), and the one-sided 95% lower bound on the share of seeds clean at every heading meets the configured bound, with the reward and full-horizon rails as collapse floors only. The bars are provisional; the owner reviewed them before the first hold run. The clean-seed count and its bound are recorded in gate_verdict.json but not exported to summary.json until a later phase (decision D-A9, deferred by D-B15), so the catalog names them with no value."
 
 [[species.triceratops_horridus.embodiments.robot.deliverable_metrics]]
+deliverable = "recover"
+backends = ["stable-baselines3"]
+key = "recover_quality"
+label = "Recovery under pushes (recover_quality/v1)"
+definition = "Each episode must survive and recover from every scored push. The 95% lower bounds for success and improvement over both the home pose and a fixed brace must meet the registered targets."
+
+[[species.triceratops_horridus.embodiments.robot.deliverable_metrics]]
 deliverable = "locomote"
 backends = ["stable-baselines3"]
 key = "command_tracking"
@@ -541,10 +548,3 @@ backends = ["stable-baselines3"]
 key = "command_tracking"
 label = "Direction following (command_tracking/v1)"
 definition = "The follow profile tests 25-second episodes on flat ground. Every 5–7 seconds the requested heading can change by up to 30 degrees and the speed can change between half and full cruise or drop to zero. Success requires reaching the horizon, meeting the tracking and gait criteria, and settling the requested turns and stops. The provisional gate checks the 95% lower bounds on survival and success and requires at least five episodes each with eligible stops and turns."
-
-[[species.triceratops_horridus.embodiments.robot.deliverable_metrics]]
-deliverable = "recover"
-backends = ["stable-baselines3"]
-key = "recover_quality"
-label = "Recovery under pushes (recover_quality/v1)"
-definition = "Each episode must survive and recover from every scored push. The 95% lower bounds for success and improvement over both the home pose and a fixed brace must meet the registered targets."

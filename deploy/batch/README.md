@@ -372,11 +372,11 @@ suffix and is only used for `--resume`. Preview each job before adding
 ```sh
 python -m deploy.batch.launch velociraptor_mongoliensis --behavior hold
 python -m deploy.batch.launch velociraptor_mongoliensis --behavior recover --trunk-from "$HOLD_RUN_ID"
-python -m deploy.batch.launch velociraptor_mongoliensis --behavior locomote --trunk-from "$HOLD_RUN_ID"
+python -m deploy.batch.launch velociraptor_mongoliensis --behavior locomote --trunk-from "$RECOVER_RUN_ID"
 python -m deploy.batch.launch velociraptor_mongoliensis --behavior follow_direction --trunk-from "$LOCOMOTE_RUN_ID"
 ```
 
-Recover and Locomotion both start from a certified Hold. For Recover,
+All nine land models require Hold → Recover → Locomote → Follow Direction. For Recover,
 the managed trainer fixes the posture limits and tests the home pose
 and a constant brace against the same pushes before training. A replacement
 worker restores the same Hold, frozen comparison and any measured
@@ -385,7 +385,7 @@ Hold archive stays intact.
 
 `--behavior` and `--trunk-from` correspond to the notebook's `BEHAVIOR` and
 `ADVANCED["trunk_from"]`. The manifest also accepts `follow`. Keep the
-original Hold run available when using a Locomotion run that reused it.
+original Hold, Recover and Locomote runs available for their descendants.
 Omitting the parent uses `auto`. The [shared trainer](../../docs/SB3_TRAINING.md)
 selects a compatible chain from private Batch archives and any selected Colab
 runs for this species. It checks the gate, policy, normalization and lineage
@@ -452,7 +452,7 @@ Use the new `SECRET_VERSION` for Drive. Each version pins the exports'
 Drive IDs and SHA-256 checksums.
 
 On either backend, use `--trunk-from "$hold"` with `--behavior recover`
-or `--behavior locomote` to select this run. Use `auto` for automatic
+to select this Hold run. For Locomote use the resulting Recover run ID. Use `auto` for automatic
 selection. Keep the ZIPs private and unchanged through any resumes.
 Pinning limits which Batch checkpoints are downloaded. To count sibling
 seeds, full runs also fetch small Batch records and each available Colab ZIP

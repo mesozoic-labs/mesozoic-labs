@@ -79,7 +79,8 @@ def test_every_model_uses_the_form_defaults(tmp_path, monkeypatch, species, embo
 
 
 @pytest.mark.parametrize("species,embodiment", MODELS)
-def test_recover_preflight_and_plan_agree_on_every_model(tmp_path, monkeypatch, species, embodiment):
+@pytest.mark.parametrize("behavior", ["recover", "follow_direction"])
+def test_recover_preflight_and_plan_agree_on_every_model(tmp_path, monkeypatch, species, embodiment, behavior):
     """Skip storage and archive loading. Resolve real recipes and build the actual pushed environments."""
     from notebook_support.sb3.curriculum import Curriculum
 
@@ -96,39 +97,58 @@ def test_recover_preflight_and_plan_agree_on_every_model(tmp_path, monkeypatch, 
         session.open_run()
         plan = session.resolve()
         checks = session.preflight()
-        return plan, checks["recovery_force_n"]
+        return plan, checks.get("recovery_force_n")
 
     form = _select(
         dict(repo_root=REPO_ROOT, IN_COLAB=False),
         SPECIES=species,
         EMBODIMENT=embodiment,
-        BEHAVIOR="recover",
+        BEHAVIOR=behavior,
         MODE="preflight",
         USE_GOOGLE_DRIVE=False,
         AUTO_DISCONNECT=False,
     )
     plan, force = inspect(form)
-    assert force > 0
     if species in SWIMMERS:
-        assert [(node.id, node.budget) for node in plan] == [("recover", ROLLOUT_STEPS)]
+        assert [(node.id, node.parent, node.budget) for node in plan] == [(behavior, None, ROLLOUT_STEPS)]
+        if behavior == "recover":
+            assert force > 0
+        else:
+            assert force is None
     else:
-        assert [node.id for node in plan] == ["hold", "recover"]
-        assert (plan[-1].parent, plan[-1].gate, plan[-1].budget) == ("hold", "recover_quality/v1", 3_000_000)
+        assert force > 0
+        expected = [("hold", None), ("recover", "hold")]
+        if behavior == "follow_direction":
+            expected += [("locomote", "recover"), ("follow_direction", "locomote")]
+        assert [(node.id, node.parent) for node in plan] == expected
+        assert (plan[1].gate, plan[1].budget) == ("recover_quality/v1", 3_000_000)
 
     actual = []
     monkeypatch.setattr(TrainingSession, "run", lambda session: actual.append(inspect(session)))
     monkeypatch.setattr(TrainingSession, "report", lambda *a, **kw: None)
-    _launch(monkeypatch, species, embodiment, "--mode", "preflight", "--behavior", "recover")
+    _launch(monkeypatch, species, embodiment, "--mode", "preflight", "--behavior", behavior)
     assert actual == [(plan, force)]
 
 
-def test_recovery_requires_a_configured_algorithm_before_opening_storage(tmp_path, monkeypatch, capsys):
+@pytest.mark.parametrize("model", model_ids(), ids=str)
+def test_every_land_model_can_select_sac_through_follow(tmp_path, model):
+    session = TrainingSession(tmp_path, display_inline=False)
+    session.configure(TrainingConfig(**model.record(), behavior="follow_direction", algorithm="sac"))
+
+
+def test_missing_recovery_recipe_blocks_later_stages_before_opening_storage(tmp_path, monkeypatch, capsys):
+    from environments.shared import config
+    from environments.shared.model_id import ModelId
+
     species = "tyrannosaurus_rex"
+    stages = config.load_all_stages(ModelId(species, "anatomical"))
+    stages["recover"]["sac_kwargs"] = {}
+    monkeypatch.setattr(config, "load_all_stages", lambda model: stages)
     monkeypatch.setattr(TrainingSession, "open_run", lambda self: pytest.fail("opened storage"))
     with pytest.raises(ValueError, match="no SAC recipe for recover"):
-        _select(dict(repo_root=tmp_path, IN_COLAB=False), SPECIES=species, BEHAVIOR="recover", ALGORITHM="sac")
+        _select(dict(repo_root=tmp_path, IN_COLAB=False), SPECIES=species, BEHAVIOR="follow_direction", ALGORITHM="sac")
     with pytest.raises(SystemExit) as error:
-        _launch(monkeypatch, species, "anatomical", "--behavior", "recover", "--algorithm", "sac")
+        _launch(monkeypatch, species, "anatomical", "--behavior", "locomote", "--algorithm", "sac")
     assert error.value.code == 2
     assert "no SAC recipe for recover" in capsys.readouterr().err
 

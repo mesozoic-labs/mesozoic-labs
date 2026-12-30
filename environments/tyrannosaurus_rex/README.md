@@ -131,35 +131,23 @@ Every model trains from the repository root through one command:
 python -m environments.shared.train --species tyrannosaurus_rex --embodiment anatomical curriculum --algorithm ppo
 ```
 
-It trains hold, then locomote, each warm-started from its parent in `stages.toml` and run with the budget of its
-stage config. The bite task that followed the locomote stage was removed with every hunt node (decision D-D59). To
-reuse the certified hold of an earlier run and train only what is missing:
-
-```bash
-python -m environments.shared.train --species tyrannosaurus_rex --embodiment anatomical \
-    curriculum --algorithm ppo --trunk-from <earlier_run_dir> --output-dir <new_run_dir>
-```
+The default curriculum trains **Hold → Recover → Locomote → Follow Direction**.
+Each stage starts from the previous stage's selected policy and matching normalization
+statistics. A failed gate stops the run. Add `--target recover` or `--target locomote`
+to stop earlier, or `--trunk-from auto` to reuse compatible passed stages in sibling runs.
 
 In [`notebooks/sb3_training.ipynb`](../../notebooks/sb3_training.ipynb), set `SPECIES = "tyrannosaurus_rex"`,
-`EMBODIMENT = "anatomical"` and `BEHAVIOR` to `"hold"`, `"recover"` or `"locomote"`. The
+`EMBODIMENT = "anatomical"` and `BEHAVIOR` to `"hold"`, `"recover"`, `"locomote"` or `"follow_direction"`.
+Run one behavior per session in that order. The
 [behavior recipes guide](https://mesozoiclabs.com/docs/training/recipes) covers stopping at a behavior, retraining a
 stage and the notebook settings; the [quick start](https://mesozoiclabs.com/docs/getting-started/quick-start) shows
 how to evaluate a checkpoint.
 
 Species notes:
 
-- **Recover stage.** `recover` trains the certified hold against scheduled pushes sized from the plant itself. It
-  is a published behavior, judged after the stage against a frozen recover gate (`recover.toml`). Nothing
-  warm-starts from it, so `curriculum` skips it. Train it on its own from the hold's handoff checkpoint (the one its
-  `gate_verdict.json` names); the load is refused unless that checkpoint is a hold checkpoint. It trains with PPO
-  only. In the notebook, `BEHAVIOR = "recover"` trains recover on a certified hold it reuses (from the run or through
-  `TRUNK_FROM`); with none to reuse the session stops before it writes anything (one behavior a session, D-D79).
-
-  ```bash
-  python -m environments.shared.train --species tyrannosaurus_rex --embodiment anatomical \
-      train --stage recover --algorithm ppo --load <hold_checkpoint>.zip --load-mode initialize_next_stage
-  ```
-
+- **Recover stage.** Recover starts from the certified Hold and trains against scheduled pushes.
+  The trainer freezes the posture limits and control results before training. Locomote starts
+  only after Recover passes this gate. The SAC recipe inherits Hold's experimental settings.
 - **Hold** uses MST-1 Arm M and [mirror-symmetric PPO](https://mesozoiclabs.com/docs/training/mirror-symmetry).
   Lean, stagger and foot pressure depend on physical state from the first step. Width has zero reward weight.
   The six-heading judge still checks the landing, including the change in spacing at step 200.
@@ -169,7 +157,7 @@ Species notes:
 
 ## Task and rewards
 
-The trained tasks are the hold, recover (from pushes) and locomote stages; the bite, the hunt that followed the
+The stages are Hold, Recover, Locomote and Follow Direction. The bite, the hunt that followed the
 locomote stage, was removed by decision D-D59. Its reward terms, its `bite_success` termination and its constructor
 arguments are gone from the code, and the model declares no success key. The scene holds no prey: the prey sphere and
 the head-contact box the bite read were removed with it in physics r12 and policy interface r17, and checkpoints of

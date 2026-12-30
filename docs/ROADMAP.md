@@ -30,7 +30,7 @@ The [package metadata](../pyproject.toml) gives the current development
 version. The versions in the phase table are roadmap milestones.
 
 All nine registered land models, including the [Triceratops robot](SPECIES_CATALOG.md#triceratops_horridus-robot),
-can train `hold → locomote → follow_direction` on flat ground. Follow changes heading
+can train `hold → recover → locomote → follow_direction` on flat ground. Follow changes heading
 and speed within an episode and tests stops and restarts. The
 [training guide](TRAIN_DIRECTION_AND_TERRAIN.md#follow-direction-on-flat-ground)
 shows how to run it. Randomized terrain remains a separate pilot.
@@ -192,7 +192,7 @@ head-geom contact (the model has no articulated jaw), and Brachiosaurus
   - [-] Improve and rerun the Stage 3 head-tip distance task
   - _Superseded (2026-11-23, decision D-D59): the food-reach stage and its
     food target are removed, and the summary was deleted with the hunt
-    results; the Brachiosaurus chain is stance then walk._
+    results. Brachiosaurus now uses the shared four-stage land curriculum._
   - _Dependency: None (parallel with Velociraptor)_
 
 - [x] **T-Rex environment buildout**
@@ -310,10 +310,9 @@ critical bridge between "cool demo" and "transferable research."
 - [-] **Domain randomization** — friction, mass, servo-gain and force-limit
   randomisation are done, as opt-in shared features (below); joint damping and
   gravity are not started
-  External pushes exist in another form: the recover stages of T-Rex and the
-  Compsognathus pair train against scheduled pushes (`perturbation_*` `[env]`
-  keys, `environments/shared/perturbation.py`), as the task rather than as
-  randomization of later stages.
+  All nine land models train against scheduled pushes in Recover
+  (`perturbation_*` settings in `[env]`, `environments/shared/perturbation.py`).
+  This does not enable random pushes in later stages.
   - [x] **Per-episode physics randomisation** (2026-11, design record
     [TRICERATOPS_ROBOT_PORT_2026_11.md](TRICERATOPS_ROBOT_PORT_2026_11.md) §6;
     `environments/shared/episode_physics.py`): six opt-in `[env]` keys, each

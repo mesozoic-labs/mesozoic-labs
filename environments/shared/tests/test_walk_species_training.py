@@ -2,9 +2,9 @@
 
 A short smoke run per model and algorithm, explicitly not a trained walker:
 
-* **The hold parent** is built from scratch: 64 steps of the committed hold
-  through ``train_base.train`` (its gate is never consulted), so it is
-  command-free, as every hold is.
+* **The Recover parent** trains for 64 steps from a short Hold run. This
+  exercises both checkpoint transfers through the single-stage trainer.
+  The separate curriculum tests enforce the prerequisite verdicts.
 * **The locomote stage** is the committed ``locomote`` node, warm-started from that
   parent through ``train_base.train`` under ``initialize_next_stage`` for 256
   steps: the entry zeroes the parent's command columns and proves the policy
@@ -111,7 +111,7 @@ def _configs(model_id: ModelId, algorithm: str) -> tuple[dict[Any, dict[str, Any
     manifest = load_stage_manifest(model_id)
     stance, walk = manifest.by_id("hold").reference, manifest.by_id("locomote").reference
     configs = load_all_stages(model_id)
-    for key in (stance, walk):
+    for key in (stance, "recover", walk):
         configs[key][f"{algorithm}_kwargs"].update(SMALL_ALGORITHM[algorithm])
     configs[walk]["curriculum_kwargs"].update(TINY_PANEL)
     return configs, stance, walk
@@ -119,7 +119,7 @@ def _configs(model_id: ModelId, algorithm: str) -> tuple[dict[Any, dict[str, Any
 
 @pytest.mark.parametrize("algorithm", ALGORITHMS)
 @pytest.mark.parametrize("model_id", MODEL_IDS, ids=lambda m: f"{m.species}-{m.embodiment}")
-def test_the_committed_walk_trains_from_a_stance_reloads_and_is_judged(
+def test_the_committed_walk_trains_from_recovery_reloads_and_is_judged(
     model_id: ModelId, algorithm: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     torch.set_num_threads(1)
@@ -135,7 +135,7 @@ def test_the_committed_walk_trains_from_a_stance_reloads_and_is_judged(
     species = get_species_config(model_id)
     committed = stage_task_fingerprint(model_id, "locomote")
 
-    # The hold parent: command-free, built from scratch.
+    # Run both command-free stages to exercise the real transfer, without issuing certificates.
     train_base.train(
         species,
         configs,
@@ -145,9 +145,23 @@ def test_the_committed_walk_trains_from_a_stance_reloads_and_is_judged(
         output_dir=str(tmp_path / "hold"),
         **TRAIN_OPTIONS,
     )
-    (parent,) = (tmp_path / "hold" / "models").glob("*_final.zip")
+    (hold,) = (tmp_path / "hold" / "models").glob("*_final.zip")
+    train_base.train(
+        species,
+        configs,
+        "recover",
+        total_timesteps=STANCE_TIMESTEPS,
+        algorithm=algorithm,
+        output_dir=str(tmp_path / "recover"),
+        load_path=str(hold.with_suffix("")),
+        task_load_mode="initialize_next_stage",
+        **TRAIN_OPTIONS,
+    )
+    (parent,) = (tmp_path / "recover" / "models").glob("*_final.zip")
+    recovery_run = json.loads((tmp_path / "recover" / "stage_config.json").read_text())["run"]
+    assert recovery_run["parent_checkpoint_sha256"] == sha256_file(hold)
     parent_task = read_checkpoint_task_fingerprint(str(parent))
-    assert parent_task is not None and "command" not in parent_task
+    assert parent_task is not None and parent_task["stage"] == "recover" and "command" not in parent_task
 
     # The locomote stage, warm-started from it; the entry's blindness proof is captured as it runs.
     probes: list[dict[str, Any]] = []
@@ -203,7 +217,7 @@ def test_the_committed_walk_trains_from_a_stance_reloads_and_is_judged(
     try:
         assert command_identity_gap(normalizer.obs_rms) == 0.0
         lineage = getattr(model, MODEL_TASK_LINEAGE_ATTRIBUTE)
-        assert lineage["mode"] == "initialize_next_stage"
+        assert lineage["mode"] == "initialize_next_stage" and lineage["parent_stage"] == "recover"
         assert lineage["zeroed_command_parameters"] == entry["prepared"]
         assert lineage["parent_task_sha256"] == parent_task["task_sha256"]
         assert getattr(model, MODEL_CRUISE_RAMP_ATTRIBUTE) == cruise_ramp_record(

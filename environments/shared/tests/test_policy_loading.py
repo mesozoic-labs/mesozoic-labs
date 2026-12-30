@@ -1291,18 +1291,18 @@ def test_the_preflight_loads_the_trunks_root_handoff_under_any_directory_name(tm
     assert _tree_bytes(tmp_path) == before, "the trunk is read, and nothing in it or beside it is written"
 
 
-def test_the_preflight_loads_the_handoff_of_the_species_and_root_it_is_given(tmp_path, monkeypatch, capsys):
-    """Executed (no SB3 needed): the archive is the handoff ``select_handoff_checkpoint`` picks in the directory of
-    *root_reference* in *species*' manifest, the cell's ``SPECIES`` and ``CHAIN[0].reference``. Velociraptor's stage
-    2 is ``02_locomote``; its stage 1 (``01_hold``) and the Compsognathus robot's stage 2 (``03_locomote``) hold
-    pairs that are never loaded. A ``best_model`` pair alone is the handoff, and ``robust_best_model`` wins once
-    both are complete."""
+@pytest.mark.parametrize("directory", ["03_locomote", "02_locomote"])
+def test_the_preflight_loads_the_handoff_of_the_species_and_root_it_is_given(tmp_path, monkeypatch, capsys, directory):
+    """Legacy stage 2 means Locomote at both its current and its former position.
+
+    The preflight ignores the other stages and prefers the robust handoff once complete.
+    """
     loaded: list[Path] = []
     monkeypatch.setattr(policy_loading, "load_sb3_model", lambda path, **kwargs: loaded.append(Path(path)))
     trunk = tmp_path / "trunk"
-    for decoy in ("01_hold", "03_locomote"):
+    for decoy in ("01_hold", "02_recover" if directory == "03_locomote" else "04_recover"):
         _trunk_with_handoff(trunk, decoy, FIXTURES / FIXTURE_NAMES[0])
-    models = trunk / "02_locomote" / "models"
+    models = trunk / directory / "models"
     models.mkdir(parents=True)
     for name in ("best_model", "robust_best_model"):
         (models / f"{name}.zip").write_bytes((FIXTURES / FIXTURE_NAMES[0]).read_bytes())

@@ -63,6 +63,10 @@ python -m deploy.colab.launch --campaign raptor --species velociraptor_mongolien
 python -m deploy.colab.status
 ```
 
+For land models, train `hold`, `recover`, `locomote` and `follow_direction` in
+successive campaigns. Confirm the preceding run passed and synced its artifacts
+before scheduling the next behavior. The notebook checks the full chain.
+
 The [sample manifest](hold.toml) requests full Hold budgets for all nine
 anatomical species and three seeds each. Review all 27 jobs before adding
 `--submit`. A TOML manifest accepts the notebook options in `launch --help`

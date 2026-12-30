@@ -8,10 +8,17 @@ recipe = "hold"
 deliverable = true
 
 [[stages]]
+id = "recover"
+config = "recover.toml"
+warm_start_from = "hold"
+recipe = "recover"
+deliverable = true
+
+[[stages]]
 id = "locomote"
 config = "locomote.toml"
 legacy_number = 2
-warm_start_from = "hold"
+warm_start_from = "recover"
 recipe = "locomote"
 deliverable = true
 
@@ -20,11 +27,4 @@ id = "follow_direction"
 config = "follow_direction.toml"
 warm_start_from = "locomote"
 recipe = "follow"
-deliverable = true
-
-[[stages]]
-id = "recover"
-config = "recover.toml"
-warm_start_from = "hold"
-recipe = "recover"
 deliverable = true

@@ -46,8 +46,8 @@ deliverable = true               # recover_quality/v1, judged against a per-run 
 id = "locomote"
 config = "locomote.toml"
 legacy_number = 2
-warm_start_from = "hold"         # the 2026-08-23 lineage rule, now declared;
-recipe = "locomote"              # flips to "recover" once a recover run passes (plan A2)
+warm_start_from = "recover"
+recipe = "locomote"
 deliverable = true
 
 [[stages]]

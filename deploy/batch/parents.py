@@ -76,7 +76,7 @@ def _download(drive, folder, local, *, root, records_only=False):
 
 
 def _sources(run, root):
-    # A locomotion run can itself have reused Hold. The shared reader follows
+    # A Locomote run can reuse both Hold and Recover. The shared reader follows
     # the recorded path first, then looks for its basename beside this run.
     for path in (run / ANCESTORS_DIRNAME).glob(f"*/{ANCESTOR_RECORD_NAME}"):
         source = (read_json_object(path) or {}).get("source_run_dir")

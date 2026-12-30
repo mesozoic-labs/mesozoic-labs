@@ -140,7 +140,7 @@ gamma = 0.99                     # Keep at 0.99 — replay staleness at high gam
                                  # high gamma risky; the buffer naturally handles temporal credit assignment
 tau = 0.005
 ent_coef = "auto"                # Auto-entropy handles Stage 1→2 transition exploration naturally
-buffer_size = 1_000_000          # New buffer for Locomote. SAC checkpoints carry no Hold replay transitions.
+buffer_size = 1_000_000          # New buffer for Locomote. SAC checkpoints carry no Recover replay transitions.
 learning_starts = 10_000
 train_freq = 16                  # Collect 16 vector steps (16 × n_envs transitions) per update block.
 gradient_steps = 8

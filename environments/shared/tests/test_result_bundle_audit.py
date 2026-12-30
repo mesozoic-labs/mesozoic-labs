@@ -64,8 +64,7 @@ def test_a_stance_only_certified_run_is_partial_and_publishes_its_stance(
     """Hold is a deliverable in its own right (schema v4, BEHAVIOR_RECIPES_PLAN §4.3).
 
     A run that certified only the hold stage publishes it — summary.json, primary
-    deliverable ``1`` — as ``partial``: the target (locomote, ``2``, the last
-    advancing stage since decision D-D59 removed the hunt) is absent, so the
+    deliverable ``1`` — as ``partial``: the target (Follow Direction) is absent, so the
     bundle is never ``complete`` and stays writable for the chain's next
     node.  Before Phase A the same run was partial WITHOUT a summary.
     """
@@ -79,7 +78,7 @@ def test_a_stance_only_certified_run_is_partial_and_publishes_its_stance(
     assert summary["schema_version"] == 5  # re-pinned from 4: the summary names its embodiment (decision D-D33)
     assert summary["bundle_status"] == "partial"
     assert summary["provenance"]["primary_deliverable"] == "1"
-    assert summary["provenance"]["target_deliverable"] == "2"
+    assert summary["provenance"]["target_deliverable"] == "follow_direction"
     assert list(summary["provenance"]["deliverables"]) == ["1"]
     assert summary["provenance"]["deliverables"]["1"]["certified"] is True
     assert (
@@ -125,7 +124,9 @@ def test_a_failed_trunk_publishes_nothing(
     assert provenance["selected_model_path"] is None
     assert {key: record["certified"] for key, record in provenance["deliverables"].items()} == {
         "1": False,
+        "recover": False,
         "2": False,
+        "follow_direction": False,
     }
     report = audit_result_bundle(run_dir)
     assert report["status"] == "failed"
@@ -141,13 +142,13 @@ def test_a_walk_only_run_is_complete_when_targeted(
 ) -> None:
     """A locomote-only run writes a valid, COMPLETE bundle when the locomote stage was its target (invariant 5)."""
     run_dir = tmp_path / "locomote-only"
-    stage_results, stage_configs = _complete_bundle_inputs(run_dir, algorithm="PPO", stage_refs=(1, 2))
+    stage_results, stage_configs = _complete_bundle_inputs(run_dir, algorithm="PPO", stage_refs=(1, "recover", 2))
 
     paths = _save(run_dir, stage_results, stage_configs, target_deliverable=2)
 
     summary = json.loads(paths["summary"].read_text(encoding="utf-8"))
     assert summary["bundle_status"] == "complete"
-    assert set(summary["stages"]) == {"1", "2"}
+    assert set(summary["stages"]) == {"1", "recover", "2"}
     assert summary["provenance"]["target_deliverable"] == "2"
     assert summary["provenance"]["primary_deliverable"] == "2"
     assert (
@@ -159,23 +160,22 @@ def test_a_walk_only_run_is_complete_when_targeted(
     assert validate_result_bundle(run_dir, require_complete=True)["status"] == "canonical-valid"
 
 
-def test_a_walk_run_with_no_named_target_aims_at_walk(
+def test_a_walk_run_with_no_named_target_aims_at_follow_direction(
     tmp_path: Path,
     stable_provenance: None,
 ) -> None:
-    """With no target named, the target is the last advancing stage, locomote since decision D-D59 (it was the
-    hunt, so a run without one was partial): the hold-and-locomote run is complete."""
+    """A default run stays writable until Follow Direction passes."""
     run_dir = tmp_path / "locomote-default-target"
-    stage_results, stage_configs = _complete_bundle_inputs(run_dir, algorithm="PPO", stage_refs=(1, 2))
+    stage_results, stage_configs = _complete_bundle_inputs(run_dir, algorithm="PPO", stage_refs=(1, "recover", 2))
 
     paths = _save(run_dir, stage_results, stage_configs)
 
     summary = json.loads(paths["summary"].read_text(encoding="utf-8"))
-    assert summary["bundle_status"] == "complete"
-    assert summary["provenance"]["target_deliverable"] == "2"
+    assert summary["bundle_status"] == "partial"
+    assert summary["provenance"]["target_deliverable"] == "follow_direction"
     assert summary["provenance"]["primary_deliverable"] == "2"
-    assert audit_result_bundle(run_dir)["status"] == "canonical-valid"
-    assert validate_result_bundle(run_dir, require_complete=True)["status"] == "canonical-valid"
+    assert audit_result_bundle(run_dir)["status"] == "canonical-partial"
+    assert validate_result_bundle(run_dir, require_complete=False)["status"] == "canonical-partial"
 
 
 def test_follow_target_stays_partial_until_follow_is_certified(
@@ -183,7 +183,7 @@ def test_follow_target_stays_partial_until_follow_is_certified(
     stable_provenance: None,
 ) -> None:
     run_dir = tmp_path / "follow"
-    results, configs = _complete_bundle_inputs(run_dir, algorithm="PPO", stage_refs=(1, 2))
+    results, configs = _complete_bundle_inputs(run_dir, algorithm="PPO", stage_refs=(1, "recover", 2))
     paths = _save(run_dir, results, configs, target_deliverable="follow_direction")
     summary = json.loads(paths["summary"].read_text(encoding="utf-8"))
     assert summary["bundle_status"] == "partial"
@@ -191,7 +191,9 @@ def test_follow_target_stays_partial_until_follow_is_certified(
     assert summary["provenance"]["primary_deliverable"] == "2"
     assert audit_result_bundle(run_dir)["status"] == "canonical-partial"
 
-    results, configs = _complete_bundle_inputs(run_dir, algorithm="PPO", stage_refs=(1, 2, "follow_direction"))
+    results, configs = _complete_bundle_inputs(
+        run_dir, algorithm="PPO", stage_refs=(1, "recover", 2, "follow_direction")
+    )
     paths = _save(run_dir, results, configs, target_deliverable="follow_direction")
     summary = json.loads(paths["summary"].read_text(encoding="utf-8"))
     assert summary["bundle_status"] == "complete"
@@ -264,13 +266,13 @@ def test_a_reused_trunk_audits_through_the_ancestor_record(
     tmp_path: Path,
     stable_provenance: None,
 ) -> None:
-    """A run that reused a certified hold stage from another run (--trunk-from) publishes
+    """A run that reused certified Hold and Recover from another run (--trunk-from) publishes
     the locomote stage: the ancestors/ record stands in for the stage it did not train,
     the lineage's parent_run_id binds to that record, and the audit verifies it."""
     run_dir = tmp_path / "child-run"
     stage_results, stage_configs = _reused_trunk_bundle_inputs(run_dir)
 
-    paths = _save(run_dir, stage_results, stage_configs, run_id="child-run")
+    paths = _save(run_dir, stage_results, stage_configs, run_id="child-run", target_deliverable=2)
 
     summary = json.loads(paths["summary"].read_text(encoding="utf-8"))
     assert summary["bundle_status"] == "complete"
@@ -280,7 +282,7 @@ def test_a_reused_trunk_audits_through_the_ancestor_record(
         "2": True,
     }
     ancestors = summary["provenance"]["ancestors"]
-    assert list(ancestors) == ["1"]
+    assert set(ancestors) == {"1", "recover"}
     assert ancestors["1"]["passed"] is True
     assert ancestors["1"]["run_id"] == _TRUNK_RUN_ID
     manifest = json.loads(paths["artifact_manifest"].read_text(encoding="utf-8"))
@@ -315,7 +317,7 @@ def test_a_stage_without_its_declared_parent_is_refused(
     tmp_path: Path,
     stable_provenance: None,
 ) -> None:
-    """Locomote recorded without hold — neither trained here nor an ancestors/ record."""
+    """Locomote recorded without Recover — neither trained here nor an ancestors/ record."""
     run_dir = tmp_path / "orphan-locomote"
     stage_results, stage_configs = _reused_trunk_bundle_inputs(run_dir)
     import shutil
@@ -333,13 +335,13 @@ def test_provenance_ancestors_must_match_the_on_disk_records(
 ) -> None:
     run_dir = tmp_path / "child-run"
     stage_results, stage_configs = _reused_trunk_bundle_inputs(run_dir)
-    _save(run_dir, stage_results, stage_configs, run_id="child-run")
+    _save(run_dir, stage_results, stage_configs, run_id="child-run", target_deliverable=2)
     assert audit_result_bundle(run_dir)["status"] == "canonical-valid"
 
     # The on-disk record now names another run; the manifest is re-hashed
     # over it (as a rewrite would), so the disagreement with the provenance
     # is what the audit has to catch — not a stale hash.
-    record_path = run_dir / "ancestors" / "hold" / "ancestor.json"
+    record_path = run_dir / "ancestors" / "recover" / "ancestor.json"
     record = json.loads(record_path.read_text(encoding="utf-8"))
     record["parent_run_id"] = "some-other-run"
     record_path.write_text(json.dumps(record, indent=2, sort_keys=True) + "\n", encoding="utf-8")
@@ -348,8 +350,8 @@ def test_provenance_ancestors_must_match_the_on_disk_records(
     report = audit_result_bundle(run_dir)
     assert report["status"] == "canonical-conflict"
     assert any("provenance.ancestors" in error for error in report["errors"]), report["errors"]
-    # And the lineage that named the recorded run no longer finds it.
-    assert any("parent_run_id" in error for error in report["errors"]), report["errors"]
+    # The run still carries Hold, but no longer carries the same Recover handoff.
+    assert any("from run" in error and "reused checkpoint" in error for error in report["errors"]), report["errors"]
 
 
 @pytest.mark.parametrize(
@@ -476,22 +478,25 @@ def test_failed_save_preserves_existing_complete_bundle_byte_for_byte(
     [
         # A failed root certifies nothing: failed, no summary.
         (1, "failed", None),
-        # A failed locomote leaf publishes the certified trunk (plan invariant 5):
-        # the published model is the hold stage's, never the failed leaf's.
-        (2, "partial", "1"),
+        # A failed prerequisite blocks all descendants despite their own passing gates.
+        ("recover", "partial", "1"),
+        (2, "partial", "recover"),
+        ("follow_direction", "partial", "2"),
     ],
 )
 def test_any_failed_curriculum_gate_is_not_a_complete_bundle(
     tmp_path: Path,
     stable_provenance: None,
-    failed_stage: int,
+    failed_stage: int | str,
     expected_status: str,
     expected_primary: str | None,
 ) -> None:
     run_dir = tmp_path / f"failed-stage-{failed_stage}"
     stage_results, stage_configs = _complete_bundle_inputs(run_dir, algorithm="PPO")
-    stage_results[failed_stage - 1]["gate_passed"] = False
-    stage_results[failed_stage - 1]["publication_gate_passed"] = False
+    order = [result["stage"] for result in stage_results]
+    failed_index = order.index(failed_stage)
+    stage_results[failed_index]["gate_passed"] = False
+    stage_results[failed_index]["publication_gate_passed"] = False
 
     paths = save_result_bundle(
         stage_results,
@@ -511,10 +516,10 @@ def test_any_failed_curriculum_gate_is_not_a_complete_bundle(
 
     assert json.loads(paths["artifact_manifest"].read_text(encoding="utf-8"))["status"] == expected_status
     provenance = json.loads(paths["provenance"].read_text(encoding="utf-8"))
-    assert provenance["target_deliverable"] == "2"
+    assert provenance["target_deliverable"] == "follow_direction"
     assert provenance["primary_deliverable"] == expected_primary
     assert {key: record["certified"] for key, record in provenance["deliverables"].items()} == {
-        str(stage): stage < failed_stage for stage in (1, 2)
+        str(stage): index < failed_index for index, stage in enumerate(order)
     }
     if expected_primary is None:
         assert "summary" not in paths
@@ -815,7 +820,7 @@ def _save_bundle(run_dir: Path, stage_results: Any, stage_configs: Any) -> dict[
 def _write_run_block(run_dir: Path, stage: int, run_block: dict[str, Any]) -> None:
     config_path = run_dir / f"stage{stage}" / "stage_config.json"
     config = json.loads(config_path.read_text(encoding="utf-8"))
-    config["run"] = run_block
+    config.setdefault("run", {}).update(run_block)
     config_path.write_text(json.dumps(config, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
@@ -823,29 +828,15 @@ def test_load_lineage_in_stage_config_is_validated_and_surfaced(
     tmp_path: Path,
     stable_provenance: None,
 ) -> None:
-    """Lineage the trainer persists into the run block is checked and reported.
-
-    A run block without lineage keys (stage 1) is skipped; a parent inside
-    the bundle (stage 2 of the first run) must hash as the manifest says; a
-    parent elsewhere (stage 2 of the second run) is surfaced but not
-    checkable.
-    """
+    """The audit reports each declared edge and preserves a root resume from outside the run."""
     run_dir = tmp_path / "run"
     stage_results, stage_configs = _complete_bundle_inputs(run_dir, algorithm="PPO")
     _write_run_block(run_dir, 1, {"seed": 42, "n_envs": 4, "timesteps": 100_000})
-    in_bundle = {
-        "load_path": "stage1/models/best_model.pkl",
-        "load_mode": "initialize_next_stage",
-        "parent_task_sha256": "sha256:" + "1" * 64,
-        "parent_checkpoint_sha256": sha256_file(run_dir / "stage1" / "models" / "best_model.pkl"),
-    }
-    _write_run_block(run_dir, 2, {"seed": 42, "n_envs": 4, **in_bundle})
     _save_bundle(run_dir, stage_results, stage_configs)
-
     report = audit_result_bundle(run_dir)
     assert report["status"] == "canonical-valid"
     assert report["errors"] == []
-    assert report["lineage"] == {"2": in_bundle}
+    assert report["lineage"] == {str(node): stage_configs[node]["run"] for node in ("recover", 2, "follow_direction")}
 
     other_dir = tmp_path / "other-run"
     stage_results, stage_configs = _complete_bundle_inputs(other_dir, algorithm="PPO")
@@ -854,13 +845,33 @@ def test_load_lineage_in_stage_config_is_validated_and_surfaced(
         "load_mode": "resume_same_stage",
         "parent_checkpoint_sha256": "sha256:" + "2" * 64,
     }
-    _write_run_block(other_dir, 2, {"seed": 42, "n_envs": 4, **elsewhere})
+    _write_run_block(other_dir, 1, {"seed": 42, "n_envs": 4, **elsewhere})
     _save_bundle(other_dir, stage_results, stage_configs)
-
     report = audit_result_bundle(other_dir)
     assert report["status"] == "canonical-valid"
     assert report["errors"] == []
-    assert report["lineage"] == {"2": elsewhere}
+    assert report["lineage"]["1"] == elsewhere
+
+
+@pytest.mark.parametrize("copied", [False, True], ids=["trained", "reused"])
+def test_hold_to_locomote_shortcut_cannot_publish(tmp_path: Path, stable_provenance: None, copied: bool) -> None:
+    """A passing Recover beside an old Locomote does not establish the required edge."""
+    if copied:
+        results, configs = _reused_trunk_bundle_inputs(
+            tmp_path, reused=(1, "recover", 2), trained=("follow_direction",)
+        )
+        child = tmp_path / "ancestors/locomote/stage_config.json"
+        hold = tmp_path.parent / "trunk-run/stage1/models/best_model.zip"
+    else:
+        results, configs = _complete_bundle_inputs(tmp_path, algorithm="PPO")
+        child = tmp_path / "stage2/stage_config.json"
+        hold = tmp_path / "stage1/models/best_model.pkl"
+    config = json.loads(child.read_text())
+    config["run"].update(load_path=str(hold), parent_checkpoint_sha256=sha256_file(hold))
+    child.write_text(json.dumps(config))
+    with pytest.raises(ResultBundleError, match="resolved for 'recover'"):
+        _save(tmp_path, results, configs)
+    assert not (tmp_path / "summary.json").exists()
 
 
 def test_provenance_deliverables_carry_the_stage_configs_recipe_digest_and_label(
@@ -1249,10 +1260,10 @@ def test_inconsistent_load_lineage_fails_before_a_complete_manifest_is_written(
     run_dir = tmp_path / "run"
     stage_results, stage_configs = _complete_bundle_inputs(run_dir, algorithm="PPO")
     lineage = {
-        "load_path": "stage1/models/best_model.pkl",
+        "load_path": "recover/models/best_model.pkl",
         "load_mode": "initialize_next_stage",
         "parent_task_sha256": "sha256:" + "1" * 64,
-        "parent_checkpoint_sha256": sha256_file(run_dir / "stage1" / "models" / "best_model.pkl"),
+        "parent_checkpoint_sha256": sha256_file(run_dir / "recover" / "models" / "best_model.pkl"),
         **override,
     }
     _write_run_block(run_dir, 2, {"seed": 42, "n_envs": 4, **lineage})
@@ -1264,7 +1275,7 @@ def test_inconsistent_load_lineage_fails_before_a_complete_manifest_is_written(
 
 
 @pytest.mark.parametrize(
-    "recorded_as", ["stage1/models/best_model", "stage1/models/best_model.zip"], ids=["stem", "zip"]
+    "recorded_as", ["recover/models/best_model", "recover/models/best_model.zip"], ids=["stem", "zip"]
 )
 def test_a_stem_recorded_parent_is_bound_to_the_zip_the_manifest_hashes(
     tmp_path: Path,
@@ -1280,14 +1291,14 @@ def test_a_stem_recorded_parent_is_bound_to_the_zip_the_manifest_hashes(
     """
     run_dir = tmp_path / "run"
     stage_results, stage_configs = _complete_bundle_inputs(run_dir, algorithm="PPO")
-    parent = run_dir / "stage1" / "models" / "best_model.zip"
-    parent.write_bytes(b"the checkpoint SB3 actually loaded")
+    parent = run_dir / "recover" / "models" / "best_model.zip"
+    parent.write_bytes(parent.with_suffix(".pkl").read_bytes())
     lineage = {"load_path": recorded_as, "load_mode": "initialize_next_stage"}
     _write_run_block(run_dir, 2, {"seed": 42, "n_envs": 4, **lineage, "parent_checkpoint_sha256": "sha256:" + "f" * 64})
 
     with pytest.raises(
         ResultBundleError,
-        match=r"stage 2 records parent_checkpoint_sha256 sha256:f{64} for stage1/models/best_model\.zip, "
+        match=r"stage 2 records parent_checkpoint_sha256 sha256:f{64} for recover/models/best_model\.zip, "
         r"but the manifest hashes that artifact as",
     ):
         _save_bundle(run_dir, stage_results, stage_configs)
@@ -1458,7 +1469,7 @@ def _certify_an_inconsistent_lineage(run_dir: Path) -> str:
         {
             "seed": 42,
             "n_envs": 4,
-            "load_path": "stage1/models/best_model.pkl",
+            "load_path": "recover/models/best_model.pkl",
             "load_mode": "initialize_next_stage",
             "parent_checkpoint_sha256": "sha256:" + "f" * 64,
         },
@@ -1466,10 +1477,24 @@ def _certify_an_inconsistent_lineage(run_dir: Path) -> str:
     return "but the manifest hashes that artifact as"
 
 
+def _certify_bypassed_recover(run_dir: Path) -> str:
+    hold = run_dir / "stage1/models/best_model.pkl"
+    _write_run_block(
+        run_dir,
+        2,
+        {
+            "load_path": str(hold),
+            "load_mode": "initialize_next_stage",
+            "parent_checkpoint_sha256": sha256_file(hold),
+        },
+    )
+    return "resolved for 'recover'"
+
+
 @pytest.mark.parametrize(
     "certify_under_the_old_rules",
-    [_certify_a_stale_checkpoint, _certify_an_inconsistent_lineage],
-    ids=["over-budget-checkpoint", "inconsistent-lineage"],
+    [_certify_a_stale_checkpoint, _certify_an_inconsistent_lineage, _certify_bypassed_recover],
+    ids=["over-budget-checkpoint", "inconsistent-lineage", "skipped-recover"],
 )
 def test_a_complete_bundle_the_new_audit_rejects_is_left_byte_identical(
     tmp_path: Path,
@@ -1533,7 +1558,7 @@ def test_complete_bundle_in_position_prefixed_layout_audits_clean(
     die in preflight against the "complete" status. The required paths
     must resolve to whatever the run actually named its directories.
     """
-    layout = {1: "01_hold", 2: "02_locomote"}
+    layout = {1: "01_hold", "recover": "02_recover", 2: "03_locomote", "follow_direction": "04_follow_direction"}
     run_dir = tmp_path / "sb3" / "ppo"
     paths, _, _ = _complete_bundle(run_dir, algorithm="PPO", backend="sb3", dirname=lambda stage: layout[stage])
     # The save's own final validate already passed, or paths would not

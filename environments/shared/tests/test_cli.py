@@ -208,12 +208,13 @@ class TestMainDispatch:
         assert "--retrain-from 'locomote' requires --trunk-from" in capsys.readouterr().err
 
     @pytest.mark.parametrize(
-        ("ref", "expected"),
-        [("recover", "non-advancing stage 'recover'"), ("no_such_node", "has no stage 'no_such_node'")],
-    )
-    @pytest.mark.parametrize(
-        ("target", "chain"),
-        [("hold", ["hold"]), ("locomote", ["hold", "locomote"]), ("follow", ["hold", "locomote", "follow_direction"])],
+        ("target", "chain", "ref", "expected"),
+        [
+            ("hold", ["hold"], "recover", "'recover', which is not on the chain"),
+            ("recover", ["hold", "recover"], "locomote", "'locomote', which is not on the chain"),
+            ("locomote", ["hold", "recover", "locomote"], "follow_direction", "'follow_direction', which is not on"),
+            ("follow", ["hold", "recover", "locomote", "follow_direction"], "unknown", "has no stage 'unknown'"),
+        ],
     )
     def test_retrain_from_must_name_a_stage_on_the_target_chain(
         self, species_cfg, tmp_path, capsys, ref, expected, target, chain
@@ -248,15 +249,12 @@ class TestMainDispatch:
         )
 
     @pytest.mark.parametrize("model_id", model_ids(), ids=str)
-    def test_curriculum_points_to_the_managed_recovery_branch(self, species_cfg, model_id, capsys):
+    def test_curriculum_accepts_recover_as_a_target_and_retrain_boundary(self, species_cfg, model_id):
         species_cfg.model_id = model_id
-        with pytest.raises(SystemExit) as excinfo:
-            self._run_curriculum(species_cfg, ["--target", "recover"])
-        assert excinfo.value.code == 2
-        message = capsys.readouterr().err
-        assert "--target 'recover' resolves to 'recover', whose chain ['hold', 'recover']" in message
-        assert "advancing stages ['hold', 'locomote']" in message
-        assert "run --behavior recover or set BEHAVIOR = 'recover' in the notebook" in message
+        mock = self._run_curriculum(species_cfg, ["--target", "recover"])
+        assert mock.call_args.kwargs["target"] == "recover"
+        mock = self._run_curriculum(species_cfg, ["--trunk-from", "auto", "--retrain-from", "recover"])
+        assert mock.call_args.kwargs["retrain_from"] == "recover"
 
     def test_unknown_target_lists_available_behaviors(self, species_cfg, capsys):
         species_cfg.model_id = VELOCIRAPTOR_MONGOLIENSIS
@@ -265,15 +263,12 @@ class TestMainDispatch:
         assert excinfo.value.code == 2
         message = capsys.readouterr().err
         assert "has no behavior 'fly'" in message
-        assert "recipe labels: ['hold', 'locomote', 'follow', 'recover']" in message
-        assert "deliverable ids: ['hold', 'locomote', 'follow_direction', 'recover']" in message
+        assert "recipe labels: ['hold', 'recover', 'locomote', 'follow']" in message
+        assert "deliverable ids: ['hold', 'recover', 'locomote', 'follow_direction']" in message
 
     @pytest.mark.parametrize("model_id", model_ids(), ids=str)
     def test_target_stance_is_the_stance_stage_on_every_model(self, species_cfg, model_id):
-        """Decisions D-D35, D-D38 and D-D82: ``hold``, the hold stage's id and its recipe label, is the
-        hold stage alone on every model, so ``--target hold`` is a hold-only run (D-D35 made the
-        label, then ``stand``, that stage alone on the three models with a recover stage too; ``recover`` took the
-        chain through the recover stage and its refusal)."""
+        """A Hold target runs only the root stage for every land model."""
         from environments.shared.stage_manifest import load_stage_manifest
         from environments.shared.train_base import _resolve_curriculum_target
 
@@ -324,10 +319,9 @@ class TestMainDispatch:
         ],
         ids=lambda m: f"{m.species}-{m.embodiment}",
     )
-    def test_target_hunt_is_refused_naming_walk_and_the_default_is_walk(self, species_cfg, model_id, capsys):
+    def test_target_hunt_is_refused_naming_locomote_and_the_default_is_follow(self, species_cfg, model_id, capsys):
         """Decisions D-D59 and D-D82: ``hunt`` labelled the removed hunt nodes, so ``--target hunt`` is a usage error
-        pointing at ``locomote`` (``walk`` until D-D82) on every model, and the default target (the last advancing
-        stage) is the locomote stage."""
+        pointing at ``locomote`` (``walk`` until D-D82) on every model. The default ends at Follow."""
         from environments.shared.stage_manifest import load_stage_manifest
         from environments.shared.train_base import _resolve_curriculum_target
 
@@ -341,8 +335,8 @@ class TestMainDispatch:
             "were trained from, was renamed to 'locomote' (decision D-D82); use 'locomote'"
         ) in capsys.readouterr().err
         entry, chain = _resolve_curriculum_target(load_stage_manifest(model_id), None)
-        assert entry.id == "locomote" and entry.recipe == "locomote"
-        assert [node.id for node in chain] == ["hold", "locomote"]
+        assert entry.id == "follow_direction" and entry.recipe == "follow"
+        assert [node.id for node in chain] == ["hold", "recover", "locomote", "follow_direction"]
 
     def test_a_target_whose_chain_skips_a_ladder_stage_is_a_usage_error(
         self, species_cfg, tmp_path, tmp_path_factory, monkeypatch, capsys
@@ -374,10 +368,10 @@ class TestMainDispatch:
         assert excinfo.value.code == 2
         err = capsys.readouterr().err
         assert (
-            "--target 'behavior' resolves to 'behavior', whose chain ['hold', 'behavior'] skips the advancing "
-            "stage(s) ['locomote']" in err
+            "--target 'behavior' resolves to 'behavior', whose chain ['hold', 'behavior'] skips "
+            "required stage(s) ['locomote']" in err
         )
-        assert "Train that chain through the notebook's BEHAVIOR knob (BEHAVIOR = 'behavior')" in err
+        assert "Check warm_start_from in stages.toml" in err
 
     def test_target_help_says_how_each_form_resolves(self, species_cfg, capsys):
         """Labels and ids resolve as the notebook's BEHAVIOR knob does; a legacy number resolves as
@@ -386,10 +380,8 @@ class TestMainDispatch:
             main(species_cfg)
         assert excinfo.value.code == 0
         help_text = " ".join(capsys.readouterr().out.split())
-        assert (
-            "resolved as the notebook's BEHAVIOR knob resolves them, or a legacy number (2), resolved as --stage resolves it"
-            in help_text
-        )
+        assert "hold, recover, locomote, follow or follow_direction (default)" in help_text
+        assert "Legacy numbers 1 and 2 still mean hold and locomote" in help_text
         assert "gate_verdict.json passed under the current gate configuration" in help_text
         assert "the command line and the notebook's TRUNK_FROM both follow those records" in help_text
 
@@ -397,7 +389,7 @@ class TestMainDispatch:
         self, species_cfg, tmp_path, tmp_path_factory, monkeypatch, capsys
     ):
         """``--retrain-from behavior`` names an advancing node a ``--target locomote`` run never walks (on the
-        three-stage fixture ladder, ``ladder_helpers``: no committed ladder runs past locomote since decision D-D59)."""
+        three-stage fixture ladder, ``ladder_helpers``)."""
         from .ladder_helpers import install_three_stage_ladder
 
         install_three_stage_ladder(tmp_path_factory.mktemp("ladder_configs"), monkeypatch)

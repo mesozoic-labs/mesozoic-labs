@@ -340,12 +340,12 @@ certified so far (`result_schema.bundle_status_for`). The publisher
 (`MODE = "publish"`) writes `training_summary.txt` and the bundle for a run
 that has none yet, such as one cut off during a hold node's probes.
 
-Two Tyrannosaurus rex locomote runs, one that reused the hold from its trunk
-and one that trained it:
+The first Locomote run reused both prerequisites. The second trained them locally.
 
 ```text
 <run_id>/                        <run_id>/
 ├── ancestors/hold/              ├── stages/01_hold/
+├── ancestors/recover/           ├── stages/02_recover/
 └── stages/03_locomote/          └── stages/03_locomote/
 ```
 
@@ -358,13 +358,14 @@ instead: `03_behavior/` or `04_behavior/` beside these (`stage3/` before
 A stage directory is `stages/NN_<stage_id>/` in a new run. The number
 `NN` is the node's position in
 the model's stage manifest (`configs/<species>/<embodiment>/stages.toml`,
-`stage_manifest.stage_dirname`), not its place in the chain. Velociraptor,
-Brachiosaurus, Dibothrosuchus, Allosaurus and both Triceratops models write
-`01_hold/`, `02_locomote/` and, for the optional follow target, `03_follow_direction/`.
-Their independent Recover branch starts from Hold and writes `04_recover/`.
-T. rex and both Compsognathus models reserve `02_recover/` for the independent
-recover branch. Their follow chain writes `01_hold/`, `03_locomote/` and
-`04_follow_direction/`.
+`stage_manifest.stage_dirname`). All nine land models now use
+`01_hold/`, `02_recover/`, `03_locomote/` and `04_follow_direction/`.
+Reused stages keep their own names under `ancestors/` and leave gaps under `stages/`.
+
+Older Velociraptor, Brachiosaurus, Dibothrosuchus, Allosaurus and Triceratops
+runs can have `02_locomote/`, `03_follow_direction/` and `04_recover/`.
+Readers recognize the stage ID in those names. Leave old archives intact.
+A Locomote trained from Hold must be retrained from Recover for the new chain.
 
 On every model the locomote stage follows a live
 command (decision D-D62): each episode draws one heading-and-speed command
@@ -445,7 +446,7 @@ and trace CSVs untouched, even if an older bundle lists them as replays.
 
 | Group | Files | Writer | Readers |
 |---|---|---|---|
-| Verdict | `gate_verdict.json` | `generate_stage_artifacts` (`reporting/stage_artifacts.py`); the CLI `curriculum` (`train_base.train_curriculum`), judged by its in-training manager or, on a `hold_quality/v2` or `hold_quality_heading/v1` hold stage and on locomote and follow, by its post-training judge; `scripts/backfill_gate_verdict.py` | The reuse rule (`ancestors.find_certified_ancestor`); seed replication; the chain loop and the publisher, whose bundle takes the node's result from it; the audit; the run index (`reports/`) |
+| Verdict | `gate_verdict.json` | `generate_stage_artifacts` (`reporting/stage_artifacts.py`); the CLI `curriculum` (`train_base.train_curriculum`), judged by its in-training manager or, on a `hold_quality/v2` or `hold_quality_heading/v1` hold stage and on recover, locomote and follow, by its post-training judge; `scripts/backfill_gate_verdict.py` | The reuse rule (`ancestors.find_certified_ancestor`); seed replication; the chain loop and the publisher, whose bundle takes the node's result from it; the audit; the run index (`reports/`) |
 | Evidence | `evaluation_selected.csv`, `evaluation_final.csv` | `reporting.csv_output.save_evaluation_episodes`, from `stage_artifacts.evaluate_stage_checkpoints` (the notebook's evaluation of the selected and final checkpoints). Until decision D-D59 a hunt's `task_success/v1` stage also had `evaluation_selected.csv` written by `train_base`'s post-training panel and by `generate_stage_artifacts` before the verdict, both removed with the gate; the runs that trained a hunt keep the file | The bundle writer and the audit, by fixed path (`result_bundle/evidence.py`) |
 | Evidence (recover) | `gate_resolution.json`, `recovery_episodes_<controller>.csv`, `recovery_shoves_<controller>.csv` | `harnesses/freeze_recovery_gate.py` before training; `recovery_evaluation.write_recovery_evidence` after | The live gate, publisher and audit use `recovery_evidence.read_policy_recovery_panel` to verify both policy CSVs against the selected checkpoint, VecNormalize statistics, task and frozen resolution. They check the full push schedule against each seeded reset and replay the dwell rule from the per-step safe mask. |
 | Certificate | `hold_gate_report.json`, `hold_gate_report.txt`, `hold_panel_selected.csv` (hold gates v1 and v2); `hold_heading_report.json`, `hold_heading_report.txt`, `hold_heading_panel_selected.csv` (`hold_quality_heading/v1`) | `generate_stage_artifacts`, before the verdict, and on a `hold_quality/v2` or `hold_quality_heading/v1` hold stage the CLI `curriculum`'s post-training judge (`stage_artifacts._write_stance_gate_report`, `reporting/stance_report.py`, `curriculum/stance_heading_gate.py`) | The gate judge (`reporting.gates.evaluate_stage_gate`); `backfill_gate_verdict.py`; the audit, which re-derives a v2 or heading PASS from the panel CSV; the `.txt` files are read by people and by `reports/` |
