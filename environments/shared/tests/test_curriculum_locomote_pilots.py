@@ -34,7 +34,7 @@ def _assert_parent(options, directory, stage):
     assert options["task_load_mode"] == "initialize_next_stage"
 
 
-def test_velociraptor_trials_share_the_same_recover_pair(tmp_path, monkeypatch, train_calls):
+def test_velociraptor_mongoliensis_trials_share_the_same_recover_pair(tmp_path, monkeypatch, train_calls):
     from environments.velociraptor_mongoliensis.scripts import compare_progress
 
     train, calls = train_calls

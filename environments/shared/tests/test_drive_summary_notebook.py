@@ -204,12 +204,12 @@ def test_the_reader_cells_read_todays_layout(tmp_path, monkeypatch, capsys, stab
     # The second run's summary no longer matches its artifact manifest, a canonical conflict.
     summary = model.path(logs) / conflict / "publication" / "summary.json"
     summary.write_text(summary.read_text(encoding="utf-8") + "\n", encoding="utf-8")
-    trex = ModelId("tyrannosaurus_rex", "anatomical")
-    run = trex.path(logs) / partial
-    _initialize_run(run, trex)
-    refs = tuple(node.reference for node in load_stage_manifest(trex).curriculum_stages)
-    configs = _judged_run(run, trex, refs, failed=("follow_direction",))
-    _publish(_namespace(run, trex, "follow_direction", configs))
+    partial_model = ModelId("tyrannosaurus_rex", "anatomical")
+    run = partial_model.path(logs) / partial
+    _initialize_run(run, partial_model)
+    refs = tuple(node.reference for node in load_stage_manifest(partial_model).curriculum_stages)
+    configs = _judged_run(run, partial_model, refs, failed=("follow_direction",))
+    _publish(_namespace(run, partial_model, "follow_direction", configs))
     _failed_bundle(logs / "velociraptor_mongoliensis" / "anatomical" / failed)
     interrupted = "ppo/20260930_120000"
     _interrupted_run(logs / "velociraptor_mongoliensis" / "anatomical" / interrupted)

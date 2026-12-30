@@ -631,7 +631,7 @@ def test_mst1_keeps_the_stock_critic_even_with_the_notebook_switch_on(arm: str) 
     ("model_id", "behavior", "expected"),
     [
         (ModelId("tyrannosaurus_rex", "anatomical"), "recover", ["recover"]),
-        (ModelId("tyrannosaurus_rex", "anatomical"), "follow_direction", ["locomote", "follow_direction"]),
+        (ModelId("tyrannosaurus_rex", "anatomical"), "follow_direction", ["recover", "locomote", "follow_direction"]),
         (ModelId("velociraptor_mongoliensis", "anatomical"), "hold", ["hold"]),
         (ModelId("brachiosaurus_altithorax", "anatomical"), "follow_direction", []),
         (ModelId("triceratops_horridus", "robot"), "hold", []),
