@@ -395,11 +395,14 @@ class TrainingSession:
         checks = None
         if self.action not in ("view", "repair", "publish"):
             if self._curriculum is not None:
+                from environments.shared.config import build_env
                 from environments.shared.curriculum.recovery_gate import RECOVERY_GATE_KIND
 
                 checks = self._curriculum.preflight()
-                if self.plan and self.plan[-1].gate == RECOVERY_GATE_KIND:
-                    with self._selected_env() as env:
+                # A later target may also train Recover via RETRAIN_FROM or a quick test.
+                recovery = next((stage for stage in self.plan if stage.gate == RECOVERY_GATE_KIND), None)
+                if recovery is not None:
+                    with build_env(self.model_id, recovery.id) as env:
                         push = env.perturbation_manifest()
                         checks["recovery_force_n"] = float(push["force_n"]) if push else 0.0
             else:

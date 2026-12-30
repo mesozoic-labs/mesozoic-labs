@@ -2,10 +2,10 @@
 
 ## Follow direction on flat ground
 
-All nine registered land models share the chain `hold → locomote → follow_direction`.
+All nine registered land models share the chain `hold → recover → locomote → follow_direction`.
 In [the SB3 notebook](../notebooks/sb3_training.ipynb), set `BEHAVIOR = "follow_direction"`
 in section 2. The notebook normally trains one stage per session. First train
-hold, then locomote, and reuse their passed checkpoints for follow. On the
+Hold, then Recover, then Locomote. Reuse that chain for Follow Direction. On the
 command line, the curriculum can train the whole chain in one run.
 
 ```bash
@@ -13,10 +13,10 @@ python -m environments.shared.train --species velociraptor_mongoliensis --embodi
     curriculum --algorithm ppo --target follow
 ```
 
-Choose the desired species and embodiment. The default CLI target remains
-`locomote`. Add `--trunk-from auto` to look for compatible, passed ancestors
-in sibling runs. The chain stops if a parent fails. The optional recover
-branch is independent. Follow has no numeric alias.
+Choose the desired species and embodiment. Follow Direction is the default
+standalone curriculum target. Use `--target locomote` to stop after walking.
+Add `--trunk-from auto` to look for compatible, passed ancestors in sibling
+runs. The chain stops if a parent fails. Recover and Follow have no numeric alias.
 
 Locomote draws one command per episode. Follow draws another every 5–7 seconds
 during a 25-second episode. It requests turns up to 30° in either direction

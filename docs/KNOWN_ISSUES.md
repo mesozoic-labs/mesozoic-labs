@@ -955,6 +955,11 @@ robustness, **LOW** = cosmetic / QoL.
   ROW-4/6's `result_bundle.refuse_judging_off_the_resolved_parent` covers
   only a node the loop judges ahead of a trunk (decision 6 (b)); calling it
   in the JUDGE branch would close the rest, and is a separate change.
+
+  **Fixed for the four-stage land curriculum.** The managed trainer now checks
+  the recorded parent of an unjudged target even without a trunk. The bundle
+  writer and audit check the selected parent checkpoint for every trained and
+  reused stage.
 - **LOW (operational)** — **`train --output-dir` or `curriculum
   --output-dir` into a run whose bundle is `complete` is not refused when the
   stage directory holds no verdict.** Neither `train_base.train` nor
@@ -3948,9 +3953,9 @@ path in that repository.
     does not;
   - [NEXT_STEPS.md](NEXT_STEPS.md) asks, before any velociraptor locomote run, for a
     `BEHAVIOR="hold"` session on at least two seeds, each re-judged on the
-    fresh seeds 7042-7081 (:136-142), and a scan of the hold parent's noise
-    tolerance in the locomote env (:152-159). The default chain does neither
-    and warm-starts the locomote stage from one seed's hold: `certification_seeds = 2`
+    fresh seeds 7042-7081, and a scan of the Recover parent's noise
+    tolerance in the Locomote environment. The default chain runs neither
+    extra check. Locomote requires a passed Recover. `certification_seeds = 2`
     is a publication bar, not a gate threshold
     (`configs/velociraptor_mongoliensis/anatomical/hold.toml:730`);
   - the Allosaurus, added 2026-11-21 and the only torque-driven plant, trains
@@ -4041,6 +4046,9 @@ path in that repository.
   review NB9; 2026-11 notebook review: sac-path-second-class,
   sac-path-second-class-unflagged,
   fu-sac-artifact-path-trex-recovery-sac-recipe-unrecorded)
+
+  **Update for the four-stage curriculum.** T. rex Recover now extends Hold's
+  `[sac]` table and records those hyperparameters. The recipe remains experimental.
 - **LOW** — **the run tree marks only the screens trained since `RUN_KIND`
   existed (read from the code 2026-11-24).** A screen the SB3 notebook trains
   with `RUN_KIND = "screen"` lives under `<algo>_screen/`, outside trunk

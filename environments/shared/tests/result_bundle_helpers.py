@@ -50,19 +50,24 @@ _TRUNK_RUN_ID = "velociraptor_mongoliensis-anatomical-stable-baselines3-ppo-trun
 REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
 #: The model every synthetic bundle names unless a test passes another.
 VELOCIRAPTOR_MONGOLIENSIS = ModelId("velociraptor_mongoliensis", "anatomical")
-#: The advancing stages of every committed manifest: hold and locomote (decision D-D59 removed legacy 3).
-ADVANCING_STAGES: "tuple[int, ...]" = (1, 2)
+#: The historical test summary targets Locomote, with a synthetic Recover prerequisite.
+HISTORICAL_STAGES: tuple[int | str, ...] = (1, "recover", 2)
 
 #: The run id the historical fixture's deliverable records replicate, and the canonical fixture's ``run_id``.
 _HISTORICAL_RUN_ID = "velociraptor_mongoliensis-anatomical-stable-baselines3-ppo-test"
 
 
-def _historical_deliverable(stage: int) -> dict[str, Any]:
+def _legacy_stage_dirname(stage: "int | str") -> str:
+    # Follow Direction postdates bare-id folders. Its position prefix is mandatory.
+    return "04_follow_direction" if stage == "follow_direction" else stage_label(stage)
+
+
+def _historical_deliverable(stage: int | str) -> dict[str, Any]:
     """The deliverable record of one stage of :data:`HISTORICAL_SUMMARY`: certified under the reward gate its row
     passed, on the checkpoint ``_canonical_summary`` selects for that stage."""
     return {
-        "model_path": f"stage{stage}/models/best_model.zip",
-        "model_hash": "sha256:" + ("b" if stage == ADVANCING_STAGES[-1] else "e") * 64,
+        "model_path": f"{_legacy_stage_dirname(stage)}/models/best_model.zip",
+        "model_hash": "sha256:" + ("b" if stage == HISTORICAL_STAGES[-1] else "e") * 64,
         "normalization_hash": "sha256:" + "f" * 64,
         "gate_kind": "reward_and_length/v1",
         "certified": True,
@@ -70,15 +75,9 @@ def _historical_deliverable(stage: int) -> dict[str, Any]:
     }
 
 
-#: A complete schema-5 historical summary for the velociraptor (decision D-D63 retired schema 2, the integer-stage
-#: form the curated summaries had).  Its two stage rows are the hold and locomote rows of the 2026-03 PPO summary that
-#: ``results/`` held until decision D-D59 deleted it with the hunt nodes (``git show
-#: 6c9982d81c8a:results/velociraptor_mongoliensis/anatomical/ppo/summary.json``, a schema-2 summary); that summary's
-#: stage-3 hunt row is left out and the run totals are re-summed over the two stages, so the validators' totals
-#: checks hold.  Its provenance is historical and unverified with null identifiers, as curated, plus what schema 5
-#: publishes by: the model, the backend and a deliverable record per stage (both certified under the reward gate
-#: their rows passed; the rows record no gate kind, as curated), the locomote stage the target and the primary.  A
-#: test fixture only: nothing publishes it.
+#: Synthetic schema-5 fixture. Hold and Locomote use the 2026-03 PPO measurements
+#: from 6c9982d81c8a:results/velociraptor_mongoliensis/anatomical/ppo/summary.json.
+#: Recover is a test-only row for the required intermediate stage.
 HISTORICAL_SUMMARY: dict[str, Any] = {
     "schema_version": 5,
     "bundle_status": "complete",
@@ -91,9 +90,9 @@ HISTORICAL_SUMMARY: dict[str, Any] = {
         "config_hash": None,
         **VELOCIRAPTOR_MONGOLIENSIS.record(),
         "backend": "stable-baselines3",
-        "deliverables": {str(stage): _historical_deliverable(stage) for stage in ADVANCING_STAGES},
-        "primary_deliverable": str(ADVANCING_STAGES[-1]),
-        "target_deliverable": str(ADVANCING_STAGES[-1]),
+        "deliverables": {str(stage): _historical_deliverable(stage) for stage in HISTORICAL_STAGES},
+        "primary_deliverable": str(HISTORICAL_STAGES[-1]),
+        "target_deliverable": str(HISTORICAL_STAGES[-1]),
     },
     "species": "velociraptor_mongoliensis",
     "embodiment": "anatomical",
@@ -122,6 +121,23 @@ HISTORICAL_SUMMARY: dict[str, Any] = {
             "training_time": "2:57:25",
             "stage_passed": True,
         },
+        "recover": {
+            "name": "recover",
+            "description": "Regain balance after a push",
+            "timesteps": 3000000,
+            "best_eval_reward": 1900.0,
+            "best_eval_std": 20.0,
+            "best_eval_step": 2800000,
+            "final_eval_reward": 1875.0,
+            "final_eval_std": 25.0,
+            "avg_episode_length": 980.0,
+            "avg_episode_length_std": 75.0,
+            "avg_forward_vel": 0.05,
+            "avg_forward_vel_std": 0.06,
+            "training_time_seconds": 3600,
+            "training_time": "1:00:00",
+            "stage_passed": True,
+        },
         "2": {
             "name": "locomotion",
             "description": "Learn forward walking/running",
@@ -140,9 +156,9 @@ HISTORICAL_SUMMARY: dict[str, Any] = {
             "stage_passed": True,
         },
     },
-    "total_timesteps": 14000000,
-    "total_training_time_seconds": 27200,
-    "total_training_time": "7:33:20",
+    "total_timesteps": 17000000,
+    "total_training_time_seconds": 30800,
+    "total_training_time": "8:33:20",
     "final_avg_reward": 2677.51,
 }
 
@@ -250,13 +266,6 @@ def _stage_config(
     }
 
 
-def _legacy_stage_dirname(stage: "int | str") -> str:
-    # stage{N} for legacy numbers; the bare id for semantic stages
-    # (stage_manifest.stage_label semantics — "recover", never a minted
-    # "stagerecover").
-    return f"stage{stage}" if isinstance(stage, int) else str(stage)
-
-
 def _write_stage_configs(
     run_dir: Path,
     stage_configs: "dict[int | str, dict[str, Any]]",
@@ -336,7 +345,7 @@ def _complete_bundle_inputs(
     algorithm: str,
     dirname=_legacy_stage_dirname,
     model_id: ModelId = VELOCIRAPTOR_MONGOLIENSIS,
-    stage_refs: "tuple[int | str, ...]" = ADVANCING_STAGES,
+    stage_refs: tuple[int | str, ...] | None = None,
 ) -> "tuple[list[dict[str, Any]], dict[int | str, dict[str, Any]]]":
     # Metric magnitudes stay keyed to the legacy stages' historical values;
     # a semantic stage (recover) reuses magnitude 1 so its evaluation
@@ -346,16 +355,13 @@ def _complete_bundle_inputs(
 
     is_course = model_id.species == "allosaurus_fragilis"
     stage_configs: "dict[int | str, dict[str, Any]]" = {}
+    manifest = load_stage_manifest(model_id)
+    if stage_refs is None:
+        stage_refs = tuple(entry.reference for entry in manifest.curriculum_stages)
     for stage in stage_refs:
-        if stage == "recover":
-            # The pilot's real declaration: a recorded non-advancing gate.
-            curriculum = {"gate_kind": "none/v1", "gate_schema_version": 1}
-        else:
-            curriculum = None
-        stage_configs[stage] = _stage_config(stage, algorithm, curriculum=curriculum, magnitude=_magnitude(stage))
+        stage_configs[stage] = _stage_config(stage, algorithm, magnitude=_magnitude(stage))
         if is_course:
             stage_configs[stage]["env_kwargs"] = load_stage_config(model_id, stage)["env_kwargs"]
-    _write_stage_configs(run_dir, stage_configs, dirname=dirname, model_id=model_id)
     stages = RunLayout(run_dir).stages_dir
     stage_results = []
     for stage in stage_refs:
@@ -367,11 +373,18 @@ def _complete_bundle_inputs(
         selected_vecnorm.write_bytes(f"selected normalization stage {stage}".encode())
         stage_result = _stage_result(stage, model_path=selected_model, magnitude=magnitude, model_id=model_id)
         stage_result["vecnorm_path"] = str(selected_vecnorm)
-        if stage == "recover":
-            # none/v1 refuses to pass; the pilot's honest verdict is False.
-            stage_result["gate_passed"] = False
-            stage_result["publication_gate_passed"] = False
         stage_results.append(stage_result)
+    for stage, config in stage_configs.items():
+        parent = manifest.parent_of(stage)
+        if parent is not None and parent.reference in stage_configs:
+            checkpoint = StageLayout(stages / dirname(parent.reference)).checkpoints / "best_model.pkl"
+            config["run"] = {
+                "load_path": checkpoint.relative_to(run_dir).as_posix(),
+                "load_mode": "initialize_next_stage",
+                "parent_checkpoint_sha256": sha256_file(checkpoint),
+                "parent_task_sha256": _ANCESTOR_TASK_SHA256,
+            }
+    _write_stage_configs(run_dir, stage_configs, dirname=dirname, model_id=model_id)
     for stage_result in stage_results:
         stage = stage_result["stage"]
         magnitude = _magnitude(stage)
@@ -475,6 +488,16 @@ def _write_ancestor_record(
         "plant_identity": _plant_identity(model_id),
         "task_fingerprint": {"schema": "mesozoic.task-fingerprint/v2", "task_sha256": task_sha256},
     }
+    parent = load_stage_manifest(model_id).parent_of(stage)
+    if parent is not None:
+        parent_path = source_root / _legacy_stage_dirname(parent.reference) / "models" / "best_model.zip"
+        if parent_path.is_file():
+            stage_config["run"] = {
+                "load_path": str(parent_path),
+                "load_mode": "initialize_next_stage",
+                "parent_checkpoint_sha256": sha256_file(parent_path),
+                "parent_task_sha256": _ANCESTOR_TASK_SHA256,
+            }
     (source_stage_dir / "stage_config.json").write_text(
         json.dumps(stage_config, indent=2, sort_keys=True) + "\n", encoding="utf-8"
     )
@@ -532,7 +555,7 @@ def _write_ancestor_record(
 def _reused_trunk_bundle_inputs(
     run_dir: Path,
     *,
-    reused: "tuple[int | str, ...]" = (1,),
+    reused: "tuple[int | str, ...]" = (1, "recover"),
     trained: "tuple[int | str, ...]" = (2,),
     model_id: ModelId = VELOCIRAPTOR_MONGOLIENSIS,
     reused_passed: bool = True,
@@ -559,7 +582,9 @@ def _reused_trunk_bundle_inputs(
         config["run"] = {
             "seed": 42,
             "n_envs": 4,
-            "load_path": str(run_dir.parent / "trunk-run" / _legacy_stage_dirname(parent.reference) / "models"),
+            "load_path": str(
+                run_dir.parent / "trunk-run" / _legacy_stage_dirname(parent.reference) / "models" / "best_model.zip"
+            ),
             "load_mode": "initialize_next_stage",
             "parent_task_sha256": _ANCESTOR_TASK_SHA256,
             "parent_checkpoint_sha256": hashes[parent.reference],
@@ -577,7 +602,8 @@ def _complete_bundle(
     backend: str,
     dirname=_legacy_stage_dirname,
     model_id: ModelId = VELOCIRAPTOR_MONGOLIENSIS,
-    stage_refs: "tuple[int | str, ...]" = ADVANCING_STAGES,
+    stage_refs: tuple[int | str, ...] | None = None,
+    target_deliverable: int | str | None = None,
 ) -> "tuple[dict[str, Path], list[dict[str, Any]], dict[int | str, dict[str, Any]]]":
     stage_results, stage_configs = _complete_bundle_inputs(
         run_dir,
@@ -599,6 +625,7 @@ def _complete_bundle(
         evaluation_episodes=3,
         evaluation_seeds=[101, 102, 103],
         plant_identity=_plant_identity(model_id),
+        target_deliverable=target_deliverable,
         run_id=f"{model_id.species}-{model_id.embodiment}-{backend}-{algorithm.lower()}-test",
     )
     return paths, stage_results, stage_configs
@@ -668,14 +695,14 @@ def _canonical_summary() -> dict[str, Any]:
             "plant_identity": plant_identity,
             "selected_checkpoints": {
                 str(stage): {
-                    "model_path": f"stage{stage}/models/best_model.zip",
-                    "model_hash": "sha256:" + ("b" if stage == ADVANCING_STAGES[-1] else "e") * 64,
-                    "normalization_path": f"stage{stage}/models/best_model_vecnorm.pkl",
+                    "model_path": f"{_legacy_stage_dirname(stage)}/models/best_model.zip",
+                    "model_hash": "sha256:" + ("b" if stage == HISTORICAL_STAGES[-1] else "e") * 64,
+                    "normalization_path": f"{_legacy_stage_dirname(stage)}/models/best_model_vecnorm.pkl",
                     "normalization_hash": "sha256:" + "f" * 64,
                 }
-                for stage in ADVANCING_STAGES
+                for stage in HISTORICAL_STAGES
             },
-            "selected_model_path": f"stage{ADVANCING_STAGES[-1]}/models/best_model.zip",
+            "selected_model_path": f"stage{HISTORICAL_STAGES[-1]}/models/best_model.zip",
         }
     )
     for stage in summary["stages"].values():

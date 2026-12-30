@@ -1,8 +1,9 @@
 """Train a short registered robot PPO stage and run the full walk panel.
 
-Use a trusted hold_pilot output directory with --hold. This local experiment
-tests the trainer's stage transfer and scoring. It does not issue a notebook
-certificate or publish a run. Use --zero to verify that zero action still fails locomote.
+Use a trusted hold_pilot directory with --hold. Train Recover once under
+<out>/recover, then load its final checkpoint and normalization for Locomote.
+This local experiment skips parent certification and publication.
+Use --zero to verify that zero action still fails locomote.
 """
 
 import argparse
@@ -25,6 +26,7 @@ from environments.shared.reporting.command_tracking_report import (
 )
 from environments.shared.reporting.gates import evaluate_stage_gate
 from environments.shared.species_registry import get_species_config
+from environments.shared.stage_manifest import stage_label
 from environments.triceratops_horridus.robot.env import TriceratopsHorridusRobotEnv
 
 
@@ -33,12 +35,15 @@ def main() -> int:
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--steps", type=int, default=16384)
+    parser.add_argument("--recover-steps", type=int, default=8192, help="Recover budget before Locomote")
     parser.add_argument("--panel-seed", type=int, default=3042)
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--hold", type=Path)
     source.add_argument("--zero", action="store_true")
     source.add_argument("--guide", action="store_true", help="Score the fixed drive without PPO")
     args = parser.parse_args()
+    if args.hold and (args.steps < 1 or args.recover_steps < 1):
+        parser.error("--steps and --recover-steps must be positive")
     torch.set_num_threads(1)
     robot = ModelId("triceratops_horridus", "robot")
     stages = load_all_stages(robot)
@@ -77,22 +82,25 @@ def main() -> int:
     final = out / "models" / "stage2_final"
     if args.hold:
         parent = args.hold.resolve() / "models" / "stage1_final"
-        train_base.train(
-            get_species_config(robot),
-            stages,
-            2,
-            args.steps,
-            n_envs=4,
-            seed=args.seed,
-            output_dir=str(out),
-            load_path=f"{parent}.zip",
-            vecnorm_path=f"{parent}_vecnorm.pkl",
-            task_load_mode="initialize_next_stage",
-            verbose=0,
-            use_tensorboard=False,
-            report_metrics=False,
-            save_on_interrupt=False,
-        )
+        species = get_species_config(robot)
+        for stage, budget, directory in (("recover", args.recover_steps, out / "recover"), (2, args.steps, out)):
+            train_base.train(
+                species,
+                stages,
+                stage,
+                budget,
+                n_envs=4,
+                seed=args.seed,
+                output_dir=str(directory),
+                load_path=f"{parent}.zip",
+                vecnorm_path=f"{parent}_vecnorm.pkl",
+                task_load_mode="initialize_next_stage",
+                verbose=0,
+                use_tensorboard=False,
+                report_metrics=False,
+                save_on_interrupt=False,
+            )
+            parent = directory / "models" / f"{stage_label(stage)}_final"
     report = build_command_tracking_report(
         robot,
         2,

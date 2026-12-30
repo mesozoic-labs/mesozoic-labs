@@ -15,13 +15,13 @@ TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
 #: there, lines 384-406).  Written out here, never read from a golden a later --write could move.
 #: The T. rex recipe digests on main.  The hold and recover PPO digests moved with the r10 LTSB hold recipe
 #: (the stance-landing decision of 2026-11-06: mirror-KL PPO in the hold's [ppo], which recover inherits); the
-#: critic-phase option still adds no committed key.  The SAC digests read only [sac] and [curriculum] keys that did not
-#: move.  The bite hunt's two digests left with its stage (decision D-D59); the other six are unmoved by that removal.
+#: critic-phase option still adds no committed key.  Recover now inherits the Hold SAC recipe as well.
+#:  The bite hunt's two digests left with its stage (decision D-D59); the other six are unmoved by that removal.
 MAIN_RECIPE_DIGESTS = {
     ("hold", "PPO"): "sha256:054ab48303167eda1bd66c8894a64ef516bedd041a9e12f57dbd20e75c026b9c",
     ("hold", "SAC"): "sha256:c6eb8d73dfdde463350306ba49070b031cbe327407cfdaf6aee270eb52d8fd26",
     ("recover", "PPO"): "sha256:de9c9af0411e29a3a00e01f7fe096b1a2d0d12b2e64bbcbbbafe57c4c4e7eb65",
-    ("recover", "SAC"): "sha256:09b1e8034671fa666c74e2e4faac98fa751288a4ead8dc3473d1c702b7116b31",
+    ("recover", "SAC"): "sha256:c6eb8d73dfdde463350306ba49070b031cbe327407cfdaf6aee270eb52d8fd26",
     # The locomote stage's moved with decision D-D62, and only by its [curriculum] losing the forward-velocity ramp
     # (ramp_timesteps 2000000, ramp_start_value 0.2), a shaping key of the recipe: with the two restored, the
     # locomote stage gives main's sha256:fde660ac...33f6980c (PPO) and sha256:49ef875a...ab1d1a799 (SAC).

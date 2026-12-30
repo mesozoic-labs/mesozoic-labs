@@ -24,6 +24,9 @@ from environments.shared.stage_manifest import load_stage_manifest, stage_dirnam
 from environments.shared.tests.ancestors_helpers import (
     LOCOMOTION_CURRICULUM,
     LOCOMOTION_TASK,
+    MEASURED_RESULT,
+    RECOVERY_TASK,
+    REWARD_CURRICULUM,
     build_trunk_run,
     trunk_plant,
 )
@@ -36,10 +39,10 @@ TREE = destination(MODEL.species, "certify")
 BACKENDS = [(FakeDrive, "target"), (FakeBucket, TREE)]
 
 
-def archive(client, run, fixture, *, seed=1, parent=None, export_dir=None, status="complete"):
+def archive(client, run, fixture, *, seed=1, parents=(), export_dir=None, status="complete"):
     # Place the shared flat checkpoint fixture in the managed run layout.
     initialize_result_bundle(run, model_id=MODEL, algorithm="ppo", seed=seed, run_id=run.name)
-    if parent is not None:
+    for parent in parents:
         record_ancestor(run, parent)
     stage = RunLayout(run).stages_dir / fixture.name
     for item in fixture.iterdir():
@@ -65,21 +68,47 @@ def archive(client, run, fixture, *, seed=1, parent=None, export_dir=None, statu
     store.publish()
 
 
-def _two_run_chain(client, tmp_path, colab_runs, hold_status="complete"):
-    original = MODEL.path(tmp_path / "original") / "ppo"
-    exports = tmp_path / "exports"
-    hold, walk = original / "hold-run", original / "walk-run"
-    manifest = load_stage_manifest(MODEL)
+def _archive_hold(client, tmp_path, hold, *, export_dir=None, status="complete"):
     fixture = heading_trunk_run(tmp_path / "fixtures")
     write_stance_heading_report(fixture, heading_report(fixture))
-    archive(client, hold, fixture, export_dir=exports if hold.name in colab_runs else None, status=hold_status)
-    parent = find_certified_ancestor(
+    archive(client, hold, fixture, export_dir=export_dir, status=status)
+    return find_certified_ancestor(
         hold,
         model_id=MODEL,
-        entry=manifest.by_id("hold"),
+        entry=load_stage_manifest(MODEL).by_id("hold"),
         current_task_sha256=TASK_SHA256,
         current_gate_config=HEADING_CURRICULUM,
         plant_identity=trunk_plant(),
+    )
+
+
+def _three_run_chain(client, tmp_path, colab_runs, hold_status="complete"):
+    original = MODEL.path(tmp_path / "original") / "ppo"
+    exports = tmp_path / "exports"
+    hold, recover, walk = original / "hold-run", original / "recover-run", original / "walk-run"
+    manifest = load_stage_manifest(MODEL)
+    root = _archive_hold(
+        client, tmp_path, hold, export_dir=exports if hold.name in colab_runs else None, status=hold_status
+    )
+    fixture = build_trunk_run(
+        tmp_path / "fixtures",
+        stage_dirname=stage_dirname(MODEL, "recover"),
+        stage="recover",
+        stage_id="recover",
+        curriculum=REWARD_CURRICULUM,
+        task_sha256=RECOVERY_TASK,
+        stage_result=MEASURED_RESULT,
+        lineage={"load_mode": "initialize_next_stage", "parent_checkpoint_sha256": root.model_sha256},
+    )
+    archive(client, recover, fixture, parents=(root,), export_dir=exports if recover.name in colab_runs else None)
+    parent = find_certified_ancestor(
+        recover,
+        model_id=MODEL,
+        entry=manifest.by_id("recover"),
+        current_task_sha256=RECOVERY_TASK,
+        current_gate_config=REWARD_CURRICULUM,
+        plant_identity=trunk_plant(),
+        parent_model_sha256=root.model_sha256,
     )
     fixture = build_trunk_run(
         tmp_path / "fixtures",
@@ -90,9 +119,9 @@ def _two_run_chain(client, tmp_path, colab_runs, hold_status="complete"):
         task_sha256=LOCOMOTION_TASK,
         lineage={"load_mode": "initialize_next_stage", "parent_checkpoint_sha256": parent.model_sha256},
     )
-    archive(client, walk, fixture, parent=parent, export_dir=exports if walk.name in colab_runs else None)
+    archive(client, walk, fixture, parents=(root, parent), export_dir=exports if walk.name in colab_runs else None)
     original.rename(tmp_path / "offline")  # No access to the original absolute paths.
-    return hold, walk, manifest
+    return hold, recover, walk, manifest
 
 
 @pytest.mark.parametrize("backend,target", BACKENDS)
@@ -103,18 +132,18 @@ def _two_run_chain(client, tmp_path, colab_runs, hold_status="complete"):
         ((), "complete"),
         (("hold-run",), "partial"),  # A certified Hold stays eligible if a later stage stopped.
         (("walk-run",), "complete"),
-        (("hold-run", "walk-run"), "complete"),
+        (("hold-run", "recover-run", "walk-run"), "complete"),
     ],
 )
-def test_follow_direction_restores_a_two_run_chain(
+def test_follow_direction_restores_a_three_run_chain(
     tmp_path, monkeypatch, backend, target, trunk, colab_runs, hold_status
 ):
     client = backend()
-    hold, walk, manifest = _two_run_chain(client, tmp_path, colab_runs, hold_status)
+    hold, recover, walk, manifest = _three_run_chain(client, tmp_path, colab_runs, hold_status)
     root = MODEL.path(tmp_path / "fresh") / "ppo"
     stage_parents(client, target, root, trunk)
     # Match the shared synthetic tasks while retaining the real ancestry, gate and hash checks.
-    tasks = {1: TASK_SHA256, 2: LOCOMOTION_TASK}
+    tasks = {1: TASK_SHA256, "recover": RECOVERY_TASK, 2: LOCOMOTION_TASK}
     monkeypatch.setattr(
         task_fingerprint, "derive_stage_task_fingerprint", lambda **kw: {"task_sha256": tasks[kw["stage"]]}
     )
@@ -122,15 +151,23 @@ def test_follow_direction_restores_a_two_run_chain(
         root,
         model_id=MODEL,
         chain=manifest.chain_for("follow_direction"),
-        stage_configs={1: {"curriculum_kwargs": HEADING_CURRICULUM}, 2: {"curriculum_kwargs": LOCOMOTION_CURRICULUM}},
+        stage_configs={
+            1: {"curriculum_kwargs": HEADING_CURRICULUM},
+            "recover": {"curriculum_kwargs": REWARD_CURRICULUM},
+            2: {"curriculum_kwargs": LOCOMOTION_CURRICULUM},
+        },
         plant_identity=trunk_plant(),
         algorithm="ppo",
     )
     assert selection.run_dir == root / walk.name, selection.describe()
-    assert [node.source_run_dir for node in selection.selected.covered] == [root / hold.name, root / walk.name]
+    assert [node.source_run_dir for node in selection.selected.covered] == [
+        root / hold.name,
+        root / recover.name,
+        root / walk.name,
+    ]
     records = MODEL.path(tmp_path / "records") / "ppo"
     stage_replicates(client, target, records)
-    assert sorted(path.name for path in records.iterdir()) == [hold.name, walk.name]
+    assert sorted(path.name for path in records.iterdir()) == [hold.name, recover.name, walk.name]
     assert not list(records.rglob("*.zip"))
 
 
@@ -201,7 +238,7 @@ def test_recover_restores_hold_and_frozen_gate_on_replacement(tmp_path, monkeypa
 
 def test_colab_locomotion_requires_separately_authorized_hold(tmp_path):
     drive = FakeDrive()
-    hold, walk, _ = _two_run_chain(drive, tmp_path, ("hold-run", "walk-run"))
+    hold, _, walk, _ = _three_run_chain(drive, tmp_path, ("hold-run", "recover-run", "walk-run"))
     del drive.colab_runs["target"][hold.name]
     with pytest.raises(ValueError, match=hold.name):
         stage_parents(drive, "target", MODEL.path(tmp_path / "fresh") / "ppo", walk.name)
@@ -302,6 +339,9 @@ def test_replicate_discovery_stages_only_sibling_records(tmp_path, monkeypatch, 
     client = backend()
     recipe = {"algorithm": "PPO", "hyperparameters": {"learning_rate": 3e-4, "n_steps": 2048}}
 
+    original = MODEL.path(tmp_path / "original") / "ppo"
+    parents = (_archive_hold(client, tmp_path, original / "hold-run"),) if ref == "recover" else ()
+
     def trained(run, seed):
         if ref == 1:
             return build_trunk_run(run, seed=seed, **recipe)
@@ -321,6 +361,7 @@ def test_replicate_discovery_stages_only_sibling_records(tmp_path, monkeypatch, 
             stage_id=ref,
             seed=seed,
             curriculum=resolution["capability_spec"],
+            lineage={"load_mode": "initialize_next_stage", "parent_checkpoint_sha256": parents[0].model_sha256},
             task_sha256=TASK_SHA256,
             **recipe,
         )
@@ -329,7 +370,7 @@ def test_replicate_discovery_stages_only_sibling_records(tmp_path, monkeypatch, 
         return stage
 
     sibling = trained(tmp_path / "fixtures", 43)
-    archive(client, MODEL.path(tmp_path / "original") / "ppo" / "seed-43", sibling, seed=43)
+    archive(client, original / "seed-43", sibling, seed=43, parents=parents)
 
     download = client.download
 
@@ -347,6 +388,8 @@ def test_replicate_discovery_stages_only_sibling_records(tmp_path, monkeypatch, 
         assert reference.read_bytes() == b"raw samples"
     current = root / "seed-42"
     trained(current, 42)
+    for parent in parents:
+        record_ancestor(current, parent)
     assert discover_replicates_for_run(current, model_id=MODEL, plant_identity=trunk_plant()) == {
         str(ref): [{"run_id": "seed-43", "training_seed": 43}]
     }

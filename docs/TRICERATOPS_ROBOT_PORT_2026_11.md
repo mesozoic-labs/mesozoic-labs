@@ -1,7 +1,7 @@
 # Triceratops robot port to the main pipeline (design record, 2026-11-27)
 
-> **December 13, 2026 update.** The [simulated robot](SPECIES_CATALOG.md#triceratops_horridus-robot)
-> is registered for Hold, Locomote and Follow. The status and commit references below
+> **Current curriculum.** The [simulated robot](SPECIES_CATALOG.md#triceratops_horridus-robot)
+> trains Hold, Recover, Locomote and Follow Direction in order. The status and commit references below
 > describe the original design period. See [the training guide](TRAIN_DIRECTION_AND_TERRAIN.md)
 > for current instructions.
 

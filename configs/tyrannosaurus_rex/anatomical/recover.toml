@@ -3,14 +3,14 @@
 # decisions of 2026-08-15 (semantic manifest, SB3 first, full resolver
 # before the first training run).
 #
-# Extend Hold's stage, environment and PPO tables. Recover keeps its
+# Extend Hold's stage, environment, PPO and SAC tables. Recover keeps its
 # pre-MST-1 stance rewards and the original five perturbation settings.
 # The capture-point argument gives 165.5 N over 0.20 s on r7 through r11,
 # 159.7 N on r12 (plant_versions note 24) and 143.7 N on r13 (note 30).
 # The first push can arrive
 # as early as step 150. The width target must be captured before then.
 # The pushed zero-action reference below applies to these settings.
-# This stage is PPO-only and does not inherit Hold's SAC table.
+# SAC inherits Hold's experimental settings so one algorithm can run the entire curriculum.
 #
 # Recovery certification requires a measured posture profile for this
 # model and plant. The r7 transfer and generalisation measurements are
@@ -22,7 +22,7 @@
 # fingerprint, thresholds and evaluation procedure in gate_resolution.json.
 # A missing, stale or changed resolution blocks advancement.
 
-extends = { stage = "hold", tables = ["stage", "env", "ppo"] }
+extends = { stage = "hold", tables = ["stage", "env", "ppo", "sac"] }
 
 [stage]
 name = "recover"

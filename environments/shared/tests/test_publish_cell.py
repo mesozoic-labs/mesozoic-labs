@@ -30,7 +30,7 @@ records a command-driven locomote stage leaves: its handoff choice, ``command_tr
 CSV, and the ``gate_verdict.json`` the shared judge (``reporting.stage_artifacts._apply_stage_gate``) writes from
 them, so the bundle writer re-derives its pass from the panel. Its gate and command are the command-tracking wiring
 tests' design locomote stage (a 4-cruise, 2-stand panel), at each model's own horizon and control step. The hold and
-recover stages keep the helpers' stand-ins (a reward gate, and the recover stage's none/v1). ``SPECIES_CFG`` is the
+recover stages use the helpers' synthetic reward gates. ``SPECIES_CFG`` is the
 model's real registry entry and ``STAGE_CONFIGS`` carries each stage's real ``env_kwargs``, so the bare env the cell
 builds for a node's control step is the model's own, the locomote stage's with its live command. The one other
 stand-in is the library writer's evaluation protocol: the helpers' evidence is three episodes on seed 101, not the
@@ -336,6 +336,9 @@ def _record_seed(stage_dir: Path, seed: int) -> None:
     path = stage_file(stage_dir, "stage_config.json")
     config = json.loads(path.read_text(encoding="utf-8"))
     config["run"] = {**config.get("run", {}), "seed": seed, "n_envs": 4}
+    if "load_path" in config["run"]:
+        # _sb3_pairs renames the parent checkpoint after the synthetic fixture is built.
+        config["run"]["load_path"] = str(Path(config["run"]["load_path"]).with_suffix(""))
     path.write_text(json.dumps(config, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
@@ -372,16 +375,15 @@ def _judged_run(
 
 
 def _trunked_run(run_dir: Path, model_id: ModelId) -> "dict[int | str, dict[str, Any]]":
-    """A locomote run that reused hold from the trunk run beside it (``ancestors/hold/``) and trained and judged
-    the locomote stage here on its handoff, with the run-block lineage that reuse leaves (as
-    ``result_bundle_helpers._reused_trunk_bundle_inputs`` writes it, in the chain loop's stage layout)."""
+    """Reuse Hold and Recover from the trunk, then train Locomote from the Recover handoff."""
     configs = _judged_run(run_dir, model_id, (2,))
     trunk = run_dir.parent / "20261101_000000"
-    _, checkpoint_sha256 = _write_ancestor_record(run_dir, 1, model_id=model_id, source_run_dir=trunk)
+    _write_ancestor_record(run_dir, 1, model_id=model_id, source_run_dir=trunk)
+    _, checkpoint_sha256 = _write_ancestor_record(run_dir, "recover", model_id=model_id, source_run_dir=trunk)
     config_path = run_dir / stage_dirname(model_id, 2) / "stage_config.json"
     config = json.loads(config_path.read_text(encoding="utf-8"))
     config["run"].update(
-        load_path=str(trunk / "stage1" / "models" / "best_model"),
+        load_path=str(trunk / "recover" / "models" / "best_model"),
         load_mode="initialize_next_stage",
         parent_task_sha256=_ANCESTOR_TASK_SHA256,
         parent_checkpoint_sha256=checkpoint_sha256,
@@ -633,11 +635,11 @@ class TestRefusals:
 
     @pytest.mark.parametrize("model_id", MODELS, ids=str)
     def test_a_shallower_behavior_never_retargets_a_partial_run(self, tmp_path, model_id):
-        """A locomote run, hold passed and the locomote stage failed, published partial under the locomote target:
+        """A partial Locomote run passed Hold and Recover before failing Locomote.
         BEHAVIOR = "hold" would seal it complete under a hold target without its failed locomote stage, and
         immutable."""
         run_dir = _run_dir(tmp_path, model_id)
-        configs = _judged_run(run_dir, model_id, (1, 2), failed=(2,))
+        configs = _judged_run(run_dir, model_id, (1, "recover", 2), failed=(2,))
         _publish(_namespace(run_dir, model_id, "locomote", configs))
         assert read_bundle_status(run_dir) == "partial"
         before = _files(run_dir)
@@ -664,8 +666,7 @@ class TestRefusals:
 
     @pytest.mark.parametrize("model_id", MODELS, ids=str)
     def test_a_judged_node_off_the_chain_is_never_left_out(self, tmp_path, model_id):
-        """A locomote run cut off before its bundle records no target, but its judged locomote stage is not on the
-        hold chain: publishing under "hold" would drop it."""
+        """A legacy run with Hold and Locomote has no recorded target. Publishing it under Hold would drop Locomote."""
         run_dir = _run_dir(tmp_path, model_id)
         configs = _judged_run(run_dir, model_id, (1, 2))
         before = _files(run_dir)
@@ -694,7 +695,7 @@ class TestRefusals:
         handoff choice names: a choice made again after the verdict, naming the final pair, moves it. On the hold
         stage a ``robust_best_model`` pair written after the verdict does (it comes first in the reward order)."""
         run_dir = _run_dir(tmp_path, VELOCIRAPTOR_MONGOLIENSIS)
-        configs = _judged_run(run_dir, VELOCIRAPTOR_MONGOLIENSIS, (1, 2))
+        configs = _judged_run(run_dir, VELOCIRAPTOR_MONGOLIENSIS, (1, "recover", 2))
         entry = load_stage_manifest(VELOCIRAPTOR_MONGOLIENSIS).resolve(node)
         models = run_dir / stage_dirname(VELOCIRAPTOR_MONGOLIENSIS, entry.reference) / "models"
         if node == "locomote":
@@ -719,20 +720,21 @@ class TestRefusals:
         """A failed verdict is never re-entered by the chain loop's reuse (it halts on it): the cell publishes it as
         the chain loop's own write did, on the pair it was judged on."""
         run_dir = _run_dir(tmp_path, VELOCIRAPTOR_MONGOLIENSIS)
-        configs = _judged_run(run_dir, VELOCIRAPTOR_MONGOLIENSIS, (1, 2), failed=(2,))
+        configs = _judged_run(run_dir, VELOCIRAPTOR_MONGOLIENSIS, (1, "recover", 2), failed=(2,))
         locomotion = run_dir / stage_dirname(VELOCIRAPTOR_MONGOLIENSIS, 2)
         _choose_walk_handoff(locomotion / "models", selected="stage2_final")
         namespace = _namespace(run_dir, VELOCIRAPTOR_MONGOLIENSIS, "locomote", configs)
         _publish(namespace)
         assert read_bundle_status(run_dir) == "partial"
-        [_, walk] = namespace["bundle_calls"][0]["stage_results_list"]
+        [_, recovery, walk] = namespace["bundle_calls"][0]["stage_results_list"]
+        assert recovery["stage"] == "recover" and recovery["publication_gate_passed"]
         assert walk["model_path"] == str(locomotion / "models" / "best_model")
 
     @pytest.mark.parametrize(
         "held", ["nothing", "unjudged checkpoints", "an evaluated, unjudged node", "an ancestor record of the target"]
     )
     def test_an_unjudged_node_is_refused_by_name_before_anything_is_written(self, tmp_path, monkeypatch, held):
-        """A locomote run on the velociraptor: hold judged here, the locomote stage (the target) not judged. The
+        """A locomote run on the velociraptor: hold and recover judged here, the locomote stage (the target) not judged. The
         chain loop judges a finished node and trains a missing one; an ancestors/ record never stands in for the
         target (D-A18). The run's report names the step that judges a trained node, never this cell, which refuses
         the run."""
@@ -742,14 +744,14 @@ class TestRefusals:
 
         monkeypatch.setattr(run_index, "_committed_plant", lambda model: _committed_entry(_plant(model).to_dict()))
         run_dir = _run_dir(tmp_path, VELOCIRAPTOR_MONGOLIENSIS)
-        configs = _judged_run(run_dir, VELOCIRAPTOR_MONGOLIENSIS, (1,))
-        # Hold's figures and replays, which the chain loop draws after its verdict: without them the report would send
-        # the run to media repair first (run_index.stage_media_gaps).
-        _stage_media(run_dir / stage_dirname(VELOCIRAPTOR_MONGOLIENSIS, 1))
-        # The plant the hold stage trained on, as config.save_stage_config records it: the current one here.
-        (run_dir / stage_dirname(VELOCIRAPTOR_MONGOLIENSIS, 1) / "plant_identity.json").write_text(
-            json.dumps(_plant(VELOCIRAPTOR_MONGOLIENSIS).to_dict()), encoding="utf-8"
-        )
+        configs = _judged_run(run_dir, VELOCIRAPTOR_MONGOLIENSIS, (1, "recover"))
+        # Supply the prerequisites' reports so media repair does not take priority.
+        for reference in (1, "recover"):
+            directory = run_dir / stage_dirname(VELOCIRAPTOR_MONGOLIENSIS, reference)
+            _stage_media(directory)
+            (directory / "plant_identity.json").write_text(
+                json.dumps(_plant(VELOCIRAPTOR_MONGOLIENSIS).to_dict()), encoding="utf-8"
+            )
         locomotion = run_dir / stage_dirname(VELOCIRAPTOR_MONGOLIENSIS, 2)
         if held in ("unjudged checkpoints", "an evaluated, unjudged node"):
             (locomotion / "models").mkdir(parents=True)
@@ -789,7 +791,7 @@ class TestRefusals:
             "and select Run all. The trainer judges a node with an intact final pair and no verdict, then saves the bundle",
         }[held]
         unjudged = (
-            "The run holds `locomote` (`02_locomote/`) trained and not judged. Judge these nodes before publishing."
+            "The run holds `locomote` (`03_locomote/`) trained and not judged. Judge these nodes before publishing."
         )
         assert f"{step}. {unjudged}" in page
         assert 'MODE = "publish"' not in page
@@ -860,7 +862,7 @@ class TestRefusals:
         """The writer's own refusal comes after the summary is written (the chain loop's order): the summary and the
         session's NODE_RESULTS are put back, so a published partial run still verifies."""
         run_dir = _run_dir(tmp_path, VELOCIRAPTOR_MONGOLIENSIS)
-        configs = _judged_run(run_dir, VELOCIRAPTOR_MONGOLIENSIS, (1, 2), failed=(2,))
+        configs = _judged_run(run_dir, VELOCIRAPTOR_MONGOLIENSIS, (1, "recover", 2), failed=(2,))
         _publish(_namespace(run_dir, VELOCIRAPTOR_MONGOLIENSIS, "locomote", configs))
         # A record of the target beside its verdict: the cell never reads it (D-A18), and the writer refuses a node
         # recorded both as trained here and as reused.
@@ -963,9 +965,7 @@ class TestPublishing:
 
     @pytest.mark.parametrize("model_id", MODELS, ids=str)
     def test_a_run_that_reused_an_ancestor_from_a_trunk_run_is_sealed(self, tmp_path, capsys, model_id):
-        """A locomote run, hold reused from the trunk (its ancestors/ record) and the locomote stage judged here: the
-        record stands in for hold, which the bundle lists under its ancestors, and the run publishes the locomote
-        stage."""
+        """The run publishes Locomote and lists the reused Hold and Recover as ancestors."""
         run_dir = _run_dir(tmp_path, model_id)
         configs = _trunked_run(run_dir, model_id)
         nodes = _node_files(run_dir)
@@ -975,11 +975,13 @@ class TestPublishing:
         report = validate_result_bundle(run_dir, require_complete=True)
         assert set(report["deliverables"]) == {"2"} and report["deliverables"]["2"]["certified"] is True
         provenance = json.loads((run_dir / "provenance.json").read_text(encoding="utf-8"))
-        assert set(provenance["ancestors"]) == {"1"} and provenance["ancestors"]["1"]["run_id"] == _TRUNK_RUN_ID
+        assert set(provenance["ancestors"]) == {"1", "recover"}
+        assert all(node["run_id"] == _TRUNK_RUN_ID for node in provenance["ancestors"].values())
         assert [result["stage"] for result in namespace["bundle_calls"][0]["stage_results_list"]] == [2]
         out = capsys.readouterr().out
         assert "  locomote: certified, 1 training seed (1 required)" in out
         assert "  hold: reused from another run (ancestors/hold/), published by that run" in out
+        assert "  recover: reused from another run (ancestors/recover/), published by that run" in out
 
     @pytest.mark.parametrize("model_id", MODELS, ids=str)
     @pytest.mark.parametrize("own_stance", ["passed", "failed"])
@@ -987,7 +989,7 @@ class TestPublishing:
         self, tmp_path, model_id, own_stance
     ):
         """The run's own hold verdict no longer passed the reuse rule, so the chain loop reused hold from the trunk
-        (ancestors/hold/) and trained the locomote stage on it, leaving the node out of NODE_RESULTS. The record
+        (ancestors/hold/) and its corresponding Recover checkpoint, leaving both out of NODE_RESULTS. The record
         stands for hold here too, as the bundle the chain loop wrote recorded it."""
         run_dir = _run_dir(tmp_path, model_id)
         configs = _trunked_run(run_dir, model_id)
@@ -1016,11 +1018,11 @@ class TestPublishing:
     def test_a_walk_run_cut_off_before_its_bundle_is_sealed_from_its_command_tracking_verdict(
         self, tmp_path, capsys, model_id
     ):
-        """The locomote stage certifies on every model: hold and locomote judged, the runtime lost after the locomote
+        """The locomote stage certifies on every model: hold, recover and locomote judged, the runtime lost after the locomote
         verdict (its figures and replays are best effort). The locomote stage re-enters from its command_tracking/v1
         verdict, on the pair its handoff choice names, and the writer re-derives its pass from the panel CSV."""
         run_dir = _run_dir(tmp_path, model_id)
-        configs = _judged_run(run_dir, model_id, (1, 2))
+        configs = _judged_run(run_dir, model_id, (1, "recover", 2))
         locomotion = run_dir / stage_dirname(model_id, 2)
         assert {"gate_verdict.json", "command_tracking_report.json", COMMAND_TRACKING_PANEL_CSV} <= {
             path.name for path in locomotion.iterdir()
@@ -1033,7 +1035,8 @@ class TestPublishing:
         report = validate_result_bundle(run_dir, require_complete=True)
         assert report["status"] == "canonical-valid"
         assert report["deliverables"]["1"]["certified"] is True and report["deliverables"]["2"]["certified"] is True
-        [_, walk] = namespace["bundle_calls"][0]["stage_results_list"]
+        [_, recovery, walk] = namespace["bundle_calls"][0]["stage_results_list"]
+        assert recovery["stage"] == "recover" and recovery["publication_gate_passed"]
         verdict = json.loads((locomotion / "gate_verdict.json").read_text(encoding="utf-8"))
         assert verdict["gate_kind"] == COMMAND_TRACKING_GATE_KIND and verdict["checkpoint"] == "models/best_model.zip"
         assert walk == {**verdict["stage_result"], "sim_dt": _control_dt(model_id, 2)}
@@ -1050,11 +1053,9 @@ class TestPublishing:
 
     @pytest.mark.parametrize("model_id", MODELS, ids=str)
     def test_a_chain_stopped_at_its_failed_target_is_published_partial(self, tmp_path, capsys, model_id):
-        """The usual partial run, on the model's deepest behavior (locomote, since decision D-D59 removed the hunt):
-        hold passed and the locomote stage failed its command panel. The walk of the chain stops after the failed
-        node, as the chain loop halted there."""
+        """Hold and Recover passed, but Locomote failed its command panel."""
         run_dir = _run_dir(tmp_path, model_id)
-        configs = _judged_run(run_dir, model_id, (1, 2), failed=(2,))
+        configs = _judged_run(run_dir, model_id, (1, "recover", 2), failed=(2,))
         namespace = _namespace(run_dir, model_id, "locomote", configs)
         _publish(namespace)
         report = validate_result_bundle(run_dir, require_complete=False, require_publishable=True)
@@ -1088,14 +1089,14 @@ class TestPublishing:
     def test_a_failed_target_is_published_as_failed_and_the_run_stays_partial(self, tmp_path, capsys, model_id):
         """Every land model can publish a failed Recover after a passed Hold, without a locomotion stage."""
         run_dir = _run_dir(tmp_path, model_id)
-        configs = _judged_run(run_dir, model_id, (1, "recover"))
+        configs = _judged_run(run_dir, model_id, (1, "recover"), failed=("recover",))
         _publish(_namespace(run_dir, model_id, "recover", configs))
         report = validate_result_bundle(run_dir, require_complete=False, require_publishable=True)
         assert report["status"] == "canonical-partial" and read_bundle_status(run_dir) == "partial"
         assert report["deliverables"]["1"]["certified"] is True
         assert report["deliverables"]["recover"]["certified"] is False
         out = capsys.readouterr().out
-        assert "partial (canonical-partial), target 'recover'" in out and "  recover: pilot" in out
+        assert "partial (canonical-partial), target 'recover'" in out and "  recover: uncertified, gate FAIL" in out
 
     def test_a_partial_run_a_new_runtime_re_entered_verifies_again_once_published(self, tmp_path, monkeypatch):
         """docs/KNOWN_ISSUES.md: in a new runtime the storage cell appends its session to a partial run's
@@ -1106,7 +1107,7 @@ class TestPublishing:
         from environments.shared.result_bundle import provenance as provenance_module
 
         run_dir = _run_dir(tmp_path, VELOCIRAPTOR_MONGOLIENSIS)
-        configs = _judged_run(run_dir, VELOCIRAPTOR_MONGOLIENSIS, (1, 2), failed=(2,))
+        configs = _judged_run(run_dir, VELOCIRAPTOR_MONGOLIENSIS, (1, "recover", 2), failed=(2,))
         namespace = _namespace(run_dir, VELOCIRAPTOR_MONGOLIENSIS, "locomote", configs)
         _publish(namespace)
         validate_result_bundle(run_dir, require_complete=False, require_publishable=True)
@@ -1135,11 +1136,11 @@ class TestPublishing:
         assert "trunk_run.json" in json.dumps(manifest)
 
     def test_a_partial_run_counts_a_replicate_that_certified_later(self, tmp_path, capsys):
-        """Decision D-B10: the T. rex hold declares two certification seeds. Locomote run A judged hold (seed 42) and
-        failed the locomote stage, so its bundle is partial with hold at one run of two seeds. Run B then certifies
+        """Decision D-B10: the T. rex hold declares two certification seeds. Run A passed Hold (seed 42) and Recover
+        before failing Locomote. Its bundle is partial with Hold at one run of two seeds. Run B then certifies
         the same hold recipe on seed 43; publishing A again rebuilds its partial bundle and counts B."""
         run_a = _run_dir(tmp_path, TYRANNOSAURUS_REX)
-        configs = _judged_run(run_a, TYRANNOSAURUS_REX, (1, 2), failed=(2,))
+        configs = _judged_run(run_a, TYRANNOSAURUS_REX, (1, "recover", 2), failed=(2,))
         _declare_certification_seeds(run_a, TYRANNOSAURUS_REX, configs)
         _publish(_namespace(run_a, TYRANNOSAURUS_REX, "locomote", configs))
         stance = validate_result_bundle(run_a, require_complete=False)["deliverables"]["1"]
@@ -1164,13 +1165,13 @@ class TestPublishing:
     def test_a_walk_run_the_chain_loop_left_partial_counts_a_stance_replicate_that_certified_later(
         self, tmp_path, capsys
     ):
-        """Decision D-B10 on the usual partial run: T. rex locomote run A certified hold (seed 42) and its locomote
-        stage failed its command panel, and the chain loop's own write left the bundle partial. Run B certifies the
+        """Decision D-B10 on the usual partial run: T. rex run A passed Hold (seed 42) and Recover, then failed
+        the Locomote command panel. The chain loop wrote a partial bundle. Run B certifies the
         same hold recipe on seed 43; publishing A counts it, with BEHAVIOR = "locomote" as A's session had it."""
         run_a = _run_dir(tmp_path, TYRANNOSAURUS_REX)
-        configs = _judged_run(run_a, TYRANNOSAURUS_REX, (1, 2), failed=(2,))
+        configs = _judged_run(run_a, TYRANNOSAURUS_REX, (1, "recover", 2), failed=(2,))
         _declare_certification_seeds(run_a, TYRANNOSAURUS_REX, configs)
-        _chain_loop_write(_namespace(run_a, TYRANNOSAURUS_REX, "locomote", configs), "hold", "locomote")
+        _chain_loop_write(_namespace(run_a, TYRANNOSAURUS_REX, "locomote", configs), "hold", "recover", "locomote")
         stance = validate_result_bundle(run_a, require_complete=False)["deliverables"]["1"]
         assert (stance["replication"]["count"], stance["provisional"]) == (1, True)
 

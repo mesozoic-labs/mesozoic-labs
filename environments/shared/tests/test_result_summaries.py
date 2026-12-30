@@ -156,9 +156,9 @@ def test_a_summary_of_one_embodiment_is_refused_for_the_other() -> None:
 
 
 def test_the_historical_fixture_is_a_complete_schema_5_summary() -> None:
-    """``HISTORICAL_SUMMARY`` validates complete and publishable over its two certified deliverables."""
+    """``HISTORICAL_SUMMARY`` validates complete and publishable over its three certified deliverables."""
     summary = _published_summary()
-    assert summary["schema_version"] == RESULT_SCHEMA_VERSION and sorted(summary["stages"]) == ["1", "2"]
+    assert summary["schema_version"] == RESULT_SCHEMA_VERSION and list(summary["stages"]) == ["1", "recover", "2"]
     assert summary["total_timesteps"] == sum(stage["timesteps"] for stage in summary["stages"].values())
     for require_complete, require_publishable in ((True, False), (False, True)):
         validated = validate_result_summary(
@@ -219,33 +219,18 @@ def test_partial_summary_rejects_empty_or_unknown_stages() -> None:
 
 
 def _tyrannosaurus_rex_summary_with_recovery() -> dict[str, Any]:
-    """The historical fixture as a T-Rex summary plus a synthetic recover stage, at the writers' schema (v5; was v3
-    before decision D-D33 retired it). The committed T-Rex summary it was built on until decision D-D59 is gone.
-    The recover stage has no deliverable record yet: the stage subset is all it is checked as until one is
-    added."""
+    """T-Rex stage subset with a failed Recover and no deliverable record for it yet."""
     summary = _published_summary()
     tyrannosaurus_rex = ModelId("tyrannosaurus_rex", "anatomical").record()
     summary.update(tyrannosaurus_rex)
     summary["provenance"].update(tyrannosaurus_rex)
-    recovery_stage = deepcopy(summary["stages"]["1"])
-    recovery_stage["name"] = "recover"
-    recovery_stage["description"] = "Hold the stance against scheduled pushes"
-    recovery_stage["timesteps"] = 3_000_000
-    # The pilot's honest verdict: gate_kind none/v1 refuses to pass.
-    recovery_stage["stage_passed"] = False
-    summary["stages"]["recover"] = recovery_stage
-    summary["total_timesteps"] += 3_000_000
+    summary["stages"]["recover"]["stage_passed"] = False
+    del summary["provenance"]["deliverables"]["recover"]
     return summary
 
 
 def test_the_semantic_recovery_stage_is_published_by_its_own_deliverable() -> None:
-    """The recover stage joins the summary as a stage subset, and publishing it takes its own deliverable record.
-
-    Its recorded verdict may be False (the pilot's gate, none/v1, never passes): the summary is then publishable
-    as ``partial``, its locomote and hold stages certified, and never ``complete``, whose bundle certifies every
-    deliverable it records.  (Schema 2's rule, every advancing stage present and passed with the recover stage riding
-    along, left with the schema: decision D-D63.)
-    """
+    """A failed Recover must be recorded, and only Hold can be certified."""
     tyrannosaurus_rex = ModelId("tyrannosaurus_rex", "anatomical")
     relative_path = "results/tyrannosaurus_rex/anatomical/ppo/summary.json"
     summary = _tyrannosaurus_rex_summary_with_recovery()
@@ -258,6 +243,11 @@ def test_the_semantic_recovery_stage_is_published_by_its_own_deliverable() -> No
     recovery = deepcopy(summary["provenance"]["deliverables"]["1"])
     recovery.update(model_path="recover/models/best_model.zip", gate_kind="none/v1", certified=False)
     summary["provenance"]["deliverables"]["recover"] = recovery
+    with pytest.raises(ResultSchemaError, match="recorded as certified.*recover"):
+        validate_result_summary(summary, expected_model_id=tyrannosaurus_rex, require_complete=True)
+    summary["provenance"]["deliverables"]["2"]["certified"] = False
+    summary["provenance"]["primary_deliverable"] = "1"
+    summary["final_avg_reward"] = summary["stages"]["1"]["final_eval_reward"]
     with pytest.raises(ResultSchemaError, match="bundle_status in .* must be 'partial'"):
         validate_result_summary(summary, expected_model_id=tyrannosaurus_rex, require_complete=True)
     summary["bundle_status"] = "partial"
@@ -375,10 +365,10 @@ def test_canonical_selected_checkpoints_carry_every_deliverable() -> None:
     "target,expected",
     [
         ("1", {"1"}),
-        ("2", {"1", "2"}),
+        ("2", {"1", "recover", "2"}),
         ("recover", {"1", "recover"}),
-        ("follow_direction", {"1", "2", "follow_direction"}),
-        (None, {"1", "2", "follow_direction"}),
+        ("follow_direction", {"1", "recover", "2", "follow_direction"}),
+        (None, {"1", "recover", "2", "follow_direction"}),
     ],
 )
 def test_capture_checks_only_the_pending_branch(target: str | None, expected: set[str]) -> None:

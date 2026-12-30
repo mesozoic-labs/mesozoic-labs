@@ -6,16 +6,15 @@ usage: python -I -B critic_phase_off_scenario.py TREE OUT_JSON [--archived-r10 |
 Not a test module (pytest does not collect it): ``test_critic_phase_off_path.py`` runs it in a subprocess on the
 repository root and compares its output with ``fixtures/critic_phase_off/golden_4c9d5e9b.json``, which this same
 script wrote with ``--write`` on a ``git archive`` export of main at 4c9d5e9b, before the critic phase existed.  It
-uses only APIs that commit has (``train_base.train``, ``config.load_all_stages``,
-``species_registry.get_species_config``), so the golden is main's own behaviour, not this tree's.
+reads the parent from that tree's stage manifest so the golden records main's own training sequence.
 
-Three tiny CPU runs of the notebook's trainer entry (``train_base.train`` with ``report_metrics=False``,
+Tiny CPU runs of the notebook's trainer entry (``train_base.train`` with ``report_metrics=False``,
 ``save_on_interrupt=False``) on the committed T. rex stages, ``torch.set_num_threads(1)``, n_envs 2, seed 42,
 n_steps 256, batch_size 128:
 
 - S1: the hold stage from scratch, 1024 steps (2 updates), a periodic checkpoint at 512;
-- S2: the locomote stage warm-started from S1's final checkpoint under ``initialize_next_stage`` (the node's
-  edge), 1024 steps;
+- Recover (current plant only): 1024 steps from S1's final checkpoint with stock PPO;
+- S2: the locomote stage warm-started from Recover's final checkpoint (S1's for the historical run), 1024 steps;
 - S3: a same-stage resume of S1's 512-step checkpoint in a copy of S1's stage directory, 512 more steps.
 
 Recorded per run, as ``sha256(dtype | shape | bytes)`` digests ("digests", comparable only in the environment the
@@ -185,8 +184,9 @@ def archived_plant_identity() -> dict[str, Any]:
 def use_archived_plant(work: Path, species: Any) -> None:
     """Select the measured r10 plant for this isolated trainer process. Every env is still validated in make_env."""
     import gzip
+    from dataclasses import replace
 
-    from environments.shared import train_base
+    from environments.shared import stage_manifest, train_base
     from environments.shared.plant_contract import PlantIdentity
     from environments.tyrannosaurus_rex.anatomical.env import TyrannosaurusRexAnatomicalEnv
 
@@ -225,6 +225,23 @@ def use_archived_plant(work: Path, species: Any) -> None:
     species.env_class = ArchivedTyrannosaurusRex
     train_base.current_plant_identity = archived_identity
 
+    # The r10 capture trained locomote directly from hold. Restore its edge in this
+    # isolated process so the trainer still validates the checkpoint against the manifest.
+    load_manifest = stage_manifest.load_stage_manifest
+
+    def archived_manifest(model_id, configs_dir=None):
+        manifest = load_manifest(model_id, configs_dir)
+        if model_id != identity.model_id:
+            return manifest
+        return replace(
+            manifest,
+            stages=tuple(
+                replace(entry, warm_start_from="hold") if entry.id == "locomote" else entry for entry in manifest.stages
+            ),
+        )
+
+    stage_manifest.load_stage_manifest = archived_manifest
+
 
 def run(tree: Path, work: Path, *, archived_r10: bool = False, explicit_off: bool = False) -> dict[str, Any]:
     sys.path.insert(0, str(tree))
@@ -232,7 +249,7 @@ def run(tree: Path, work: Path, *, archived_r10: bool = False, explicit_off: boo
     import torch
     from stable_baselines3 import PPO
 
-    from environments.shared import train_base
+    from environments.shared import stage_manifest, train_base
     from environments.shared.config import load_all_stages
     from environments.shared.model_id import ModelId
     from environments.shared.species_registry import get_species_config
@@ -250,7 +267,13 @@ def run(tree: Path, work: Path, *, archived_r10: bool = False, explicit_off: boo
     if archived_r10:
         plant_sizes_before_r13(configs)
         configs[2]["curriculum_kwargs"]["collapse_peak_floor_reference"] = 1092.6
-    for stage in (1, 2):
+    stages = stage_manifest.load_stage_manifest(model_id).chain_for(2)
+    for entry in stages:
+        stage = entry.reference
+        if stage == "recover":
+            # Recover inherits the same mirror-KL options as today's Hold.
+            for key in LTSB_PPO_KEYS:
+                configs[stage]["ppo_kwargs"].pop(key, None)
         if explicit_off:
             configs[stage]["ppo_kwargs"]["critic_phase"] = False
         configs[stage]["ppo_kwargs"].update(n_steps=256, batch_size=128)
@@ -280,20 +303,27 @@ def run(tree: Path, work: Path, *, archived_r10: bool = False, explicit_off: boo
     model = train_base.train(species, configs, 1, 1024, save_freq=512, output_dir=str(s1), **common)
     scenarios["S1"] = _record(model, updates, s1, "stage1_final")
 
-    updates.clear()
-    s2 = work / "s2_locomote"
-    model = train_base.train(
-        species,
-        configs,
-        2,
-        1024,
-        save_freq=10**9,
-        output_dir=str(s2),
-        load_path=str(s1 / "models" / "stage1_final.zip"),
-        task_load_mode="initialize_next_stage",
-        **common,
-    )
-    scenarios["S2"] = _record(model, updates, s2, "stage2_final")
+    parent = s1 / "models" / "stage1_final.zip"
+    for entry in stages[1:]:
+        updates.clear()
+        name, directory, final = (
+            ("S2", work / "s2_locomote", "stage2_final")
+            if entry.reference == 2
+            else ("Recover", work / "recover", "recover_final")
+        )
+        model = train_base.train(
+            species,
+            configs,
+            entry.reference,
+            1024,
+            save_freq=10**9,
+            output_dir=str(directory),
+            load_path=str(parent),
+            task_load_mode="initialize_next_stage",
+            **common,
+        )
+        scenarios[name] = _record(model, updates, directory, final)
+        parent = directory / "models" / f"{final}.zip"
 
     updates.clear()
     s3 = work / "s3_resume"

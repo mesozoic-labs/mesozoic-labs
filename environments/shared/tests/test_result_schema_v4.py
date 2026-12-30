@@ -11,8 +11,7 @@ alone (decision D-D63 retired schema 2), so the summaries here are written at
 v5 (the writers' version) and the ``test_v4_*`` names keep the rule set they
 pin.
 
-Recover and Locomote start from Hold independently. Follow Direction
-adds one further edge after Locomote.
+Hold, Recover, Locomote and Follow Direction form a single chain.
 """
 
 from __future__ import annotations
@@ -51,7 +50,7 @@ def _entries(model_id: ModelId, *ids: str) -> list[tuple[str, Any]]:
 
 
 def test_certified_requires_the_whole_chain() -> None:
-    # Tyrannosaurus rex has two branches, hold -> recover and hold -> locomote -> follow_direction.
+    # Locomote and Follow Direction both depend on a successful Recover.
     entries = _entries(TYRANNOSAURUS_REX)
     certified = certified_deliverables(
         entries,
@@ -59,7 +58,7 @@ def test_certified_requires_the_whole_chain() -> None:
         None,
         model_id=TYRANNOSAURUS_REX,
     )
-    assert certified == {"1": True, "recover": False, "2": True, "follow_direction": True}
+    assert certified == {"1": True, "recover": False, "2": False, "follow_direction": False}
     # A failed root certifies nothing below it, whatever the children's own verdicts.
     certified = certified_deliverables(
         entries,
@@ -84,7 +83,7 @@ def test_certified_requires_the_whole_chain() -> None:
 
 
 def test_an_absent_ancestor_never_reads_as_passed() -> None:
-    # Locomote recorded without hold: its chain is incomplete.
+    # Locomote recorded without Hold and Recover has an incomplete chain.
     entries = _entries(VELOCIRAPTOR_MONGOLIENSIS, "locomote")
     assert certified_deliverables(entries, {"2": True}, None, model_id=VELOCIRAPTOR_MONGOLIENSIS) == {"2": False}
 
@@ -92,9 +91,10 @@ def test_an_absent_ancestor_never_reads_as_passed() -> None:
 def test_ancestor_records_complete_a_chain() -> None:
     entries = _entries(VELOCIRAPTOR_MONGOLIENSIS, "locomote")
     stages = {"2": True}
-    assert certified_deliverables(entries, stages, {"1": {"passed": True}}, model_id=VELOCIRAPTOR_MONGOLIENSIS) == {
-        "2": True,
-    }
+    ancestors = {"1": {"passed": True}, "recover": {"passed": True}}
+    assert certified_deliverables(entries, stages, ancestors, model_id=VELOCIRAPTOR_MONGOLIENSIS) == {"2": True}
+    del ancestors["recover"]
+    assert certified_deliverables(entries, stages, ancestors, model_id=VELOCIRAPTOR_MONGOLIENSIS) == {"2": False}
     assert certified_deliverables(entries, stages, {"1": {"passed": False}}, model_id=VELOCIRAPTOR_MONGOLIENSIS) == {
         "2": False,
     }
@@ -115,23 +115,37 @@ def test_primary_is_the_target_when_certified_else_the_deepest_certified() -> No
     assert primary_deliverable_key(deliverables, model_id=TYRANNOSAURUS_REX, target="2") == "1"
     assert primary_deliverable_key(deliverables, model_id=TYRANNOSAURUS_REX, target=2) == "1"
     # Locomote targeted and certified: locomote.
-    assert primary_deliverable_key({"1": True, "2": True}, model_id=TYRANNOSAURUS_REX, target="2") == "2"
+    assert (
+        primary_deliverable_key({"1": True, "recover": True, "2": True}, model_id=TYRANNOSAURUS_REX, target="2") == "2"
+    )
     # Only the hold and recover recipes certified: recover is deeper than hold along its chain.
     assert (
         primary_deliverable_key({"1": True, "recover": True, "2": False}, model_id=TYRANNOSAURUS_REX, target=2)
         == "recover"
     )
     # Nothing certified: no primary, so no summary.
-    assert primary_deliverable_key({"1": False, "2": False}, model_id=TYRANNOSAURUS_REX, target=2) is None
+    assert (
+        primary_deliverable_key({"1": False, "recover": False, "2": False}, model_id=TYRANNOSAURUS_REX, target=2)
+        is None
+    )
 
 
 def test_bundle_status_is_target_aware() -> None:
-    assert bundle_status_for({"1": True, "2": True}, model_id=VELOCIRAPTOR_MONGOLIENSIS, target="2") == "complete"
+    assert (
+        bundle_status_for({"1": True, "recover": True, "2": True}, model_id=VELOCIRAPTOR_MONGOLIENSIS, target="2")
+        == "complete"
+    )
     # A hold-only run aimed at locomote is partial: its target is absent.
     assert bundle_status_for({"1": True}, model_id=VELOCIRAPTOR_MONGOLIENSIS, target="2") == "partial"
     assert bundle_status_for({"1": True}, model_id=VELOCIRAPTOR_MONGOLIENSIS, target="1") == "complete"
-    assert bundle_status_for({"1": True, "2": True}, model_id=VELOCIRAPTOR_MONGOLIENSIS, target=None) == "partial"
-    assert bundle_status_for({"1": True, "2": False}, model_id=VELOCIRAPTOR_MONGOLIENSIS, target="2") == "partial"
+    assert (
+        bundle_status_for({"1": True, "recover": True, "2": True}, model_id=VELOCIRAPTOR_MONGOLIENSIS, target=None)
+        == "partial"
+    )
+    assert (
+        bundle_status_for({"1": True, "recover": True, "2": False}, model_id=VELOCIRAPTOR_MONGOLIENSIS, target="2")
+        == "partial"
+    )
     assert (
         bundle_status_for(
             {"1": False, "2": False},
@@ -260,16 +274,16 @@ def test_v4_canonical_provenance_requires_deliverables_primary_and_target(field:
 
 
 def test_v4_primary_must_be_certified_never_the_failed_leaf() -> None:
-    """Plan invariant 5: a failed locomote stage publishes hold; the leaf never headlines."""
+    """Plan invariant 5: a failed locomote stage publishes Recover; the leaf never headlines."""
     summary = _canonical_summary_v5()
     _fail_stage(summary, "2")
     provenance = summary["provenance"]
     provenance["deliverables"]["2"]["certified"] = False
-    provenance["primary_deliverable"] = "1"
-    provenance["selected_model_path"] = provenance["selected_checkpoints"]["1"]["model_path"]
-    provenance["model_hash"] = provenance["selected_checkpoints"]["1"]["model_hash"]
+    provenance["primary_deliverable"] = "recover"
+    provenance["selected_model_path"] = provenance["selected_checkpoints"]["recover"]["model_path"]
+    provenance["model_hash"] = provenance["selected_checkpoints"]["recover"]["model_hash"]
     summary["bundle_status"] = "partial"
-    summary["final_avg_reward"] = summary["stages"]["1"]["final_eval_reward"]
+    summary["final_avg_reward"] = summary["stages"]["recover"]["final_eval_reward"]
 
     validate_result_summary(
         summary,
@@ -284,7 +298,7 @@ def test_v4_primary_must_be_certified_never_the_failed_leaf() -> None:
     # Naming the failed leaf as the primary is refused.
     laundered = deepcopy(summary)
     laundered["provenance"]["primary_deliverable"] = "2"
-    with pytest.raises(ResultSchemaError, match="primary_deliverable.*must be '1'"):
+    with pytest.raises(ResultSchemaError, match="primary_deliverable.*must be 'recover'"):
         validate_result_summary(laundered, require_complete=False, require_publishable=True, canonical_provenance=True)
 
     # So is headlining the leaf's checkpoint.
@@ -322,7 +336,7 @@ def test_v4_bundle_status_must_match_the_deliverables_and_target() -> None:
 
 def test_v4_summary_with_no_certified_deliverable_is_not_publishable() -> None:
     summary = _canonical_summary_v5()
-    for key in ("1", "2"):
+    for key in ("1", "recover", "2"):
         _fail_stage(summary, key)
         summary["provenance"]["deliverables"][key]["certified"] = False
     summary["provenance"]["primary_deliverable"] = None
@@ -400,17 +414,18 @@ def _canonical_publishable(summary: dict[str, Any]) -> dict[str, Any]:
 
 
 def _walk_only_v4() -> dict[str, Any]:
-    """The v4 canonical summary: hold and locomote, locomote targeted (the whole chain since decision D-D59)."""
+    """The v4 canonical summary through Locomote."""
     return _canonical_summary_v5()
 
 
 def _stance_only_v4() -> dict[str, Any]:
     """The v4 canonical summary reduced to hold, hold targeted."""
     summary = _canonical_summary_v5()
-    del summary["stages"]["2"]
     provenance = summary["provenance"]
-    del provenance["selected_checkpoints"]["2"]
-    del provenance["deliverables"]["2"]
+    for key in ("recover", "2"):
+        del summary["stages"][key]
+        del provenance["selected_checkpoints"][key]
+        del provenance["deliverables"][key]
     provenance["target_deliverable"] = "1"
     provenance["primary_deliverable"] = "1"
     provenance["selected_model_path"] = provenance["selected_checkpoints"]["1"]["model_path"]
@@ -594,6 +609,12 @@ def test_v4_rejects_a_deliverable_key_the_manifest_does_not_flag(locomote_only_m
     assert [entry.id for entry in load_stage_manifest(VELOCIRAPTOR_MONGOLIENSIS).deliverables] == ["locomote"]
 
     summary = _canonical_summary_v5()
+    # This synthetic manifest has just two stages and no Recover.
+    recovery = summary["stages"].pop("recover")
+    summary["total_timesteps"] -= recovery["timesteps"]
+    summary["total_training_time_seconds"] -= recovery["training_time_seconds"]
+    del summary["provenance"]["deliverables"]["recover"]
+    del summary["provenance"]["selected_checkpoints"]["recover"]
     with pytest.raises(ResultSchemaError, match="does not flag as a deliverable"):
         _canonical_publishable(summary)
 

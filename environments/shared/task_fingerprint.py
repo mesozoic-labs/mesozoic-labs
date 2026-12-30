@@ -58,6 +58,7 @@ from .paths import REPOSITORY_ROOT as _REPOSITORY_ROOT
 
 if TYPE_CHECKING:
     from .plant_contract import PlantIdentity
+    from .stage_manifest import StageManifest
 
 
 #: v1 (04be963..2026-08-23) hashed only the TOML-present ``[env]`` kwargs;
@@ -520,6 +521,28 @@ def _describe_stage(model_id: ModelId, ref: Any) -> str:
     if isinstance(ref, str):
         return repr(entry.id)
     return f"{ref!r} ({entry.id})"
+
+
+def validate_checkpoint_lineage(checkpoint: str | Path, manifest: StageManifest, stage: int | str) -> None:
+    """Reject a recorded warm start that no longer follows the manifest.
+
+    Changing a prerequisite leaves the task fingerprint itself unchanged.
+    Check the incoming edge on resume and when using this policy as a parent.
+    A standalone stage trained from scratch has no incoming edge. Certification
+    separately requires evidence of the complete chain.
+    """
+    parent = manifest.parent_of(stage)
+    if parent is None:
+        return
+    lineage = read_checkpoint_attribute(checkpoint, MODEL_TASK_LINEAGE_ATTRIBUTE)
+    if lineage is None:
+        return
+    actual = lineage.get("parent_stage") if isinstance(lineage, Mapping) else None
+    if isinstance(actual, bool) or actual != parent.reference:
+        raise TaskFingerprintError(
+            f"{checkpoint} records parent stage {actual!r} for {manifest.resolve(stage).id!r}. "
+            f"The current curriculum requires {parent.id!r}. Train a fresh stage from its certified checkpoint."
+        )
 
 
 def validate_declared_parent(

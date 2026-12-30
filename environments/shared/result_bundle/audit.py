@@ -13,7 +13,14 @@ from ..curriculum.gate_schema import GateSchemaError, declared_certification_see
 from ..model_id import ModelId
 from ..record_fields import is_sha256_digest
 from ..run_layout import REPORTS_DIRNAME, STAGE_CONFIG_FILENAME, ReportLayoutError, RunLayout, StageLayout
-from ..stage_manifest import StageManifestError, find_stage_dir, resolve_stage_key, retired_stage_dir_note
+from ..stage_manifest import (
+    StageManifest,
+    StageManifestError,
+    find_stage_dir,
+    load_stage_manifest,
+    resolve_stage_key,
+    retired_stage_dir_note,
+)
 from . import evidence, hashing
 from .ancestors import load_ancestor_records, project_ancestor_records
 from .constants import (
@@ -37,10 +44,8 @@ from .provenance import load_provenance
 PUBLISHABLE_BUNDLE_STATUSES = frozenset({"canonical-valid", "canonical-partial"})
 VERIFIED_BUNDLE_STATUSES = PUBLISHABLE_BUNDLE_STATUSES | {"partial", "failed"}
 
-#: Load lineage a stage config's ``run`` block may carry once the trainer
-#: persists it (``--load`` today validates the lineage and then forgets it).
-#: Audited when present, skipped when absent, so bundles from either side of
-#: that change keep auditing.
+#: Load fields from the stage config's ``run`` block. A child must record
+#: its initialization from the checkpoint selected for its manifest parent.
 _LOAD_LINEAGE_KEYS = ("load_path", "load_mode", "parent_task_sha256", "parent_checkpoint_sha256", "parent_run_id")
 
 
@@ -155,6 +160,45 @@ def _audit_load_lineage(
                 f"but the ancestors/ record(s) from that run hash the reused checkpoint as {recorded}"
             )
     return lineage, problems
+
+
+def _audit_stage_parents(
+    run_path: Path,
+    *,
+    manifest: StageManifest,
+    selected_checkpoints: Mapping[str, Any],
+    ancestor_records: Mapping[str, Mapping[str, Any]],
+    lineage: Mapping[str, Any],
+) -> dict[str, str]:
+    """Return parent errors by stage id for the bundle's trained and copied stages.
+
+    A passing Recover beside an older Hold → Locomote run cannot prove that
+    Locomote actually trained from Recover. Check the trainer's recorded
+    checkpoint digest on each edge, including any copied stage configs.
+    """
+    from ..ancestors import AncestorReuseError, _check_chain
+
+    # Summary keys may spell the same numbered stage by id or legacy number.
+    checkpoints = {**selected_checkpoints, **ancestor_records}
+    records = {entry.id: checkpoints.get(entry.key, checkpoints.get(entry.id)) for entry in manifest.stages}
+    errors: dict[str, str] = {}
+    for entry in manifest.stages:
+        if records[entry.id] is None:
+            continue
+        parent = records.get(entry.warm_start_from) if entry.warm_start_from else None
+        copied = entry.key in ancestor_records
+        stage_dir = run_path / ANCESTORS_DIRNAME / entry.id if copied else find_stage_dir(run_path, entry.reference)
+        run_block = lineage.get(entry.key)
+        try:
+            _check_chain(
+                stage_dir,
+                entry=entry,
+                parent_model_sha256=parent.get("model_hash") if isinstance(parent, Mapping) else None,
+                lineage=None if copied else (run_block if isinstance(run_block, Mapping) else {}),
+            )
+        except AncestorReuseError as exc:
+            errors[entry.id] = str(exc)
+    return errors
 
 
 def _excluded_run_errors(provenance: Mapping[str, Any], *, where: str) -> list[str]:
@@ -304,7 +348,7 @@ def _audit_result_bundle(
     # through the model's stage manifest so a recorded recover stage is audited
     # too (configs, evidence, hashes) rather than treated as foreign.  When
     # the summary is absent or its stage keys do not resolve, the audit
-    # falls back to the model's advancing stages (the literal pair 1, 2
+    # falls back to the model's curriculum stages (the literal pair 1, 2
     # only when no model is readable: stage 3, the hunt, resolves to no
     # stage since decision D-D59); the summary validation above has
     # already recorded that failure as an error of its own.
@@ -312,11 +356,11 @@ def _audit_result_bundle(
     summary_model_id = _named_model(summary)
     provenance_model_id = _named_model(provenance)
     fallback_model_id = summary_model_id or provenance_model_id
+    stage_manifest: StageManifest | None = None
     if fallback_model_id is not None:
         try:
-            from ..stage_manifest import load_stage_manifest
-
-            ordered_stage_refs = [entry.reference for entry in load_stage_manifest(fallback_model_id).advancing_stages]
+            stage_manifest = load_stage_manifest(fallback_model_id)
+            ordered_stage_refs = [entry.reference for entry in stage_manifest.curriculum_stages]
         except Exception:  # noqa: BLE001
             # An unreadable manifest is reported by the summary / provenance
             # validation; the literal pair keeps the audit going.
@@ -599,6 +643,16 @@ def _audit_result_bundle(
 
             selected_checkpoints = provenance.get("selected_checkpoints")
             if isinstance(selected_checkpoints, Mapping):
+                if stage_manifest is not None:
+                    errors.extend(
+                        _audit_stage_parents(
+                            run_path,
+                            manifest=stage_manifest,
+                            selected_checkpoints=selected_checkpoints,
+                            ancestor_records=ancestor_records,
+                            lineage=lineage,
+                        ).values()
+                    )
                 for stage_key, checkpoint_value in selected_checkpoints.items():
                     if not isinstance(checkpoint_value, Mapping):
                         errors.append(f"selected checkpoint record for stage {stage_key} must be an object")

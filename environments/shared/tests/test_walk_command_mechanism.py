@@ -267,7 +267,7 @@ def test_extends_inherits_the_stand_block_whole_unless_the_child_states_its_own(
     path = _walk_stage(tmp_path)
     child = path.parent / "recover.toml"
     text = child.read_text().replace(
-        'extends = { stage = "hold", tables = ["stage", "env", "ppo"] }',
+        'extends = { stage = "hold", tables = ["stage", "env", "ppo", "sac"] }',
         'extends = { stage = "locomote", tables = ["commands"] }',
     )
     child.write_text(

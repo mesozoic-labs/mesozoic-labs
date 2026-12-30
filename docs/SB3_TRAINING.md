@@ -18,9 +18,10 @@ Every species supports `anatomical`. The `robot` embodiment is available for
 `compsognathus_longipes` and `triceratops_horridus`. Colab lists all choices
 together. The notebook checks the selected combination before training.
 
-All nine species support `hold`, `recover`, `locomote` and `follow_direction`.
-PPO works for every combination. The [land models](SPECIES_CATALOG.md)
-also support SAC except for T. rex recovery.
+The nine [land models](SPECIES_CATALOG.md) cover seven species and two additional
+robot embodiments. All four stages support PPO and SAC. T. rex Recover inherits
+Hold's experimental SAC settings, which have yet to be validated in full training.
+The two swimmers use PPO and have separate behavior rules.
 
 ## Run the same session from a terminal
 
@@ -43,6 +44,8 @@ Leave a flag out to use the same default as the form.
 | --- | --- |
 | Train a behavior | `--behavior hold --algorithm ppo --seed 42` |
 | Start land recovery from a certified Hold run | `--behavior recover --trunk-from HOLD_RUN_ID` |
+| Start Locomote from a certified Recover run | `--behavior locomote --trunk-from RECOVER_RUN_ID` |
+| Start Follow Direction from a certified Locomote run | `--behavior follow_direction --trunk-from LOCOMOTE_RUN_ID` |
 | Resume a land stage | `--mode resume --behavior hold --run-id RUN_ID` |
 | Resume a swimmer | `--mode resume --behavior hold --checkpoint-path POLICY.zip` |
 | Train one land stage as a probe | `--mode manual --stage-override hold --run-kind screen --total-timesteps 65536` |
@@ -66,8 +69,25 @@ mode a failed gate is a recorded probe outcome.
 
 The standalone `train`, `curriculum` and `eval` commands remain available
 for stage-level experiments, custom output paths and TOML overrides.
-Use `run` for the notebook's managed layout, recovery branch, publication
-and report verification.
+Use `run` for the notebook's managed layout, publication and report verification.
+
+### Train the full land curriculum locally
+
+```bash
+python -m environments.shared.train --species velociraptor_mongoliensis --embodiment anatomical \
+    curriculum --algorithm ppo
+```
+
+The default target is `follow_direction` (alias `follow`). Use `--target hold`,
+`--target recover` or `--target locomote` to stop earlier. The trainer reads
+`stages.toml` and uses each stage's configured budget. It stops on a failed
+gate. Add `--trunk-from auto` to search sibling runs for compatible passed
+stages. Keep all original runs available so the trainer can verify the
+checkpoint and matching normalization statistics at each handoff.
+
+For a short setup check, target Hold or use the notebook's quick test.
+Changing the Hold or Recover task with an environment override can invalidate
+the reference used to score recovery.
 
 ## Updating a saved notebook
 
@@ -346,14 +366,27 @@ An older single-heading hold needs fresh checkpoint selection and six-heading
 certification with matching normalization statistics. Resuming an interrupted
 budget or backfilling a verdict cannot supply missing trials.
 
-Train `hold` first. After it certifies, select `locomote` or `recover` in a
-fresh session. Both start from Hold independently. The trainer automatically looks for a compatible
-certified ancestor. To pin a specific parent, set `TRUNK_FROM` to its run ID
-and `RUN_ID` to a fresh name. Replace these example IDs with yours.
+On every land model the order is **Hold → Recover → Locomote → Follow Direction**.
+Use a fresh session for each behavior. Set `BEHAVIOR` to `"hold"`, `"recover"`,
+`"locomote"`, then `"follow_direction"`. Each stage needs its immediate
+predecessor to pass. Hold teaches stable standing, Recover adds pushes,
+Locomote adds one command per episode and Follow Direction changes it mid-episode.
+
+The trainer automatically looks for compatible certified ancestors. To pin a
+parent, use its run ID as `trunk_from`. For example, to train Locomote from
+a particular Recover run, set these fields with your own run IDs.
 
 ```python
-ADVANCED = {"run_id": "locomote_seed42", "trunk_from": "20261211_150000"}
+BEHAVIOR = "locomote"
+ADVANCED = {"run_id": "locomote_seed42", "trunk_from": "recover_seed42"}
 ```
+
+**Migrating older runs.** A Locomote checkpoint trained directly from Hold
+skips Recover. Keep that archive for comparison and start a new Locomote run
+from a certified Recover, then retrain Follow Direction. Existing Hold and
+Recover runs can still qualify if their tasks, gates, checkpoint pairs and
+parent records match. Use stage IDs when selecting checkpoints. The legacy
+integer `2` still means Locomote even though its new directory is `03_locomote`.
 
 To deliberately retrain the whole chain, choose a fresh `run_id` and set
 `"retrain_from": "hold"`. Completed bundles are immutable. The
@@ -381,7 +414,11 @@ the episode. The gate compares its success rate with both controls.
 The five newly enabled land species share experimental settings in
 `configs/recover_defaults.toml`. Each model inherits its own Hold settings
 and specifies its push strength. Check the controls before treating these
-settings as comparable challenges across species.
+settings as comparable challenges across species. On [Velociraptor physics r7](KNOWN_ISSUES.md),
+the zero-action control may recover too often for a policy to beat it by
+the required margin. Inspect the frozen control scores against the measured
+Hold limits before committing to a full training budget. A failed Recover
+blocks both Locomote and Follow Direction.
 
 For registered models, `locomote` follows a heading and speed command. It mixes
 forward cruises at 0.5–1 times the model's cruise speed with about 15% stationary
@@ -391,7 +428,7 @@ ramp from a quarter of their range over two million steps. The
 
 For changing headings, train `follow_direction` (recipe `follow`) in a new
 run after `locomote` certifies. Keep `TRUNK_FROM = "auto"` or pin the
-locomote run. The plan includes hold → locomote → follow_direction. On
+locomote run. The plan includes all four stages. On
 flat ground, speed and heading commands change every 5–7 seconds and include
 stops, restarts and turns of up to 30°. The follow profile of
 `command_tracking/v1` scores tracking and settling after a change.

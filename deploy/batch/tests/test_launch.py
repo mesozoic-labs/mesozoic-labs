@@ -162,7 +162,7 @@ def test_gcs_launch_and_resume_preserve_bucket_and_recipe(gcs, capsys):
 
 
 @pytest.mark.parametrize(
-    "flags", [[], ["--quick-test"], ["--behavior", "locomote", "--trunk-from", "hold-run", "--eval-freq", "50000"]]
+    "flags", [[], ["--quick-test"], ["--behavior", "locomote", "--trunk-from", "recover-run", "--eval-freq", "50000"]]
 )
 def test_packed_seeds_share_one_vm_and_resume_together(gcs, capsys, flags):
     cloud = gcs(SPECIES, "--seeds", "42", "43", "44", *flags, "--submit")

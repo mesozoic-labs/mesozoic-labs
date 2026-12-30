@@ -29,14 +29,20 @@ every `warm_start_from` ancestor is present — trained in the bundle, or
 carried by an `ancestors/<stage_id>/` record of a node reused from another run
 — with a passed gate. Absence never reads as a pass.
 
+For land runs the writer and audit check each trained or copied child's
+`stage_config.json`. Its `run.load_mode` must be `initialize_next_stage` and
+`run.parent_checkpoint_sha256` must match the selected checkpoint of its
+declared parent. Adding a passed Recover beside a Locomote trained directly
+from Hold cannot certify that Locomote.
+
 Every bundle save names a **target deliverable** (`save_result_bundle(...,
-target_deliverable=...)`; the manifest's last deliverable by default, the
+target_deliverable=...)`; the final curriculum deliverable by default (Follow Direction on land), the
 notebook's `BEHAVIOR` node in the chain loop). The bundle status is:
 
 | status | meaning |
 |---|---|
 | `complete` | the target is present and certified **and** every deliverable present in the run is certified — the bundle is then immutable |
-| `partial` | at least one deliverable is certified, but not the target or not every present one — a hold-only run targeting locomote, a run whose locomote stage failed above a hold it trained and certified |
+| `partial` | at least one deliverable is certified, but not the target or not every present one — a hold-only run targeting locomote, a run that certified Hold and Recover locally before Locomote failed |
 | `failed` | no deliverable is certified — a failed root, a trunk whose gate failed below every leaf, or a trunked run whose only trained node (its target) failed |
 
 `summary.json` is written whenever at least one deliverable is certified, so a
@@ -91,6 +97,7 @@ that trained its hold:
 │   ├── summary.md
 │   ├── index.json
 │   ├── 01_hold/                 # figures, replays and media_status.json
+│   ├── 02_recover/
 │   └── 03_locomote/
 └── stages/
     ├── 01_hold/
@@ -103,7 +110,8 @@ that trained its hold:
     │       ├── evaluation_selected.csv
     │       ├── hold_heading_report.json
     │       └── hold_heading_panel_selected.csv
-    └── 03_locomote/             # 02 is recover, off this chain
+    ├── 02_recover/              # includes the frozen gate and recovery evidence
+    └── 03_locomote/
 ```
 
 New notebook runs record two independent fields in `provenance.json`.
@@ -123,14 +131,16 @@ Keep the complete run directory together. Reopening an older run preserves
 both layouts. See the [Drive layout](DRIVE_LAYOUT.md#the-run-level) for
 the path mapping and [how to locate files in code](DRIVE_LAYOUT.md#the-placement-rule).
 
-When the locomote run reuses its hold from the trunk run, an
-`ancestors/hold/` record replaces the local hold stage and its media.
+When Locomote reuses a certified Recover run and its Hold parent, the run
+records both ancestors. Each record identifies the source of the selected
+checkpoint. Follow Direction also requires a passed Locomote from that chain.
 
 ```text
 <run-id>/
 ├── ...
 ├── ancestors/                   # nodes reused from another run — records, never checkpoints
-│   └── hold/
+│   ├── hold/                    # same record files as recover
+│   └── recover/
 │       ├── ancestor.json        # mesozoic.ancestor-record/v1
 │       ├── gate_verdict.json    # verbatim copies of the ancestor stage's files
 │       ├── stage_config.json

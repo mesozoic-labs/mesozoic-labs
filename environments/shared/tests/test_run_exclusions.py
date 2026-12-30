@@ -43,8 +43,8 @@ from environments.shared.run_exclusions import (
 from environments.shared.stage_manifest import load_stage_manifest
 
 from .ancestors_helpers import (
-    LOCOMOTION_CURRICULUM,
     OTHER_TASK,
+    REWARD_CURRICULUM,
     STANCE_CURRICULUM,
     STANCE_TASK,
     build_trunk_run,
@@ -352,10 +352,10 @@ def test_reuse_rule_9_is_applied_at_a_followed_source(tmp_path):
 
 def _chain_and_configs():
     manifest = load_stage_manifest(TYRANNOSAURUS_REX)
-    chain = tuple(manifest.by_id(stage_id) for stage_id in ("hold", "locomote"))
+    chain = manifest.chain_for("recover")
     configs = {
         1: {"env_kwargs": {}, "curriculum_kwargs": STANCE_CURRICULUM},
-        2: {"env_kwargs": {}, "curriculum_kwargs": LOCOMOTION_CURRICULUM},
+        "recover": {"env_kwargs": {}, "curriculum_kwargs": REWARD_CURRICULUM},
     }
     return chain, configs
 

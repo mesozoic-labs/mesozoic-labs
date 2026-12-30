@@ -86,7 +86,7 @@ between 5 and 6, and rule 9 by the maintainer's stance-landing decision of
    ``stage_config.json`` run block, an ``initialize_next_stage`` load whose
    ``parent_checkpoint_sha256`` equals the digest of the checkpoint the
    caller resolved for the node's declared parent (``parent_model_sha256``),
-   so a certified locomote node is reused only on top of the very hold it was
+   so a certified Locomote node is reused only on top of the very Recover it was
    trained from; a root's candidate must not have entered from a parent at
    all (a ``resume_same_stage`` load is not a parent).  A same-stage resume
    of a node that entered from its parent keeps that edge in the run block
@@ -112,8 +112,8 @@ between 5 and 6, and rule 9 by the maintainer's stance-landing decision of
 6. the checkpoint's recorded plant identity validates against the current
    plant.
 
-Trunks therefore compose on the command line: a run that reused hold and
-trained locomote serves as a ``--trunk-from`` for both, and a run trunked from
+Trunks therefore compose on the command line: a run that reused Hold and
+trained Recover serves as a ``--trunk-from`` for both, and a run trunked from
 it names the run that certified hold as hold's ``parent_run_id`` — one
 machine-visible run directory away, never a copy of the checkpoint.  The
 record names the source by ABSOLUTE path (``source_run_dir`` and
@@ -131,8 +131,8 @@ and ``--retrain-from <stage_id>`` (the notebook's ``RETRAIN_FROM``, decision
 D-A19) generalises that: the rule is consulted for the certified ancestors
 strictly above the named node, while the node and every descendant are
 trained in this run.  And it never treats the checkpoint hashes as replaceable by ids: two runs
-that both certified ``hold`` produced two different checkpoints, and a
-locomote node descends from exactly one of them.
+that both certified ``recover`` produced two different checkpoints, and a
+Locomote node descends from exactly one of them.
 
 On reuse the child run records the ancestor under
 ``<run_dir>/ancestors/<stage_id>/``: ``ancestor.json`` plus verbatim copies
@@ -264,9 +264,16 @@ def _recorded_load_lineage(stage_dir: Path) -> dict[str, Any]:
     return {key: run_block[key] for key in LOAD_LINEAGE_KEYS if key in run_block}
 
 
-def _check_chain(stage_dir: Path, *, entry: "StageEntry", parent_model_sha256: "str | None") -> None:
+def _check_chain(
+    stage_dir: Path,
+    *,
+    entry: "StageEntry",
+    parent_model_sha256: "str | None",
+    lineage: Mapping[str, Any] | None = None,
+) -> None:
     """Rule 4: the candidate's recorded parent is the checkpoint resolved for its declared parent."""
-    lineage = _recorded_load_lineage(stage_dir)
+    if lineage is None:
+        lineage = _recorded_load_lineage(stage_dir)
     load_mode = lineage.get("load_mode")
     recorded_parent = lineage.get("parent_checkpoint_sha256")
     if entry.warm_start_from is None:
@@ -291,7 +298,7 @@ def _check_chain(stage_dir: Path, *, entry: "StageEntry", parent_model_sha256: "
         )
     if recorded_parent != parent_model_sha256:
         raise AncestorReuseError(
-            f"{stage_dir} descends from {entry.warm_start_from!r} checkpoint {recorded_parent}, not the "
+            f"{stage_dir} descends from checkpoint {recorded_parent}, not the "
             f"{parent_model_sha256} resolved for {entry.warm_start_from!r} in this run; a certified node is "
             "reusable only on top of the parent it was trained from"
         )
@@ -1169,6 +1176,12 @@ def select_trunk(
     chain = tuple(chain)
     if not chain:
         raise ValueError("select_trunk needs the target's chain (root-first, target last)")
+    for index, entry in enumerate(chain):
+        previous = chain[index - 1].id if index else None
+        if entry.warm_start_from != previous:
+            raise ValueError(
+                f"Invalid trunk chain for {entry.id!r}: expected parent {entry.warm_start_from!r}, got {previous!r}"
+            )
     root_dir = Path(log_dir)
     considered = list(chain[:-1])
     if retrain_from is not None:

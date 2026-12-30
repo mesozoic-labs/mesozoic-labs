@@ -138,7 +138,8 @@ class TestRepair:
     ):
         calls = _stub_regenerate(monkeypatch)
         run_dir = _run_dir(tmp_path, VELOCIRAPTOR_MONGOLIENSIS)
-        configs = _judged_run(run_dir, VELOCIRAPTOR_MONGOLIENSIS, (1, 2))
+        configs = _judged_run(run_dir, VELOCIRAPTOR_MONGOLIENSIS, (1, "recover", 2))
+        _with_media(run_dir / stage_dirname(VELOCIRAPTOR_MONGOLIENSIS, "recover"))
         hold, locomote = (run_dir / stage_dirname(VELOCIRAPTOR_MONGOLIENSIS, ref) for ref in (1, 2))
         _with_media(hold)
         # The locomote node kept its figures (published first) and lost its replays, as a crash during them leaves.
@@ -180,7 +181,8 @@ class TestRepair:
         # The publisher refuses a run with a chain node it cannot judge: the cell names the chain loop instead.
         assert "locomote is not judged in this run. Leave repair mode" in printed
         assert "set STAGE_OVERRIDE and restore TRUNK_FROM" in printed and "publish mode" not in printed
-        with pytest.raises(RuntimeError, match="'locomote' is not judged in run"):
+        assert "recover: no gate verdict in this run; skipped" in printed
+        with pytest.raises(RuntimeError, match="'recover' is not judged in run"):
             _publish(_namespace(run_dir, VELOCIRAPTOR_MONGOLIENSIS, "locomote", configs))
 
     def test_a_legacy_verdict_shadowed_by_a_newer_directory_is_not_a_failed_ancestor(
@@ -189,7 +191,7 @@ class TestRepair:
         calls = _stub_regenerate(monkeypatch)
         model = VELOCIRAPTOR_MONGOLIENSIS
         run_dir = _run_dir(tmp_path, model)
-        configs = _judged_run(run_dir, model, (1, 2))
+        configs = _judged_run(run_dir, model, (1, "recover", 2))
         hold = run_dir / stage_dirname(model, 1)
         hold.rename(run_dir / "stage1")
         hold.mkdir()
@@ -316,6 +318,7 @@ class TestRepair:
         printed = capsys.readouterr().out
         assert [call["stage_dir"] for call in calls] == [locomote]
         assert "hold: reused from another run; skipped" in printed
+        assert "recover: reused from another run; skipped" in printed
 
     def test_the_walk_stops_after_the_first_failed_verdict(self, tmp_path, monkeypatch, capsys):
         # The chain loop halted after hold's FAILED verdict, so locomote was never trained: the publisher's walk.
@@ -464,7 +467,8 @@ class TestRepair:
         calls = _stub_regenerate(monkeypatch)
         stub = reporting.regenerate_stage_media
         run_dir = _run_dir(tmp_path, VELOCIRAPTOR_MONGOLIENSIS)
-        configs = _judged_run(run_dir, VELOCIRAPTOR_MONGOLIENSIS, (1, 2))
+        configs = _judged_run(run_dir, VELOCIRAPTOR_MONGOLIENSIS, (1, "recover", 2))
+        _with_media(run_dir / stage_dirname(VELOCIRAPTOR_MONGOLIENSIS, "recover"))
 
         def regenerate(species_cfg, stage_config, stage, *args, **kwargs):
             if stage == 1:
