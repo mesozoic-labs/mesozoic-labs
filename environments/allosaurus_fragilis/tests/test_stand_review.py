@@ -25,7 +25,8 @@ def test_live_zero_pays_hold_drift_on_the_same_motion():
             assert not terminated and not live_terminated
             assert info["reward_drift"] == pytest.approx(-0.4 * info["drift_distance"])
             assert info["reward_drift"] == hold_info["reward_drift"]
-            assert reward == pytest.approx(reference + info["reward_tracking"])
+            assert "reward_hold_work" not in info
+            assert reward == pytest.approx(reference - hold_info["reward_hold_work"] + info["reward_tracking"])
         assert info["drift_distance"] > 0
         # The stand override must not leak into the next cruise.
         live.reset(seed=3042)

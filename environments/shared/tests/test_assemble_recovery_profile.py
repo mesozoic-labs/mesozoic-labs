@@ -72,10 +72,10 @@ EDITED_SINCE_MEASUREMENT = {
     # T. rex, while one foot is inside the other). The code is identical, and Compsognathus draws nothing there.
     # 2026-12-24. Docstring only: _reward_with_command_tracking no longer gives the range of the models' windows,
     # which had gone stale. The code is identical, and neither recover stage has a moving command.
-    # Only anatomical T. rex and Velociraptor Hold opt into command scaling and actuator work.
-    # Both Compsognathus models retain scale 1 and work weight 0, preserving the controls and rewards
-    # used for calibration. Both committed profiles still reassemble byte for byte.
-    "environments/shared/base_env.py": "767e8d2412303f46a6d8dc99ecaf95fa09873887bc4b303c814f6ec24a26ad12",
+    # Supported actuator work and experimental command scaling are exclusive to anatomical Hold.
+    # Neither setting is inherited by Recover. Both calibrated environments still use full
+    # authority with no work charge and their substep contact sampling is unchanged.
+    "environments/shared/base_env.py": "ab199fa108eec55b4fa2a882e643a99baf1fbd911508cd0ddc7d3432ad326dae",
     # Decision D-D62: the species reward reads BaseDinoEnv's forward reference and drift anchor, which under the
     # recover stage's command_mode "none" are the spawn arrays it read before (the same golden proves it).
     # The shared gyro helper reports the same root channels without changing the simulated motion.
@@ -84,7 +84,10 @@ EDITED_SINCE_MEASUREMENT = {
     # 2026-12-20. Robot support now reads sole-floor force. The fixed-command screen still selects
     # 1.2, with identical quiet statistics and all 352 selection episode rewards and outcomes.
     # Moved push input checks to shared validation. Both models reproduce the same derived force and schedule.
-    "environments/compsognathus_longipes/base_env.py": "853fefeb7fb43a53567596258f0d3f5895e155ba413b38aaf11b4fd298cb2d9c",
+    # The smoothness input changes only when a Hold experiment reduces authority.
+    "environments/compsognathus_longipes/base_env.py": "a210b780cab3b9648b7a7aebe6eccea7ad8a767d0fc92824f26cecbff6270d72",
+    # Work and command scale default to 0 and 1 respectively on the measured Recover task.
+    "environments/compsognathus_longipes/anatomical/env.py": "b2bce70dab6973348265034441f2d3a57a1151da1d96f8909613a2174059d98a",
     "environments/compsognathus_longipes/robot/env.py": "3699d22c3f030f7c9b486fb0ad469af00172772c9f68596f908d39269abf0962",
     # main's 76c1bfd (merged 2026-11-25) made the module NumPy-only: the _array_mod dispatch and its jax.numpy
     # branches are gone, and the NumPy path that every measurement ran is the same operations in the same order.
@@ -131,8 +134,8 @@ EDITED_SINCE_MEASUREMENT = {
     "environments/shared/recovery_evaluation.py": "ca2ade7eebb69271b5480cf19d86491e97ecbe670d78866d9be5348a7b132a18",
     # The 100 Hz Hold baseline changed only the curriculum collapse reference and the
     # comments documenting the measurement and why the collapse floor remains unset.
-    # Recover inherits the environment but has its own curriculum. Assembly checks both.
-    "configs/compsognathus_longipes/anatomical/hold.toml": "11d6b8c113f81baa5ed7517277ab272201737b9834f37bb2a3c6da13db2236f9",
+    # Recover inherits the environment except for the two Hold-only effort and authority settings.
+    "configs/compsognathus_longipes/anatomical/hold.toml": "8efe2919ea8ec8645a5424969c4f8de3c831ff507d010e133b52a5c27f0e6a1f",
     # D-D74 changes the robot's [curriculum] to a six-heading hold certificate. Recovery calibration uses
     # only the unchanged [env] section. Both committed profiles still reassemble byte for byte.  2026-12-10,
     # decision D-D82 (R3): its min_clean_stance_lcb is min_clean_hold_lcb, value unchanged; [env], [ppo] and every

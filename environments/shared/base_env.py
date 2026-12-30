@@ -356,13 +356,7 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
         if tracking_progress_fraction and command_config is None:
             raise ValueError("tracking_progress_fraction requires live direction commands")
         self.tracking_progress_fraction = tracking_progress_fraction
-        self.hold_command_scale = self._reward_scalar(hold_command_scale, "hold_command_scale")
-        if not 0 < self.hold_command_scale <= 1:
-            raise ValueError("hold_command_scale must be in (0, 1]")
-        self.hold_work_weight = self._reward_scalar(hold_work_weight, "hold_work_weight")
-        if not np.isfinite(self.hold_work_weight) or self.hold_work_weight < 0:
-            raise ValueError("hold_work_weight must be finite and nonnegative")
-        self._hold_work_j = 0.0
+        self._configure_quiet_hold(hold_work_weight=hold_work_weight, hold_command_scale=hold_command_scale)
 
         # Load MuJoCo model
         self.model = mujoco.MjModel.from_xml_path(model_path)
@@ -1423,7 +1417,7 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
         return int(np.count_nonzero(np.all(block <= CONTACT_THRESHOLD_N, axis=1)))
 
     def _accumulate_substep(self, substep: int) -> None:
-        """Collect opt-in Hold work after every physics substep. Species overrides call super().
+        """Species hook, called by :meth:`step` after every physics substep; a no-op here.
 
         ``substep`` counts from 0 within the control step, so an override
         resets its own per-step state at 0.  It reads ``model`` and
@@ -1434,24 +1428,32 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
         and the validation probes own.
         """
 
-        if self.hold_work_weight:
-            # The force and velocity have the same MuJoCo evaluation phase. Sum
-            # magnitudes before reducing across actuators or integration steps.
-            if substep == 0:
-                self._hold_work_j = 0.0
-            power = self.data.actuator_force * self.data.actuator_velocity
-            self._hold_work_j += float(np.abs(power).sum()) * self.model.opt.timestep
+    def _configure_quiet_hold(self, *, hold_work_weight: float, hold_command_scale: float) -> None:
+        """Validate the independent work price and experimental residual scale."""
+        self.hold_command_scale = self._reward_scalar(hold_command_scale, "hold_command_scale")
+        if not 0 < self.hold_command_scale <= 1:
+            raise ValueError("hold_command_scale must be in (0, 1]")
+        self.hold_work_weight = self._reward_scalar(hold_work_weight, "hold_work_weight")
+        if not np.isfinite(self.hold_work_weight) or self.hold_work_weight < 0:
+            raise ValueError("hold_work_weight must be finite and nonnegative")
+        self._hold_work_j = 0.0
+
+    def _hold_command_for_costs(self, action: np.ndarray) -> np.ndarray:
+        """Keep command costs on the original clipped request when scaling the applied target."""
+        if self.hold_command_scale != 1.0 and self._substep_contact_step == self._step_count:
+            return self._step_clipped_command
+        return action
 
     def _hold_work_penalty(self, info: dict[str, float], support: float, body_weight_n: float) -> float:
         """Price supported standing without adding a hidden clock to the critic.
 
-        Use the existing bilateral support quality. Its positive reward on both
-        Holds exceeds the maximum discount, so unloading a foot never improves
+        Use the existing bilateral support quality. Its positive reward in each
+        configured Hold exceeds the maximum discount, so unloading a foot never improves
         their combined score at fixed work. The step tag excludes stale work
         after a reset or an out-of-band pose change.
         """
         work = self._hold_work_j if self._substep_contact_step == self._step_count else 0.0
-        home_height = float(self.model.key_qpos[self.home_keyframe_id, 2])
+        home_height = float(self.model.key_qpos[self._reset_keyframe_id, 2])
         cost = self.hold_work_weight * work / (body_weight_n * home_height)
         info["hold_work_j"] = work
         info["reward_hold_work"] = -support * min(cost, 0.12)
@@ -2179,6 +2181,7 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
                 # as the table is keyed on this object.
                 self._ground_geom_array = np.fromiter(sorted(track_strikes), dtype=np.int64)
             is_ground_geom = self._ground_geom_table(self._ground_geom_array)
+        self._hold_work_j = 0.0
         for substep in range(self.frame_skip):
             if delay_fifo is not None:
                 # This physics step's target goes in; the one appended k
@@ -2193,6 +2196,11 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
                 forces = np.asarray(self._foot_contact_forces(), dtype=np.float64)
                 min_forces = forces if min_forces is None else np.minimum(min_forces, forces)
                 force_block[substep] = forces  # type: ignore[index]
+            if self.hold_work_weight:
+                # Sample force and velocity in the same phase, independently of
+                # species contact hooks. Opposing actuators must not cancel.
+                power = self.data.actuator_force * self.data.actuator_velocity
+                self._hold_work_j += float(np.abs(power).sum()) * self.model.opt.timestep
             self._accumulate_substep(substep)
             if height_checks:
                 heights = np.fromiter(

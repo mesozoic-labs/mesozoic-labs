@@ -54,6 +54,7 @@ from .test_recovery_gate_wiring import (
 )
 
 TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
+QUIET_HOLD_SPECIES = ("tyrannosaurus_rex", "velociraptor_mongoliensis", "allosaurus_fragilis", "compsognathus_longipes")
 
 
 def _pair(models: Path, name: str, content: str) -> None:
@@ -192,12 +193,14 @@ def test_a_single_distinct_pair_is_chosen_without_a_selection_grid(tmp_path, mon
     assert select_handoff_checkpoint(models)[0] == "stage1_final"
 
 
-def test_a_stance_tie_hands_on_what_the_reward_rule_did(tmp_path, monkeypatch):
+@pytest.mark.parametrize("model_id", [TYRANNOSAURUS_REX, ModelId("compsognathus_longipes", "robot")], ids=str)
+def test_a_stance_tie_hands_on_what_the_reward_rule_did(tmp_path, monkeypatch, model_id):
     models = _models(tmp_path)
+    config = _stance_config() if model_id == TYRANNOSAURUS_REX else load_stage_config(model_id, 1)
     stub = _GridStub({name: _heading_verdict(True, 40) for name in ("robust_best_model.zip", "stage1_final.zip")})
     monkeypatch.setattr(stance_report, "roll_stance_heading_grid", stub)
     record = handoff_choice.choose_stance_heading_handoff(
-        TYRANNOSAURUS_REX, 1, stage_config=_stance_config(), model_dir=models, final_stem=models / "stage1_final"
+        model_id, 1, stage_config=config, model_dir=models, final_stem=models / "stage1_final"
     )
     assert record is not None and record["selected"] == "robust_best_model"
     assert all(len(entry["key"]) == 4 and "quiet_hold" not in entry for entry in record["candidates"])
@@ -225,7 +228,7 @@ def test_quiet_hold_prefers_survival_then_lower_work_oscillation_slide_and_trave
     assert key(_quiet_row(work=1), _quiet_row(work=None)) < key(_quiet_row(), _quiet_row())
 
 
-@pytest.mark.parametrize("species", ["tyrannosaurus_rex", "velociraptor_mongoliensis"])
+@pytest.mark.parametrize("species", QUIET_HOLD_SPECIES)
 def test_quiet_hold_panel_records_work_and_travel_from_the_first_scored_step(species):
     from environments.shared.gait.morphology import Morphology
     from environments.shared.species_registry import env_class
@@ -263,15 +266,14 @@ def test_quiet_hold_panel_records_work_and_travel_from_the_first_scored_step(spe
     assert float(cells["action_oscillation_rms"]) == 0
 
 
-@pytest.mark.parametrize("species", ["tyrannosaurus_rex", "velociraptor_mongoliensis"])
+@pytest.mark.parametrize("species", QUIET_HOLD_SPECIES)
 @pytest.mark.parametrize("final_clean, winner", [(40, "stage1_final"), (39, "robust_best_model")])
 def test_quiet_hold_only_breaks_certificate_ties_and_records_the_evidence(
     tmp_path, monkeypatch, species, final_clean, winner
 ):
     models = _models(tmp_path)
     model_id = ModelId(species, "anatomical")
-    config = copy.deepcopy(load_stage_config(model_id, 1))
-    config["env_kwargs"]["hold_work_weight"] = 1.0
+    config = load_stage_config(model_id, 1)
 
     def grid(_model_id, _stage, *, model_path, seed, episodes, **_kwargs):
         final = Path(model_path).stem == "stage1_final"

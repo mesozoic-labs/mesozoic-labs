@@ -671,7 +671,6 @@ class TyrannosaurusRexEnv(BaseDinoEnv):
     def _accumulate_substep(self, substep: int) -> None:
         # The CoP band copies each substep's floor contacts (reads only).  The step being
         # taken is _step_count + 1 (step() increments it after the substep loop).  Nothing happens while off.
-        super()._accumulate_substep(substep)
         if self.stance_cop_band_weight > 0.0:
             self._cop_band().record(self.model, self.data, self._step_count + 1, substep)
 

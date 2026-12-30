@@ -779,9 +779,7 @@ class VelociraptorMongoliensisEnv(BaseDinoEnv):
         # Jerk BEFORE smoothness: _reward_action_smoothness rotates the action
         # history, so calling it first would leave the jerk term reading this
         # step's own action as its first lag.
-        # Preserve the raw command costs when Hold reduces the applied target.
-        if self.hold_command_scale != 1.0 and self._substep_contact_step == self._step_count:
-            action = self._step_clipped_command
+        action = self._hold_command_for_costs(action)
         reward_action_jerk, action_jerk = self._reward_action_jerk(action)
         info["action_jerk"] = action_jerk
         info["reward_action_jerk"] = reward_action_jerk

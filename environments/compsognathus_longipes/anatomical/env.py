@@ -60,7 +60,7 @@ class CompsognathusLongipesAnatomicalEnv(CompsognathusLongipesEnv):
     inherited reward, every one inert at its default (bilateral support and
     support-conditioned alive bonus, sole flatness and stance width gated on
     each foot's load, leg home pose, support-geom coverage, floor impact,
-    airborne substeps, action saturation and jerk); the hold task's weights
+    airborne substeps, action saturation, jerk and supported actuator work). The weights
     and their measurements are in ``configs/compsognathus_longipes/anatomical/hold.toml``.  Their
     ids are resolved in ``__init__``, not in ``_cache_ids``: this SB3-only
     species fingerprints ``_cache_ids`` as part of its policy interface, and a
@@ -74,6 +74,11 @@ class CompsognathusLongipesAnatomicalEnv(CompsognathusLongipesEnv):
     embodiment = "anatomical"
     MODEL_PATH = ModelId("compsognathus_longipes", "anatomical").asset_path(ENVIRONMENTS_ROOT)
     nominal_pelvis_height = 0.244391440454
+    # Preserve historical task identities when the Hold options are off.
+    OPT_IN_TASK_KWARGS = (
+        ("hold_work_weight", 0.0, ("hold_work_weight",)),
+        ("hold_command_scale", 1.0, ("hold_command_scale",)),
+    )
     #: The floor-truth foot registry entry (``gait/morphology.py``): the geoms
     #: a flat, loaded foot stands on, the sole and the foot's reference site,
     #: as name templates.  It equals the generic answer: plantar pad plus
@@ -168,6 +173,8 @@ class CompsognathusLongipesAnatomicalEnv(CompsognathusLongipesEnv):
         perturbation_direction: str = "uniform_horizontal",
         command_mode: str = "none",
         command_config: DirectionCommandConfig | None = None,
+        hold_work_weight: float = 0.0,
+        hold_command_scale: float = 1.0,
     ):
         if support_force_aggregation not in self._SUPPORT_FORCE_AGGREGATIONS:
             raise ValueError(f"support_force_aggregation must be one of {self._SUPPORT_FORCE_AGGREGATIONS}")
@@ -262,6 +269,9 @@ class CompsognathusLongipesAnatomicalEnv(CompsognathusLongipesEnv):
             command_mode=command_mode,
             command_config=command_config,
         )
+
+        # Only the anatomical variant exposes these Hold settings.
+        self._configure_quiet_hold(hold_work_weight=hold_work_weight, hold_command_scale=hold_command_scale)
 
         # The shaped-residual mask, by actuator name.  Built here, not in an
         # override of _cache_ids: this SB3-only species' policy interface
@@ -465,7 +475,8 @@ class CompsognathusLongipesAnatomicalEnv(CompsognathusLongipesEnv):
         # Jerk BEFORE the legacy reward: its smoothness term rotates the
         # action history, which would leave the jerk reading this step's own
         # action as its first lag.
-        reward_action_jerk, action_jerk = self._reward_action_jerk(action)
+        command = self._hold_command_for_costs(action)
+        reward_action_jerk, action_jerk = self._reward_action_jerk(command)
         reward, info = super()._get_reward_info(action)
 
         # Per-foot load.  The legacy alive, posture and height terms above
@@ -478,8 +489,8 @@ class CompsognathusLongipesAnatomicalEnv(CompsognathusLongipesEnv):
         # bilateral and coverage terms below price it (a right foot lifted
         # for one substep 130-190 times an episode keeps 0.972 of the
         # statue).  support_force_aggregation feeds ONLY the new terms below
-        # (the bilateral term, the alive conditioning and the flatness/width
-        # load gate); "mean" reads the step's substep MEAN, so a foot that
+        # (the bilateral reward, alive conditioning, supported work and the
+        # flatness/width gate). "mean" reads the substep MEAN, so a foot that
         # unloads on one substep of ten keeps nine tenths of its load
         # instead of reading zero.
         block = self._substep_foot_force_block()
@@ -547,7 +558,7 @@ class CompsognathusLongipesAnatomicalEnv(CompsognathusLongipesEnv):
         reward_airborne_substeps = -self.airborne_substep_weight * airborne_substeps / self.frame_skip
 
         reward_action_saturation, action_saturation = reward_functions.reward_action_saturation(
-            action, self.action_saturation_weight, self.action_saturation_threshold
+            command, self.action_saturation_weight, self.action_saturation_threshold
         )
 
         reward += (
@@ -562,6 +573,8 @@ class CompsognathusLongipesAnatomicalEnv(CompsognathusLongipesEnv):
             + float(reward_action_saturation)
             + reward_action_jerk
         )
+        if self.hold_work_weight:
+            reward += self._hold_work_penalty(info, bilateral_support_quality, self._body_weight_n)
         info.update(
             {
                 "raw_alive": legacy_alive,

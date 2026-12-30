@@ -56,9 +56,9 @@ WEIGHT_DIFFERENCES: dict[ModelId, dict[str, str]] = {
     },
     BRACHIOSAURUS_ALTITHORAX: {"idle_penalty_weight": _IDLE},
     DIBOTHROSUCHUS_ELAPHROS: {"idle_penalty_weight": _IDLE},
-    COMPSOGNATHUS_LONGIPES: {},
+    COMPSOGNATHUS_LONGIPES: {"hold_work_weight": "Only Hold prices supported work"},
     COMPSOGNATHUS_LONGIPES_ROBOT: {},
-    ALLOSAURUS_FRAGILIS: {},
+    ALLOSAURUS_FRAGILIS: {"hold_work_weight": "Only Hold prices supported work"},
     TRICERATOPS_HORRIDUS_ANATOMICAL: {},
     TRICERATOPS_HORRIDUS_ROBOT: {},
 }

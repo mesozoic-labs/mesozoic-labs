@@ -1235,8 +1235,10 @@ The dominant frequency is diagnostic only.
 
 #### Hold effort and command authority
 
-The anatomical T. rex and Velociraptor Hold tasks retain full command authority
-with `hold_command_scale = 1.0`. The work penalty is independent of this setting.
+The anatomical Allosaurus, Compsognathus, T. rex and Velociraptor Hold tasks
+retain full command authority with `hold_command_scale = 1.0`. The work penalty
+is independent of this setting. Robotic Compsognathus keeps its own Hold recipe
+and exposes neither of these settings.
 For a reduced-authority experiment, set `hold_command_scale` in the Hold
 `[env]` table to a value between zero and one, excluding zero. The environment
 scales the clipped residual around home before any existing filter. Smoothness,
@@ -1254,9 +1256,11 @@ powers cannot cancel. The step reward `reward_hold_work` is
 Home height is the free root height in the home keyframe. The normalization
 makes a unit of work comparable across bodies. A weight of 40 charges 0.04
 points for work equal to 0.001 body weights times home height. The cap stays
-below the support reward on both animals. The charge follows the weaker foot's
-support, so unsupported steps receive no charge and there is no new hidden
-settling clock. For a weight of zero the environment skips accumulation.
+below the bilateral support reward in all four recipes. The charge follows
+the weaker foot using the same load measurement as the support reward.
+Anatomical Compsognathus uses mean load across the substeps and still records
+foot contact coverage separately. Unsupported steps receive no charge.
+A weight of zero disables accumulation.
 
 The training diagnostics record per-step means. The heading panel instead
 sums `hold_work_j` after settling and reports total root travel in

@@ -9,8 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking changes to training and reporting
 
-- Anatomical T. rex and Velociraptor Hold now charge absolute actuator work during bilateral support
-  while retaining full command authority. Reduced authority is available for experiments through
+- Anatomical Allosaurus, Compsognathus, T. rex and Velociraptor now charge absolute actuator work
+  during bilateral support in Hold. All four retain full command authority. Robotic Compsognathus
+  keeps its existing reward and controls. Reduced authority is available for anatomical experiments through
   `hold_command_scale`. Start fresh Hold runs when changing the work weight or command scale.
   Task fingerprints prevent a same-stage resume with different settings. Recover and Locomote keep
   full authority and no work charge. See the [Hold measurements](docs/TRAINING_ARTIFACT_PRESENTATION.md#hold-effort-and-command-authority).

@@ -80,6 +80,8 @@ class AllosaurusFragilisEnv(BaseDinoEnv):
                 "perturbation_direction",
             ),
         ),
+        ("hold_work_weight", 0.0, ("hold_work_weight",)),
+        ("hold_command_scale", 1.0, ("hold_command_scale",)),
         ("tracking_progress_fraction", 0.0, ("tracking_progress_fraction",)),
         ("support_conditioned_alive_fraction", 0.0, ("support_conditioned_alive_fraction",)),
         ("bilateral_support_weight", 0.0, ("bilateral_support_weight", "foot_contact_saturation_force")),
@@ -152,6 +154,8 @@ class AllosaurusFragilisEnv(BaseDinoEnv):
         perturbation_jitter: float = 0.5,
         perturbation_duration: float = 0.20,
         perturbation_direction: str = "uniform_horizontal",
+        hold_work_weight: float = 0.0,
+        hold_command_scale: float = 1.0,
     ):
         # Gymnasium consumes max_episode_steps for its TimeLimit wrapper.
         # Keep the native walking horizon long enough to reach the course end:
@@ -214,6 +218,8 @@ class AllosaurusFragilisEnv(BaseDinoEnv):
             max_episode_steps=max_episode_steps,
             forward_vel_weight=forward_vel_weight,
             energy_penalty_weight=energy_penalty_weight,
+            hold_work_weight=hold_work_weight,
+            hold_command_scale=hold_command_scale,
             alive_bonus=alive_bonus,
             fall_penalty=fall_penalty,
             healthy_z_range=healthy_z_range,
@@ -314,9 +320,11 @@ class AllosaurusFragilisEnv(BaseDinoEnv):
             saturation = 0.25 * self.body_mass * abs(float(self.model.opt.gravity[2]))
             _, quality = reward_bilateral_support(np.array([right, left]), saturation, 1.0)
             components["reward_alive"] *= 1.0 - fraction * (1.0 - float(quality))
-        terms, term_info = self._hold_quality_terms(action, right, left)
+        terms, term_info = self._hold_quality_terms(self._hold_command_for_costs(action), right, left)
         components.update(terms)
         reward = float(sum(components.values()))
+        if self.hold_work_weight:
+            reward += self._hold_work_penalty(term_info, term_info["bilateral_support_quality"], self._body_weight_n)
         info = {
             **components,
             **term_info,
@@ -373,9 +381,10 @@ class AllosaurusFragilisEnv(BaseDinoEnv):
             info["action_jerk"] = jerk
         self._prev_prev_action = self._prev_action
         self._prev_action = np.array(action, dtype=np.float64, copy=True)
-        if self.bilateral_support_weight > 0.0:
+        if self.bilateral_support_weight > 0.0 or self.hold_work_weight:
             _, quality = reward_bilateral_support(np.array([right, left]), self.foot_contact_saturation_force, 1.0)
-            terms["reward_bilateral_support"] = self.bilateral_support_weight * float(quality)
+            if self.bilateral_support_weight:
+                terms["reward_bilateral_support"] = self.bilateral_support_weight * float(quality)
             info["bilateral_support_quality"] = float(quality)
         if self.leg_home_pose_weight > 0.0:
             _, rms_error, quality = reward_soft_home_pose(

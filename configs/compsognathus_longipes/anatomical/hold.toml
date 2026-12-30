@@ -5,6 +5,12 @@ name = "hold"
 description = "Hold an upright stance with foot support"
 
 [env]
+# Charge absolute actuator work per body-weight × home height, capped at
+# 0.12 per step at full bilateral support. Keep the existing command costs.
+hold_work_weight = 40.0
+# Preserve full authority through the anatomical soft-cubic leg mapping.
+# A reduced scale in (0, 1) is available for Hold experiments only.
+hold_command_scale = 1.0
 # Five 2 ms integrations per decision. Hold lasts 10 s and the endurance probe lasts 20 s.
 # Recovery inherits the control rate and overrides the horizon and width reference.
 frame_skip = 5

@@ -1324,12 +1324,11 @@ PERTURBATION_KEYS = [
     "perturbation_duration",
     "perturbation_direction",
 ]
-# Recovery pins full authority even when a Hold experiment reduces its command scale.
+# Hold experiments must never limit corrective effort in Recover.
+WORK_PRICED_HOLDS = (TYRANNOSAURUS_REX, VELOCIRAPTOR_MONGOLIENSIS, ALLOSAURUS_FRAGILIS, COMPSOGNATHUS_LONGIPES)
+HOLD_ONLY_SETTINGS = {"hold_work_weight", "hold_command_scale"}
 RECOVERY_ENV_OVERRIDES = {
-    VELOCIRAPTOR_MONGOLIENSIS: {"hold_work_weight": 0.0, "hold_command_scale": 1.0},
     TYRANNOSAURUS_REX: {
-        "hold_work_weight": 0.0,
-        "hold_command_scale": 1.0,
         "stance_terms_gate": "settle",
         "stance_width_weight": 0.1,
         "stance_width_reference": "settled",
@@ -1398,9 +1397,7 @@ class TestRecoveryStageConfig:
         stance = _raw_stage_toml(model_id, "hold")
         overridden = RECOVERY_ENV_OVERRIDES.get(model_id, {})
         unchanged = {key for key, value in overridden.items() if stance["env"][key] == value}
-        assert unchanged == (
-            {"hold_command_scale"} if model_id in (TYRANNOSAURUS_REX, VELOCIRAPTOR_MONGOLIENSIS) else set()
-        )
+        assert not unchanged
         if model_id in RECOVER_FOURTH:
             assert recovery["recover_defaults"] is True
             assert recovery["stage"] == {"name": "recover"}
@@ -1424,7 +1421,7 @@ class TestRecoveryStageConfig:
         assert {key: recovery["env"][key] for key in overridden} == overridden
         assert recovery["ppo"] == {"ent_coef_decay_timesteps": 2_000_000}
 
-    @pytest.mark.parametrize("model_id", [TYRANNOSAURUS_REX, VELOCIRAPTOR_MONGOLIENSIS], ids=str)
+    @pytest.mark.parametrize("model_id", WORK_PRICED_HOLDS, ids=str)
     def test_reduced_hold_authority_does_not_propagate_to_recover(self, model_id, tmp_path):
         import shutil
 
@@ -1435,8 +1432,10 @@ class TestRecoveryStageConfig:
         hold = directory / "hold.toml"
         recover = directory / "recover.toml"
         baseline = read_stage_toml(recover)
-        assert baseline["env"]["hold_command_scale"] == 1.0
-        hold.write_text(re.sub(r"(?m)^hold_command_scale\s*=.*$", "hold_command_scale = 0.5", hold.read_text()))
+        assert HOLD_ONLY_SETTINGS.isdisjoint(baseline["env"])
+        experimental = re.sub(r"(?m)^hold_command_scale\s*=.*$", "hold_command_scale = 0.5", hold.read_text())
+        hold.write_text(re.sub(r"(?m)^hold_work_weight\s*=.*$", "hold_work_weight = 12.0", experimental))
+        assert read_stage_toml(hold)["env"]["hold_work_weight"] == 12.0
         assert read_stage_toml(hold)["env"]["hold_command_scale"] == 0.5
         assert read_stage_toml(recover) == baseline
 
@@ -1452,7 +1451,11 @@ class TestRecoveryStageConfig:
             keys = [*keys[1:], keys[0]]
         perturbation = [(key, recovery["env_kwargs"][key]) for key in keys]
         overridden = RECOVERY_ENV_OVERRIDES.get(model_id, {})
-        expected = [(key, _ordered(overridden.get(key, value))) for key, value in stance["env_kwargs"].items()]
+        expected = [
+            (key, _ordered(overridden.get(key, value)))
+            for key, value in stance["env_kwargs"].items()
+            if key not in HOLD_ONLY_SETTINGS
+        ]
         assert _ordered(recovery["env_kwargs"]) == expected + perturbation
 
     @pytest.mark.parametrize("model_id", sorted(RECOVERY_EXTENDS), ids=lambda m: f"{m.species}-{m.embodiment}")
