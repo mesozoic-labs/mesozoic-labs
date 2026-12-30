@@ -482,6 +482,8 @@ def test_holds_own_band_is_centred_on_the_standing_animal():
 
 
 def test_on_it_changes_no_dynamics_and_adds_exactly_its_term(off_kwargs):
+    # Work is added after the band. Isolate the last addend for byte-exact comparison.
+    off_kwargs = {**off_kwargs, "hold_work_weight": 0.0}
     rows = _pair(off_kwargs, {**off_kwargs, **ON}, 320)
     assert len(rows) == 320
     settle = off_kwargs.get("stance_width_settle_steps", 200)
@@ -682,6 +684,8 @@ GOLDEN = {
 
 def _golden_rows(kwargs) -> list[dict]:
     """The golden rollout's band info, step by step (``kwargs``: the band-off hold kwargs)."""
+    # The r13 reference used full commands and preceded the work penalty.
+    kwargs = {**kwargs, "hold_command_scale": 1.0, "hold_work_weight": 0.0}
     env = TyrannosaurusRexAnatomicalEnv(**{**kwargs, **ON, "stance_width_settle_steps": 10})
     try:
         env.reset(seed=3052)

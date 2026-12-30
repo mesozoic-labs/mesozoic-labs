@@ -26,6 +26,8 @@ from environments.tyrannosaurus_rex.anatomical.env import TyrannosaurusRexAnatom
 #: stagger and pressure terms no longer stay silent during the first 200 steps.
 _POST_R8_KEYS = frozenset(
     {
+        "hold_work_weight",
+        "hold_command_scale",
         "stance_terms_gate",
         "lateral_lean_weight",
         "stance_stagger_weight",

@@ -463,7 +463,9 @@ def read_stage_toml(path: Path) -> dict[str, Any]:
     ``{**parent[table], **child[table]}``: a child key overrides in the
     parent's position, a new child key is appended, and a nested table the
     child declares (``[ppo.policy_kwargs]``) replaces the parent's whole.  An
-    unlisted table is the child's own.  Refused, naming the file at fault:
+    unlisted table is the child's own. Hold work pricing and command scaling
+    belong only to Hold and are never inherited by a child stage.
+    Refused, naming the file at fault:
     ``extends`` written inside a table at any depth (after a header such as
     ``[stage]``, ``[ppo.policy_kwargs]`` or ``[[env.zones]]``), in the file
     or in its parent, both read through :func:`_load_stage_toml`; a
@@ -507,7 +509,12 @@ def read_stage_toml(path: Path) -> dict[str, Any]:
     for table in tables:
         if not isinstance(parent.get(table), dict):
             raise ValueError(f"{path}: extends lists [{table}], which {parent_path} does not declare")
-        raw[table] = {**parent[table], **raw.get(table, {})}
+        inherited = parent[table]
+        if parent_id == COMMAND_FREE_STAGE_ID and table == "env":
+            # Leave corrective effort and full range available for Recover.
+            # Even neutral overrides would change the calibrated [env] record.
+            inherited = {k: v for k, v in inherited.items() if k not in ("hold_work_weight", "hold_command_scale")}
+        raw[table] = {**inherited, **raw.get(table, {})}
     return raw
 
 

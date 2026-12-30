@@ -3,6 +3,12 @@ name = "hold"
 description = "Learn to stand and balance without falling"
 
 [env]
+# Absolute actuator work per body-weight × home height. Charge at most
+# 0.12 per step at full bilateral support. Keep the separate command costs.
+hold_work_weight = 40.0
+# Keep full command authority. For Hold experiments only, set a scale in (0, 1)
+# such as 0.75 or 0.5 to reduce the clipped residual before filtering.
+hold_command_scale = 1.0
 forward_vel_weight = 0.0
 backward_vel_penalty_weight = 0.0              # Redundant with drift_penalty — drift covers all horizontal directions equally
 drift_penalty_weight = 0.3                     # Penalize horizontal displacement from spawn; prevents hop-to-balance exploit

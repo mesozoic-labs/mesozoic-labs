@@ -252,6 +252,7 @@ _REWARD_KEY_TO_CONFIG_WEIGHTS: dict[str, tuple[str, ...]] = {
     "reward_alive": ("alive_bonus",),
     "reward_termination": ("fall_penalty",),
     "reward_energy": ("energy_penalty_weight",),
+    "reward_hold_work": ("hold_work_weight",),
     "reward_tail": ("tail_stability_weight",),
     "reward_gait": ("gait_symmetry_weight", "gait_stability_weight"),
     "reward_posture": ("posture_weight",),

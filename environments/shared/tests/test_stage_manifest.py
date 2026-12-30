@@ -1271,7 +1271,9 @@ PERTURBATION_KEYS = [
     "perturbation_duration",
     "perturbation_direction",
 ]
-# Recovery overrides only the timing and reward settings measured on each model.
+# Hold experiments must never limit corrective effort in Recover.
+WORK_PRICED_HOLDS = (TYRANNOSAURUS_REX, VELOCIRAPTOR_MONGOLIENSIS, ALLOSAURUS_FRAGILIS, COMPSOGNATHUS_LONGIPES)
+HOLD_ONLY_SETTINGS = {"hold_work_weight", "hold_command_scale"}
 RECOVERY_ENV_OVERRIDES = {
     TYRANNOSAURUS_REX: {
         "stance_terms_gate": "settle",
@@ -1338,25 +1340,49 @@ class TestRecoveryStageConfig:
     def test_the_file_declares_only_its_deltas(self, model_id):
         recovery = _raw_stage_toml(model_id, "recover")
         stance = _raw_stage_toml(model_id, "hold")
+        overridden = RECOVERY_ENV_OVERRIDES.get(model_id, {})
+        unchanged = {key for key, value in overridden.items() if stance["env"][key] == value}
+        assert not unchanged
         if model_id in SHARED_RECOVERY:
             assert recovery["recover_defaults"] is True
             assert recovery["stage"] == {"name": "recover"}
             assert recovery["env"]["perturbation_capture_velocity_multiple"] > 0
-            assert set(recovery["env"]) <= {"perturbation_capture_velocity_multiple", "perturbation_jitter"}
+            assert set(recovery["env"]) <= {
+                "perturbation_capture_velocity_multiple",
+                "perturbation_jitter",
+                *overridden,
+            }
+            assert {key: recovery["env"][key] for key in overridden} == overridden
             if model_id.embodiment == "robot":
                 assert recovery["curriculum"] == {"recovery_t_recover_steps": 50, "recovery_dwell_steps": 25}
             else:
                 assert "curriculum" not in recovery
             return
         redeclared = ["foot_contact_saturation_force"] if model_id == TYRANNOSAURUS_REX else []
-        overridden = RECOVERY_ENV_OVERRIDES.get(model_id, {})
         assert list(recovery) == ["extends", "stage", "env", "ppo", "curriculum"]
         assert list(recovery["stage"]) == ["name", "description"]
         assert list(recovery["env"]) == redeclared + list(overridden) + PERTURBATION_KEYS
         assert {key: recovery["env"][key] for key in redeclared} == {key: stance["env"][key] for key in redeclared}
         assert {key: recovery["env"][key] for key in overridden} == overridden
-        assert all(stance["env"][key] != value for key, value in overridden.items())
         assert recovery["ppo"] == {"ent_coef_decay_timesteps": 2_000_000}
+
+    @pytest.mark.parametrize("model_id", WORK_PRICED_HOLDS, ids=str)
+    def test_reduced_hold_authority_does_not_propagate_to_recover(self, model_id, tmp_path):
+        import shutil
+
+        from environments.shared.config import read_stage_toml
+
+        directory = shutil.copytree(model_id.path(_CONFIGS_DIR), model_id.path(tmp_path))
+        shutil.copy(_CONFIGS_DIR / "recover_defaults.toml", tmp_path)
+        hold = directory / "hold.toml"
+        recover = directory / "recover.toml"
+        baseline = read_stage_toml(recover)
+        assert HOLD_ONLY_SETTINGS.isdisjoint(baseline["env"])
+        experimental = re.sub(r"(?m)^hold_command_scale\s*=.*$", "hold_command_scale = 0.5", hold.read_text())
+        hold.write_text(re.sub(r"(?m)^hold_work_weight\s*=.*$", "hold_work_weight = 12.0", experimental))
+        assert read_stage_toml(hold)["env"]["hold_work_weight"] == 12.0
+        assert read_stage_toml(hold)["env"]["hold_command_scale"] == 0.5
+        assert read_stage_toml(recover) == baseline
 
     @pytest.mark.parametrize("model_id", sorted(RECOVERY_EXTENDS), ids=lambda m: f"{m.species}-{m.embodiment}")
     def test_resolved_env_preserves_parent_order_and_appends_only_the_perturbation_block(self, model_id):
@@ -1370,7 +1396,11 @@ class TestRecoveryStageConfig:
             keys = [*keys[1:], keys[0]]
         perturbation = [(key, recovery["env_kwargs"][key]) for key in keys]
         overridden = RECOVERY_ENV_OVERRIDES.get(model_id, {})
-        expected = [(key, _ordered(overridden.get(key, value))) for key, value in stance["env_kwargs"].items()]
+        expected = [
+            (key, _ordered(overridden.get(key, value)))
+            for key, value in stance["env_kwargs"].items()
+            if key not in HOLD_ONLY_SETTINGS
+        ]
         assert _ordered(recovery["env_kwargs"]) == expected + perturbation
 
     @pytest.mark.parametrize("model_id", sorted(RECOVERY_EXTENDS), ids=lambda m: f"{m.species}-{m.embodiment}")

@@ -345,6 +345,8 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
         observation_noise_std: Mapping[str, float] | None = None,
         observation_noise_eval: bool = False,
         tracking_progress_fraction: float = 0.0,
+        hold_work_weight: float = 0.0,
+        hold_command_scale: float = 1.0,
     ):
         super().__init__()
 
@@ -354,6 +356,7 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
         if tracking_progress_fraction and command_config is None:
             raise ValueError("tracking_progress_fraction requires live direction commands")
         self.tracking_progress_fraction = tracking_progress_fraction
+        self._configure_quiet_hold(hold_work_weight=hold_work_weight, hold_command_scale=hold_command_scale)
 
         # Load MuJoCo model
         self.model = mujoco.MjModel.from_xml_path(model_path)
@@ -1425,6 +1428,37 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
         and the validation probes own.
         """
 
+    def _configure_quiet_hold(self, *, hold_work_weight: float, hold_command_scale: float) -> None:
+        """Validate the independent work price and experimental residual scale."""
+        self.hold_command_scale = self._reward_scalar(hold_command_scale, "hold_command_scale")
+        if not 0 < self.hold_command_scale <= 1:
+            raise ValueError("hold_command_scale must be in (0, 1]")
+        self.hold_work_weight = self._reward_scalar(hold_work_weight, "hold_work_weight")
+        if not np.isfinite(self.hold_work_weight) or self.hold_work_weight < 0:
+            raise ValueError("hold_work_weight must be finite and nonnegative")
+        self._hold_work_j = 0.0
+
+    def _hold_command_for_costs(self, action: np.ndarray) -> np.ndarray:
+        """Keep command costs on the original clipped request when scaling the applied target."""
+        if self.hold_command_scale != 1.0 and self._substep_contact_step == self._step_count:
+            return self._step_clipped_command
+        return action
+
+    def _hold_work_penalty(self, info: dict[str, float], support: float, body_weight_n: float) -> float:
+        """Price supported standing without adding a hidden clock to the critic.
+
+        Use the existing bilateral support quality. Its positive reward in each
+        configured Hold exceeds the maximum discount, so unloading a foot never improves
+        their combined score at fixed work. The step tag excludes stale work
+        after a reset or an out-of-band pose change.
+        """
+        work = self._hold_work_j if self._substep_contact_step == self._step_count else 0.0
+        home_height = float(self.model.key_qpos[self._reset_keyframe_id, 2])
+        cost = self.hold_work_weight * work / (body_weight_n * home_height)
+        info["hold_work_j"] = work
+        info["reward_hold_work"] = -support * min(cost, 0.12)
+        return info["reward_hold_work"]
+
     def _aggregated_min_height(self, check_index: int, instantaneous: float) -> float:
         """MIN clearance of a ``_substep_height_checks`` entry across the last step.
 
@@ -2076,6 +2110,11 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
             # The heading the tracking yaw rate is measured from.
             self._heading_before = self._heading()
         clipped_command = self._step_clipped_command
+        # A task-local authority limit around home. The plant, policy action
+        # space and raw command costs keep their original units. Apply once,
+        # before seeding the filter on the first step or updating it later.
+        if self.hold_command_scale != 1.0:
+            action = self.hold_command_scale * clipped_command
         previous_filtered = self._action_filter_state
         if self.action_filter_cutoff_hz > 0.0:
             # Both the dynamics and the action-derived reward terms below
@@ -2142,6 +2181,7 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
                 # as the table is keyed on this object.
                 self._ground_geom_array = np.fromiter(sorted(track_strikes), dtype=np.int64)
             is_ground_geom = self._ground_geom_table(self._ground_geom_array)
+        self._hold_work_j = 0.0
         for substep in range(self.frame_skip):
             if delay_fifo is not None:
                 # This physics step's target goes in; the one appended k
@@ -2156,6 +2196,11 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
                 forces = np.asarray(self._foot_contact_forces(), dtype=np.float64)
                 min_forces = forces if min_forces is None else np.minimum(min_forces, forces)
                 force_block[substep] = forces  # type: ignore[index]
+            if self.hold_work_weight:
+                # Sample force and velocity in the same phase, independently of
+                # species contact hooks. Opposing actuators must not cancel.
+                power = self.data.actuator_force * self.data.actuator_velocity
+                self._hold_work_j += float(np.abs(power).sum()) * self.model.opt.timestep
             self._accumulate_substep(substep)
             if height_checks:
                 heights = np.fromiter(
@@ -2224,7 +2269,7 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
         info["xy_displacement_m"] = float(np.linalg.norm(current_pos_2d - self._initial_pos_2d))
         info["control_dt_s"] = self.dt
         info["action_dim"] = clipped_command.size
-        filtered = action if self.action_filter_cutoff_hz > 0.0 else clipped_command
+        filtered = action if self.action_filter_cutoff_hz > 0.0 or self.hold_command_scale != 1.0 else clipped_command
         info["clipped_action_abs_mean"] = float(np.abs(clipped_command).mean())
         info["filtered_action_abs_mean"] = float(np.abs(filtered).mean())
         # Squared changes summed over actuators, before scaling or delay.
@@ -2232,7 +2277,9 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
         if self._step_count > 1 and self._previous_clipped_command is not None:
             clipped_change = clipped_command - self._previous_clipped_command
             info["clipped_action_delta"] = float(np.sum(clipped_change**2))
-            filtered_change = clipped_change if previous_filtered is None else filtered - previous_filtered
+            filtered_change = (
+                self.hold_command_scale * clipped_change if previous_filtered is None else filtered - previous_filtered
+            )
             info["filtered_action_delta"] = float(np.sum(filtered_change**2))
         self._previous_clipped_command = clipped_command
         if delay_fifo is not None:

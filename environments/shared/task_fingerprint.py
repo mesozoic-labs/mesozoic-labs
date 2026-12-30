@@ -342,6 +342,10 @@ def compute_task_fingerprint(
     # while the table is off, so a stage that leaves it off keeps its hash.
     if payload["env"].get("observation_noise_std") is not None:
         payload["observation_noise"] = {"implementation": OBSERVATION_NOISE_IMPLEMENTATION}
+    # Hold can limit the task's residual before the plant filter and price
+    # absolute substep work. Keep unmodified tasks and archived settings stable.
+    if payload["env"].get("hold_work_weight", 0.0) or payload["env"].get("hold_command_scale", 1.0) != 1.0:
+        payload["quiet_hold"] = {"implementation": "pre-filter-scale+supported-absolute-work/v1"}
     # Reward changes independent of constructor values must also separate resume identities.
     from .species_registry import get_species_config
 
@@ -423,6 +427,7 @@ def _differing_sections(recorded: Mapping[str, Any], current: Mapping[str, Any])
         "episode_physics",
         "observation_noise",
         "reward_implementation",
+        "quiet_hold",
         "guide",
     )
     return [name for name in sections if _canonical(recorded.get(name)) != _canonical(current.get(name))]

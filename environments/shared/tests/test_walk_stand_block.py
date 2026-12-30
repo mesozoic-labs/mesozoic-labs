@@ -49,15 +49,16 @@ _IDLE = (
 
 #: Reward weights a zero command pays at another value than the hold stage's, on purpose.
 WEIGHT_DIFFERENCES: dict[ModelId, dict[str, str]] = {
-    VELOCIRAPTOR_MONGOLIENSIS: {},
+    VELOCIRAPTOR_MONGOLIENSIS: {"hold_work_weight": "Only Hold prices supported work"},
     TYRANNOSAURUS_REX: {
+        "hold_work_weight": "Only Hold prices supported work",
         "stance_width_weight": "Arm M removed the width bonus from Hold alone. Walking keeps its zero-command bonus",
     },
     BRACHIOSAURUS_ALTITHORAX: {"idle_penalty_weight": _IDLE},
     DIBOTHROSUCHUS_ELAPHROS: {"idle_penalty_weight": _IDLE},
-    COMPSOGNATHUS_LONGIPES: {},
+    COMPSOGNATHUS_LONGIPES: {"hold_work_weight": "Only Hold prices supported work"},
     COMPSOGNATHUS_LONGIPES_ROBOT: {},
-    ALLOSAURUS_FRAGILIS: {},
+    ALLOSAURUS_FRAGILIS: {"hold_work_weight": "Only Hold prices supported work"},
     TRICERATOPS_HORRIDUS_ANATOMICAL: {},
     TRICERATOPS_HORRIDUS_ROBOT: {},
 }

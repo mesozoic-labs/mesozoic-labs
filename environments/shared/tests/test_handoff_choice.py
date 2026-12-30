@@ -20,6 +20,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
+import numpy as np
 import pytest
 
 from environments.shared.config import load_stage_config
@@ -53,6 +54,7 @@ from .test_recovery_gate_wiring import (
 )
 
 TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
+QUIET_HOLD_SPECIES = ("tyrannosaurus_rex", "velociraptor_mongoliensis", "allosaurus_fragilis", "compsognathus_longipes")
 
 
 def _pair(models: Path, name: str, content: str) -> None:
@@ -72,6 +74,9 @@ def _models(tmp_path: Path) -> Path:
 
 def _stance_config(**curriculum: Any) -> dict[str, Any]:
     config = copy.deepcopy(load_stage_config(TYRANNOSAURUS_REX, 1))
+    # Exercise legacy choices even when the current stage pays for absolute work.
+    config["env_kwargs"].pop("hold_work_weight", None)
+    config["env_kwargs"].pop("hold_command_scale", None)
     config["curriculum_kwargs"] = {**HEADING_CURRICULUM, **curriculum}
     return config
 
@@ -188,14 +193,113 @@ def test_a_single_distinct_pair_is_chosen_without_a_selection_grid(tmp_path, mon
     assert select_handoff_checkpoint(models)[0] == "stage1_final"
 
 
-def test_a_stance_tie_hands_on_what_the_reward_rule_did(tmp_path, monkeypatch):
+@pytest.mark.parametrize("model_id", [TYRANNOSAURUS_REX, ModelId("compsognathus_longipes", "robot")], ids=str)
+def test_a_stance_tie_hands_on_what_the_reward_rule_did(tmp_path, monkeypatch, model_id):
     models = _models(tmp_path)
+    config = _stance_config() if model_id == TYRANNOSAURUS_REX else load_stage_config(model_id, 1)
     stub = _GridStub({name: _heading_verdict(True, 40) for name in ("robust_best_model.zip", "stage1_final.zip")})
     monkeypatch.setattr(stance_report, "roll_stance_heading_grid", stub)
     record = handoff_choice.choose_stance_heading_handoff(
-        TYRANNOSAURUS_REX, 1, stage_config=_stance_config(), model_dir=models, final_stem=models / "stage1_final"
+        model_id, 1, stage_config=config, model_dir=models, final_stem=models / "stage1_final"
     )
     assert record is not None and record["selected"] == "robust_best_model"
+    assert all(len(entry["key"]) == 4 and "quiet_hold" not in entry for entry in record["candidates"])
+
+
+def _quiet_row(work=2.0, oscillation=0.1, slide=0.01, travel=0.05, full=True):
+    return {
+        "reached_horizon": full,
+        "max_foot_slide_m": slide,
+        "biped_hold": {"hold_work_j": work, "action_oscillation_rms": oscillation, "window_path_length_m": travel},
+    }
+
+
+def test_quiet_hold_prefers_survival_then_lower_work_oscillation_slide_and_travel():
+    def key(*rows):
+        return handoff_choice._quiet_hold_tiebreak({"headings": [{"episode_evidence": rows}]})[1]
+
+    baseline = key(_quiet_row())
+    assert key(_quiet_row(work=1, oscillation=1)) > baseline
+    assert key(_quiet_row(oscillation=0.05, slide=0.5)) > baseline
+    assert key(_quiet_row(slide=0.001, travel=1)) > baseline
+    assert key(_quiet_row(travel=0.01)) > baseline
+    assert key(_quiet_row(work=0, full=False)) < baseline
+    assert key(_quiet_row(work=math.nan)) < baseline
+    assert key(_quiet_row(work=1), _quiet_row(work=None)) < key(_quiet_row(), _quiet_row())
+
+
+@pytest.mark.parametrize("species", QUIET_HOLD_SPECIES)
+def test_quiet_hold_panel_records_work_and_travel_from_the_first_scored_step(species):
+    from environments.shared.gait.morphology import Morphology
+    from environments.shared.species_registry import env_class
+
+    model_id = ModelId(species, "anatomical")
+    horizon, settle, seed = 150, 50, HANDOFF_SELECTION_SEED_START
+    kwargs = {**load_stage_config(model_id, 1)["env_kwargs"], "max_episode_steps": horizon}
+    with env_class(model_id)(**kwargs) as env:
+        action = np.zeros(env.action_space.shape)
+        env.reset(seed=seed)
+        root = Morphology.from_env(env, model_id).root_body
+        positions, work = [], []
+        for _ in range(horizon):
+            *_, info = env.step(action)
+            positions.append(env.data.xpos[root, :2].copy())
+            work.append(info["hold_work_j"])
+    panel = stance_report.run_panel(
+        model_id,
+        predict=lambda obs: action,
+        episodes=1,
+        seed=seed,
+        settle_steps=settle,
+        horizon=horizon,
+        env_kwargs=kwargs,
+        floor_truth=True,
+    )
+    (row,) = stance_report._stance_v2_episode_rows(
+        panel["stance_metrics"], None, panel["episodes"], seed=seed, horizon=horizon
+    )
+    cells = stance_report._panel_episode_cells(row, panel)
+    assert row["reached_horizon"]
+    assert float(cells["hold_work_j"]) == pytest.approx(sum(work[settle:]))
+    path = np.linalg.norm(np.diff(positions[settle - 1 :], axis=0), axis=1).sum()
+    assert float(cells["window_path_length_m"]) == pytest.approx(path)
+    assert float(cells["action_oscillation_rms"]) == 0
+
+
+@pytest.mark.parametrize("species", QUIET_HOLD_SPECIES)
+@pytest.mark.parametrize("final_clean, winner", [(40, "stage1_final"), (39, "robust_best_model")])
+def test_quiet_hold_only_breaks_certificate_ties_and_records_the_evidence(
+    tmp_path, monkeypatch, species, final_clean, winner
+):
+    models = _models(tmp_path)
+    model_id = ModelId(species, "anatomical")
+    config = load_stage_config(model_id, 1)
+
+    def grid(_model_id, _stage, *, model_path, seed, episodes, **_kwargs):
+        final = Path(model_path).stem == "stage1_final"
+        rows = [_quiet_row(work=1 if final else 5) for _ in range(episodes)]
+        rows[0] = _quiet_row(work=500 if final else 1)  # An outlier does not set the median.
+        report = {
+            "seeds": list(range(seed, seed + episodes)),
+            "headings": [{"episode_evidence": rows} for _ in HEADING_GRID_DEG],
+        }
+        return report, _heading_verdict(True, final_clean if final else 40)
+
+    monkeypatch.setattr(stance_report, "roll_stance_heading_grid", grid)
+    record = handoff_choice.choose_stance_heading_handoff(
+        model_id, 1, stage_config=config, model_dir=models, final_stem=models / "stage1_final"
+    )
+    assert record["selected"] == winner
+    assert "hold_work_j" in record["rule"]
+    robust, duplicate, final = record["candidates"]
+    assert duplicate["quiet_hold"] == robust["quiet_hold"]
+    assert final["quiet_hold"]["medians"]["hold_work_j"] == 1
+    assert final["key"][4:] == [6 * record["plan"]["episodes"], -1, -0.1, -0.01, -0.05]
+    assert recorded_handoff_choice(models) == (record, None)
+    assert (
+        handoff_choice.recorded_choice_problem(model_id=model_id, stage=1, stage_config=config, model_dir=models)
+        is None
+    )
 
 
 def test_a_stance_candidate_that_cannot_be_rolled_ranks_last_and_none_rolled_writes_nothing(tmp_path, monkeypatch):
@@ -619,6 +723,9 @@ def test_a_recorded_stance_choice_stands_until_its_gate_task_pairs_or_grid_chang
     assert problem() == "handoff_choice.json is absent"
     heading_choice(tmp_path, config["curriculum_kwargs"], task_sha256=task)
     assert problem() is None
+    quiet = _stance_config()
+    quiet["env_kwargs"]["hold_work_weight"] = 1.0
+    assert problem(quiet) == "it was made on another task"
     assert problem(_stance_config(min_clean_hold_lcb=0.7)) == "it was made under another gate"
     assert problem(_stance_config(hold_report_episodes=20)) == (
         "its selection grid is not the one the stage's certificate size plans now"

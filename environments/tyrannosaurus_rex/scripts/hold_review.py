@@ -108,6 +108,12 @@ def measure(
                 action[head] = (-1.0) ** step
             elif 300 <= step < 302 and mode in ("stomp", "hop"):
                 action[knees] = 0.2 if mode == "stomp" else -0.3
+            # The scripted foot challenges specify physical target pulses before the 10 Hz
+            # filter. Chatter and policy replays instead supply raw policy commands.
+            if mode in ("adjust", "stomp", "hop"):
+                action = action / env.hold_command_scale
+                if np.any(np.abs(action) > 1.0):
+                    raise ValueError(f"{mode} pulse exceeds the configured Hold command range")
             obs, reward, term, trunc, info = env.step(action)
             recorder.end_step(action, reward)
             filtered.append(env._action_filter_state.copy())

@@ -1205,6 +1205,20 @@ rear right and rear left.
 | `sole_cop_fore_aft_sliding_max`, `worst_sole_sliding`, `worst_sole_start_s` | On box pads only, the highest one-second mean absolute fore-aft centre of pressure in pad half-lengths, its foot and start time. This window can differ from the weakest load window. As in the existing pressure check, an unloaded step scores one. |
 | `worst_sole_loaded_fraction`, `worst_sole_signed_cop_fore_aft` | Fraction of that pressure window with a loaded pad and signed mean over loaded steps only, positive toward the toe. No loaded steps leaves the signed mean unavailable. Only Dibothrosuchus has box pads among the current quadrupeds. |
 
+Two additional fields cover the **entire post-settle interval**. Both read
+the policy's clipped, normalized commands before any task scaling or built-in
+filter. Compare them with joint motion and mechanical work to see how much
+of the command reaches the body.
+
+- `action_oscillation_rms` measures command variation across all scored steps
+  and actuators after removing each actuator's mean and linear trend. A
+  constant or ramp gives zero. This includes variation at every frequency.
+- `action_dominant_hz` locates the strongest frequency from one complete
+  cycle through the control Nyquist limit. A Hann window tapers the ends
+  for this estimate only. Summing spectral power across channels preserves
+  opposite-phase leg motions. A flat trace has no dominant frequency.
+  The heading summary pairs the largest RMS with that episode's frequency.
+
 These fields follow the body columns in `training/eval_episodes.csv` and the
 existing evidence columns in `evaluation/hold_heading_panel_selected.csv`.
 The matching JSON episode has a `biped_hold` or `quadruped_hold` object. The heading summary
@@ -1214,7 +1228,57 @@ A same-stage resume leaves the new cells blank on earlier rows.
 
 The existing whole-hold criterion and fixed-block `min_foot_load_share_windowed`
 keep their definitions. The sliding measurements do not affect rewards,
-checkpoint selection, advancement or certification.
+checkpoint selection, advancement or certification. When `hold_work_weight`
+is positive, the heading handoff can break a tie using the median full-window
+`action_oscillation_rms` after comparing survival and mechanical work.
+The dominant frequency is diagnostic only.
+
+#### Hold effort and command authority
+
+The anatomical Allosaurus, Compsognathus, T. rex and Velociraptor Hold tasks
+retain full command authority with `hold_command_scale = 1.0`. The work penalty
+is independent of this setting. Robotic Compsognathus keeps its own Hold recipe
+and exposes neither of these settings.
+For a reduced-authority experiment, set `hold_command_scale` in the Hold
+`[env]` table to a value between zero and one, excluding zero. The environment
+scales the clipped residual around home before any existing filter. Smoothness,
+second difference and saturation still read the original clipped command.
+The energy proxy reads the applied command. The recorder captures both.
+
+Every physics substep contributes `sum(abs(actuator_force * actuator_velocity)) * dt`
+joules to `hold_work_j`. This includes the claws, neck and tail. Opposite
+powers cannot cancel. The step reward `reward_hold_work` is
+
+```text
+-bilateral_support_quality * min(hold_work_weight * hold_work_j / (body_weight_N * home_height_m), 0.12)
+```
+
+Home height is the free root height in the home keyframe. The normalization
+makes a unit of work comparable across bodies. A weight of 40 charges 0.04
+points for work equal to 0.001 body weights times home height. The cap stays
+below the bilateral support reward in all four recipes. The charge follows
+the weaker foot using the same load measurement as the support reward.
+Anatomical Compsognathus uses mean load across the substeps and still records
+foot contact coverage separately. Unsupported steps receive no charge.
+A weight of zero disables accumulation.
+
+The training diagnostics record per-step means. The heading panel instead
+sums `hold_work_j` after settling and reports total root travel in
+`window_path_length_m`. When certificate scores tie on the selection grid,
+prefer more complete episodes, then the lower medians of absolute work,
+command RMS, maximum foot slide and root travel in that order. Missing
+measurements rank last. The independent six-heading gate keeps its thresholds.
+
+To isolate the effect of the work penalty, keep the scale at 1.0 and compare
+`hold_work_weight = 0.0` with the default 40.0. To study authority separately,
+hold the work weight fixed and compare scales of 1.0, 0.75 and 0.5. Each
+setting needs a fresh run. Reducing the range also reduces applied exploration
+noise. Evaluate several training seeds, long holds, worst foot slide and
+matched pushes against zero action. Recover and Locomote keep full authority
+and zero work cost even after a reduced-authority Hold experiment. Check that
+transfer before promoting the checkpoint. Replaying an older policy with
+modified settings is a diagnostic and cannot renew its certificate.
+
 The [biped](investigations/BIPED_HOLD_2026_12.md#brief-load-and-pressure-shifts)
 and [quadruped](investigations/QUADRUPED_HOLD_2026_12.md#brief-weight-shifts) examples
 show why a single cutoff across models would be misleading.

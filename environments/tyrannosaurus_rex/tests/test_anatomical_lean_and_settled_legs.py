@@ -36,6 +36,8 @@ COMMITTED = {**SCREENED, "lateral_lean_tolerance_m": 0.011}
 
 #: Remove Arm M's state gate along with the other opt-ins to exercise the constructor defaults.
 OTHER_OPTION_KEYS = (
+    "hold_work_weight",
+    "hold_command_scale",
     "stance_stagger_weight",
     "stance_stagger_tolerance_m",
     "stance_cop_band_weight",

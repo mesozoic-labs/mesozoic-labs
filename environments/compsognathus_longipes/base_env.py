@@ -197,7 +197,9 @@ class CompsognathusLongipesEnv(BaseDinoEnv):
         floor = self._sole_floor_minima()
         right, left = touch if floor is None else floor
         support = float(right + left > self._contact_threshold)
-        smoothness, _ = self._reward_action_smoothness(action)
+        # An anatomical Hold experiment may scale the applied action. Price
+        # smoothness on the original command and energy on the applied action.
+        smoothness, _ = self._reward_action_smoothness(self._hold_command_for_costs(action))
         gait, _ = self._compute_gait_symmetry(right, left, self.gait_symmetry_weight)
         components = {
             "reward_alive": self.alive_bonus * support,
