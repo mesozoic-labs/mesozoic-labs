@@ -402,6 +402,8 @@ parent download.
 [Publish a behavior to Hugging Face](../../docs/MODEL_HUB.md#publish-from-google-cloud-storage)
 from one or more archived run IDs after training. Include all the compatible
 training seeds you want to share. The first run supplies the default policy.
+The [GitHub Actions publisher](../../docs/MODEL_HUB.md#publish-with-github-actions)
+also lets you choose a default seed and review the group before upload.
 
 ### Advance after each certified behavior
 

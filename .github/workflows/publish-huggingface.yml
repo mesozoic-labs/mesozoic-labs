@@ -1,0 +1,86 @@
+name: Publish certified Batch models to Hugging Face
+
+# A private operations repository owns the dispatch form, credentials and logs.
+# Pin this reusable workflow to a reviewed SHA in the caller.
+on:
+  workflow_call:
+    inputs:
+      species:
+        required: true
+        type: string
+      behavior:
+        required: true
+        type: string
+      run_ids:
+        required: true
+        type: string
+      default_seed:
+        type: string
+      visibility:
+        type: string
+        default: private
+      mode:
+        type: string
+        default: preview
+      approval:
+        type: string
+    secrets:
+      HF_TOKEN:
+        required: false
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  release:
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.event.repository.private &&
+      github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    concurrency:
+      group: hub-${{ inputs.mode }}-${{ inputs.species }}
+      cancel-in-progress: false
+    steps:
+      - name: Check publishing configuration
+        env:
+          PROVIDER: ${{ vars.MESO_HUB_PROVIDER }}
+          PROJECT: ${{ vars.MESO_PROJECT }}
+          BUCKET: ${{ vars.MESO_BUCKET }}
+        run: |
+          if [[ -z "$PROVIDER" || -z "$PROJECT" || -z "$BUCKET" ]]; then
+            echo 'Configure MESO_HUB_PROVIDER, MESO_PROJECT and MESO_BUCKET in the private caller.' >&2
+            exit 1
+          fi
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: mesozoic-labs/mesozoic-labs
+          ref: ${{ job.workflow_sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+      - name: Install the verifier and Hub client
+        env:
+          PUBLISHER_SHA: ${{ job.workflow_sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$PUBLISHER_SHA"
+          python -m pip install -c constraints.txt -r deploy/batch/requirements.txt '.[hub]'
+      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3
+        with:
+          workload_identity_provider: ${{ vars.MESO_HUB_PROVIDER }}
+          project_id: ${{ vars.MESO_PROJECT }}
+      - name: Verify the sealed seed group and publish only a matching preview
+        env:
+          PUBLISHER_SHA: ${{ job.workflow_sha }}
+          GCS_BUCKET: ${{ vars.MESO_BUCKET }}
+          SPECIES: ${{ inputs.species }}
+          BEHAVIOR: ${{ inputs.behavior }}
+          RUN_IDS: ${{ inputs.run_ids }}
+          DEFAULT_SEED: ${{ inputs.default_seed }}
+          VISIBILITY: ${{ inputs.visibility }}
+          MODE: ${{ inputs.mode }}
+          APPROVAL: ${{ inputs.approval }}
+          HF_TOKEN: ${{ inputs.mode == 'publish' && secrets.HF_TOKEN || '' }}
+        run: python -m deploy.batch.hub_release

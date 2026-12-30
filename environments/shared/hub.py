@@ -165,29 +165,34 @@ def publish_model(
     with TemporaryDirectory() as tmp:
         directory = Path(tmp)
         record = _pack(run_dir, directory, replicates)
-        model = ModelId.from_record(record)
-        repo = repo_id or _repository(model, record["algorithm"])
-        api = _client().HfApi()
-        api.create_repo(repo_id=repo, repo_type="model", private=not public, exist_ok=True)
-        info = api.model_info(repo)
-        if info.private != (not public):
-            raise ValueError("Repository visibility mismatch. Review the destination and --public flag.")
-        if not any(file.rfilename == "README.md" for file in info.siblings or []):
-            (directory / "README.md").write_text(
-                "---\nlibrary_name: stable-baselines3\npipeline_tag: reinforcement-learning\n---\n\n"
-                f"# {model} · {record['algorithm']}\n\n"
-                "Each published behavior has a model card and a release.json in its folder. "
-                "Pin this repository's full commit SHA to reproduce a release.\n\n"
-                "[Loading instructions](https://github.com/mesozoic-labs/mesozoic-labs/blob/main/docs/MODEL_HUB.md)\n",
-                encoding="utf-8",
-            )
-        commit = api.upload_folder(
-            repo_id=repo,
-            folder_path=directory,
-            commit_message=f"Publish certified {record['behavior']} for {len(record['seeds'])} training seed(s)",
-            parent_commit=info.sha,
+        return _upload(directory, record, repo_id=repo_id, public=public)
+
+
+def _upload(directory: Path, record: dict[str, Any], *, repo_id: str | None, public: bool) -> str:
+    """Commit the exact package built by _pack, including after a reviewed Batch preview."""
+    model = ModelId.from_record(record)
+    repo = repo_id or _repository(model, record["algorithm"])
+    api = _client().HfApi()
+    api.create_repo(repo_id=repo, repo_type="model", private=not public, exist_ok=True)
+    info = api.model_info(repo)
+    if info.private != (not public):
+        raise ValueError("Repository visibility mismatch. Review the destination and --public flag.")
+    if not any(file.rfilename == "README.md" for file in info.siblings or []):
+        (directory / "README.md").write_text(
+            "---\nlibrary_name: stable-baselines3\npipeline_tag: reinforcement-learning\n---\n\n"
+            f"# {model} · {record['algorithm']}\n\n"
+            "Each published behavior has a model card and a release.json in its folder. "
+            "Pin this repository's full commit SHA to reproduce a release.\n\n"
+            "[Loading instructions](https://github.com/mesozoic-labs/mesozoic-labs/blob/main/docs/MODEL_HUB.md)\n",
+            encoding="utf-8",
         )
-        return str(commit.oid)
+    commit = api.upload_folder(
+        repo_id=repo,
+        folder_path=directory,
+        commit_message=f"Publish certified {record['behavior']} for {len(record['seeds'])} training seed(s)",
+        parent_commit=info.sha,
+    )
+    return str(commit.oid)
 
 
 def _unpack(archive: Path, run: Path) -> None:

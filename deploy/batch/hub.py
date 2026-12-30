@@ -14,6 +14,19 @@ from .parents import stage_parents
 from .recipe import destination, validate_bucket
 
 
+def stage_runs(species: str, run_ids: list[str], directory: Path) -> list[Path]:
+    """Validate the whole selection before opening the read-only GCS connection."""
+    name = os.environ.get("GCS_BUCKET", "")
+    validate_bucket(name)
+    selected = [validate_run_id(value) for value in run_ids]
+    if not selected or len(set(selected)) != len(selected):
+        raise ValueError("Provide each published run ID only once")
+    tree = destination(species, "certify")
+    root = directory / tree
+    stage_parents(Bucket.connect(name), tree, root, selected[0], replicates=selected[1:])
+    return [root / value for value in selected]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("species", choices=species_ids())
@@ -21,17 +34,9 @@ def main():
     parser.add_argument("replicates", nargs="*", help="Additional published runs of the same behavior on other seeds")
     add_publish_options(parser)
     args = parser.parse_args()
-    name = os.environ.get("GCS_BUCKET", "")
-    validate_bucket(name)
-    run_id = validate_run_id(args.run_id)
-    replicates = [validate_run_id(value) for value in args.replicates]
-    if len({run_id, *replicates}) != 1 + len(replicates):
-        raise ValueError("Provide each published run ID only once")
-    tree = destination(args.species, "certify")
     with TemporaryDirectory() as tmp:
-        root = Path(tmp) / tree
-        stage_parents(Bucket.connect(name), tree, root, run_id, replicates=replicates)
-        publish_command(root / run_id, args, replicates=[root / value for value in replicates])
+        runs = stage_runs(args.species, [args.run_id, *args.replicates], Path(tmp))
+        publish_command(runs[0], args, replicates=runs[1:])
 
 
 if __name__ == "__main__":

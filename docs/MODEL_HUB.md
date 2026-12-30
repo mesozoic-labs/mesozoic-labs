@@ -5,6 +5,75 @@ training seeds for a behavior together. Choose one as the default checkpoint and
 keep the others available for evaluation and continued training. Anyone with read
 access to that revision can reuse it without the publisher's Drive or GCP account.
 
+For a team using Google Cloud Batch, start with [GitHub Actions](#publish-with-github-actions).
+You can also [publish local runs](#publish-from-local-or-mounted-storage) or
+[publish from Cloud Storage](#publish-from-google-cloud-storage) with the CLI.
+
+## Publish with GitHub Actions
+
+The [reusable publisher](../.github/workflows/publish-huggingface.yml) runs
+inside a private operations repository on GitHub.com. Its manual workflow
+dispatches from `main`. This keeps the run IDs, logs and credentials there.
+Training and automatic curriculum progression never trigger an upload.
+
+1. In the private repository, open **Actions → Meso Hub → Run workflow**.
+   Select a land species and the exact certified behavior. Batch stores
+   anatomical PPO runs. Use the local CLI for robot or SAC models.
+2. Enter the published **run IDs** of all passing training seeds for that
+   behavior, separated by commas. For example, use `hold-s42,hold-s60,hold-s80`
+   and set **default_seed** to `60` if you want that policy loaded by default.
+   Leave it blank to use the first run. Use actual run IDs from your inventory.
+3. Choose **preview** and leave **approval** empty. Visibility defaults to
+   **private**. The preview reads GCS, verifies the parents, task, gate and
+   recipe, and packages the selected seeds without contacting Hugging Face.
+   Check the repository name, seed list, default, visibility and archive size
+   on the run summary. A provisional group gets no approval code. The
+   behavior's configuration determines how many distinct passing seeds it needs.
+4. Review the [contents of the sealed archives](#publish-from-local-or-mounted-storage)
+   including all parents. Start a new dispatch with the same selection, choose
+   **publish** and paste the approval code. The workflow rebuilds the package
+   and checks the code before writing. Changes to the evidence, release choices,
+   caller commit or publisher commit require a new preview.
+5. Save the full **Hub commit SHA** from the summary to [load a specific
+   policy](#select-a-seed-and-train-the-next-behavior). The selected behavior's
+   release replaces its previous default group in a single Hub commit. Include
+   all seeds that should count together each time. Older commits remain usable.
+
+Each dispatch downloads the runs and stages uncompressed archives on a temporary
+runner. Allow space for both copies and account for GCS egress. Large releases
+can use the CLI on a machine with more disk. No GitHub artifact is created.
+
+### Connect a private caller
+
+Pin the reusable workflow to a reviewed 40-character commit in the caller's
+`jobs.release.uses`. The public workflow has only a `workflow_call` trigger.
+The caller supplies `contents: read` and `id-token: write`, forwards the
+seven form fields by name, and passes only the `HF_TOKEN` secret on publish.
+Use the [workflow definition](../.github/workflows/publish-huggingface.yml)
+for the field types. Protect the caller's `main` branch and restrict write
+access to trusted publishers. The approval code checks that the selection
+matches the preview. It does not enforce independent review.
+
+| Private caller setting | Value |
+| --- | --- |
+| Actions variable `MESO_PROJECT` | Training project ID |
+| Actions variable `MESO_BUCKET` | Private bucket name without `gs://` |
+| Actions variable `MESO_HUB_PROVIDER` | Full provider path starting with `projects/PROJECT_NUMBER/locations/global/workloadIdentityPools/` |
+| Actions secret `HF_TOKEN` | [Fine-grained token](https://huggingface.co/docs/hub/security-tokens) with read and write access to the destination model |
+
+Use [direct Workload Identity Federation](https://github.com/google-github-actions/auth#direct-workload-identity-federation).
+Restrict the Google provider to the private caller's numeric repository and owner
+IDs, private visibility, manual event, main branch, exact caller workflow and
+SHA-pinned reusable workflow. Grant its principal `roles/storage.objectViewer`
+on both managed folders `mesozoic-labs/logs/` and `mesozoic-labs/imports/`.
+The verifier checks both for ambiguous IDs and imported parents. No service
+account key, storage writes or Batch submission permissions are required.
+
+Preview works before setting a Hub secret. For a narrowly scoped token, create
+the model repository shown in the preview with the intended visibility first.
+The publisher can also create it when the token has that permission. It refuses
+to change an existing repository's visibility.
+
 ## Publish from local or mounted storage
 
 From a checkout compatible with the training run, install the optional Hub client
