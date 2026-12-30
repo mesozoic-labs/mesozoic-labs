@@ -838,8 +838,9 @@ When a stage ends, `generate_stage_artifacts` draws
 (`visualization.plot_gate_progress`): one panel per group the file holds,
 against millions of steps.
 
-1. Mean reward and full-horizon fraction. A recorded command-free task
-   also shows its model's zero-action baseline when available.
+1. Mean reward and full-horizon fraction. Quiet Hold also shows its
+   zero-action baseline when available. Recover compares the selected
+   policy against the pushed controls measured before training.
 2. The signed per-foot pad and whole-foot centres of pressure, with each
    declared bar at plus and minus.
 3. Each rail's over-bar fraction, with `PostureDrift`'s 0.5 and
@@ -1861,7 +1862,7 @@ every key and type the file had before is kept.
 | `seed` | The run's seed |
 | `timesteps`, `budget_timesteps`, `fraction_done` | Steps trained (cumulative across a same-stage resume), the cumulative step count this session trains to, and their ratio |
 | `session_started_at`, `wall_clock_s`, `steps_per_s`, `projected_finish` | When this session's training started (UTC), the seconds since, the steps per second observed over them (evaluations included), and the UTC time the budget is reached at that rate (`null` before the first step) |
-| `zero_action_reward` | The zero-action statue's mean reward from the run's `zero_action_baseline.json`, when the run captured one |
+| `zero_action_reward` | Mean zero-action reward from the run's quiet Hold preflight. This field is `null` for Recover, live-command stages and missing references. |
 | `evaluation` | The latest evaluation: `timesteps`, `episodes`, `mean_reward`, `std_reward`, `mean_episode_length`, `falls` (episodes shorter than the horizon), `full_horizon_fraction` and `termination_causes` (each cause's count, causes no episode ended by left out); `null` before the first. Where the screen runs, `screen_v2`: `clean`, `episodes`, `clean_lcb`, `bar` (the stage's `min_clean_hold_lcb`), `yaw0_bars_met` (never a verdict), `hop_or_fall` and `hop_or_fall_bar` where the stage declares that bar, `failing` (each criterion some episode failed, with its count) and `skipped` (the statue-relative criteria the screen leaves out) |
 | `posture` | Per rail the model measures (`max_sole_cop_fore_aft`, `max_foot_cop_fore_aft`, `max_sole_tilt_deg`, `max_sole_corner_lift_m`): `bar` (the stage's, `null` when it declares none), `mean` (the `_mean` key), `over_bar_fraction` (with a bar only) and `per_foot`. Per foot, the CoP rails give `gate` (the per-foot statistic's mean) with the signed CoP and the digit share or the moment margins where the foot has them; the roll rails a number. Then `leg_dc_deg`, the commanded leg DC per joint pair, left minus right (`l_minus_r_ankle`) and mirror-even (`l_r_mean_ankle`), and, where the recorder runs, `leg_q_deg`, the achieved joint offsets in the same form. `{}` before the first evaluation |
 | `balance` | Where the recorder runs: the latest row's balance keys (`com_fore_aft_mean_m`, `root_pitch_mean_deg`, `xcom_fore_aft_max_m`, the Hof terms, and on the T. rex the XcoM margins, `xcom_past_toe_fraction`, `time_to_toe_min_s`, `fall_xcom_toe_lead_s` and `xcom_tip_margin_min_m`) |

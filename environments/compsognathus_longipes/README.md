@@ -115,7 +115,7 @@ Species notes:
 
 - **Recover.** Both models learn to withstand horizontal pushes after Hold. A passed Recover
   supplies the policy for Locomote. [RECOVERY_CALIBRATION.md](RECOVERY_CALIBRATION.md)
-  gives each model's push strength, scoring rules and pilot targets.
+  gives each model's push strength, scoring rules and qualification targets.
 - **Hold.** The anatomical model uses the shared 100 Hz, 10-second trial.
   At least 37 of 40 starts must stay clean at all six headings. Mean return
   must reach 2,740 and 60% of the matching zero-action baseline. Check foot
@@ -229,7 +229,7 @@ notes, with the sizes tried for every robot concept and the parts and costs of t
 - [Robot design record](../../docs/reviews/COMPSOGNATHUS_ROBOT_DESIGN.md): the Rev B mass budget, servos, sensors,
   actuation and contact assumptions, and the standing validation of both models.
 - [Push-recovery calibration](RECOVERY_CALIBRATION.md): the push, the physical judge, the measured fixed-command
-  baselines and the pilot targets for both models.
+  baselines and the qualification targets for both models.
 - [Training recipe review](TRAINING_RECIPE_REVIEW.md): why the PPO settings and stage budgets are what they are, the
   next full-run protocol, and the amendment for the anatomical hold gate.
 - [Training validation](TRAINING_VALIDATION.md): the SB3 integration checks and the anatomical physics r2 measurements.

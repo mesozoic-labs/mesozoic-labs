@@ -3967,6 +3967,7 @@ def train_curriculum(
             curriculum_cb,
             training_duration_seconds=stage_duration,
             plant_identity=plant_identity,
+            interrupted=interrupted,
             # Record each held-out panel verdict, including semantic stages
             # that never receive a CurriculumCallback.
             stage_passed=passed if cur_kwargs.get("gate_kind") in POST_TRAINING_JUDGED_GATE_KINDS else None,
@@ -4009,15 +4010,13 @@ def _record_stage_result(
     plant_identity: PlantIdentity | None = None,
     stage_passed: bool | None = None,
     stance_result: Mapping[str, Any] | None = None,
+    interrupted: bool = False,
 ):
     """Record stage hyperparameters and outcome to CSV.
 
-    ``stage_passed`` overrides the manager's ``ready_to_advance`` as the
-    recorded outcome -- a ``hold_quality/v2`` or six-heading certificate
-    node is judged after training, not by the manager -- and
-    ``stance_result`` is that judgement's ``stage_result`` (its clean count
-    and bound; the certificate's grouped ones; a ``command_tracking/v1``
-    node's family counts and bounds, decision D-D61).
+    Post-training panels supply their verdict and measurements through
+    ``stage_passed`` and ``stance_result``. Leave interrupted nodes unjudged
+    even if a callback had already reported readiness.
     """
     from .config import append_stage_result_csv
     from .reporting.csv_output import gate_columns
@@ -4026,6 +4025,12 @@ def _record_stage_result(
     algo_key = f"{algo_prefix}_kwargs"
     algo_kwargs = config[algo_key]
     env_kwargs = config["env_kwargs"]
+
+    if interrupted:
+        stage_passed = None
+        stance_result = None
+    elif stage_passed is None and curriculum_cb is not None:
+        stage_passed = bool(curriculum_cb.ready_to_advance)
 
     net_arch_val = algo_kwargs.get("policy_kwargs", {}).get("net_arch", "")
     if isinstance(net_arch_val, (list, tuple)):
@@ -4061,11 +4066,7 @@ def _record_stage_result(
             round(training_duration_seconds, 1) if training_duration_seconds is not None else ""
         ),
         **gate_columns(cur_kwargs, stance_result or {}),
-        "stage_passed": (
-            stage_passed
-            if stage_passed is not None
-            else bool(curriculum_cb is not None and curriculum_cb.ready_to_advance)
-        ),
+        "stage_passed": stage_passed,
     }
     if plant_identity is not None:
         result_row.update({f"plant_{key}": value for key, value in plant_identity.to_dict().items()})

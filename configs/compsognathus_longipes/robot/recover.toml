@@ -1,7 +1,7 @@
-# Opt-in SB3 push-recovery pilot, warm-started from a passing hold policy.
+# SB3 push recovery, warm-started from a passing Hold policy.
 # Disturbance and physical judge are calibrated against fixed-command PD
 # controls. Qualification targets are pre-registered, not measured RL results.
-# This stage does not automatically feed a checkpoint to the locomote stage.
+# A certified Recover checkpoint is required to start Locomote.
 # [stage], [env], [ppo] and [sac] extend hold.toml's through the `extends`
 # key (environments/shared/config.py): [env] adds only the perturbation block
 # below and [ppo] only its entropy-decay horizon. A hold [env] edit therefore
@@ -11,7 +11,7 @@ extends = { stage = "hold", tables = ["stage", "env", "ppo", "sac"] }
 
 [stage]
 name = "recover"
-description = "Pilot: recover an upright stance after calibrated horizontal pushes"
+description = "Recover an upright stance after calibrated horizontal pushes"
 
 [env]
 # Plant-scaled finite force pulses. The selected multiple is calibrated separately

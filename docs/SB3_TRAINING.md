@@ -254,6 +254,88 @@ Turning off `USE_GOOGLE_DRIVE` stores results in the checkout's `logs/`
 directory on the VM. Automatic disconnection stays disabled once a run uses
 that disk. Save those files elsewhere before ending the runtime.
 
+### Reading a Recover result
+
+Use the **Curriculum Gate** section of `stage_summary.txt` for the selected
+checkpoint. A successful episode reaches the horizon without a terminal
+failure and recovers every scored push, with at least one scored push.
+The report separates survival, push counts and episode success. Later pushes
+have fewer observations when an animal falls early. Compare controllers
+on matched episode seeds before comparing their per-push rates.
+
+Before training, the trainer tests whether a hypothetical perfect policy
+can meet the confidence bounds against the two frozen controls. If this
+fails, inspect the task, measured posture limits and controls before
+scheduling another run. More training on that frozen panel cannot help.
+A new freeze with a Hold pair also runs the moving Hold parent on the
+same pushes. The report counts seeds gained and lost relative to Hold.
+This third comparison is diagnostic and adds one panel of inference.
+For each frozen control, the summary gives the number of successful
+episodes, matched gains and losses, and the lower confidence bound on
+the difference. Both bounds must meet the required paired gain.
+
+In a structured run, look under `stages/02_recover/evaluation/` for the
+following files. Older layouts keep them in the stage directory.
+
+| File | Contents |
+| --- | --- |
+| `recovery_episodes_policy.csv` | One row per reset seed with the safe mask, survival and termination reason. |
+| `recovery_shoves_policy.csv` | The subset of pushes the gate scored. |
+| `recovery_events_policy.csv` | All scheduled onsets before the horizon, including late and unreached pushes, with force, impulse, timing, failed checks and motion measurements. |
+| `recovery_episodes_hold.csv`, `recovery_shoves_hold.csv` | Moving Hold parent under pushes, where available. |
+
+The policy events file uses zero-based control indices. Force acts over
+`[start_step, end_step)`. The inclusive deadline applies to entry. Confirmation
+occurs on the last sample of a continuous dwell. A breach restarts the dwell.
+`blockers` counts samples outside each posture limit during the judging window.
+A partial pulse has fewer `delivered_steps` than its scheduled duration. A late
+push cannot fit even an immediate dwell before the horizon. It can affect
+survival, but its recovery outcome stays blank. An unreached push follows an
+early stop. `overlap` identifies the next push arriving before confirmation or
+the end of the allotted interval. The original judge still evaluates the
+entire window.
+
+Motion measurements start at the pre-push root position and stop at the
+earliest of confirmation, end of the judging window, next onset or episode
+end. This avoids double-counting motion during overlapping attempts. The
+events file also shows drift from reset at each onset and net movement
+from confirmed dwell to the next delivered push when a gap exists. The
+report groups pushes into 90° world sectors centered on ±X and ±Y and
+separates force magnitudes. Airborne time comes from substeps with every
+leg unloaded. Debounced floor contacts yield touchdowns and paired landings
+within the gait recorder's 20 ms merge window. Fore and hind pairs count
+separately on quadrupeds. Peak floor load includes all body contacts.
+Peak landing load samples that total on touchdown steps only. Both use
+nominal body weights. These describe how a posture was recovered and do
+not add pass thresholds.
+
+With figures enabled, open `figures/recovery_panel.png` in the stage reports
+for a lane per seed. The upper strip shows the force pulse. The lower strip
+shows delay to entry, confirmed dwell or a missed window. Crosses mark early
+endings and falls. The notebook's saved charts include this figure.
+
+With replays enabled, keep the ordinary, side and front views for selected
+and final checkpoints. The extra `*_recovery.mp4` and `*_recovery.csv` use
+the same frames, reset seed and measured clock as their clean view.
+The blue arrow marks the push on the body when the camera can show its
+direction. The overhead inset always uses world axes. The white dot
+shows drift from reset. Read the distance since the most recent push
+beside it. In the timeline, pale strips track floor contact for each
+limb and amber ticks mark paired touchdowns. Posture readings turn
+red outside their limits. The episode result covers the whole replay,
+including any fall after the last successful recovery.
+Filter on `recover_selected_recovery` to see the selected diagnostic view.
+The recorder needs a verified frozen judge. If it cannot load one, it keeps
+the clean views and logs a warning. A missing foot reading is unknown.
+
+When matching policy telemetry exists, extra single-camera clips labeled
+`selected_seed_<seed>` replay the slowest successful entry from a passing
+episode and the first missed push (or first failed episode). A panel
+containing only successes or only failures supplies just one example.
+These are new rollouts. Read the original CSVs for certification even
+if a replay diverges. The illustrations, additional camera passes and
+encoding take extra time, especially with software rendering.
+
 ### Compare Hold across training seeds
 
 All nine anatomical species make 100 decisions per second. Hold lasts 10 seconds.

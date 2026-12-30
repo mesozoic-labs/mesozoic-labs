@@ -1216,22 +1216,12 @@ robustness, **LOW** = cosmetic / QoL.
   session log; the cause was established by replaying `evaluations.npz`
   through `EvalCollapseEarlyStopCallback`. Fix: record `early_stopped`,
   the stop step and the armed peak in the stage result.
-- **LOW** — **the zero-action baseline watch compares the recover nodes with
-  the hold statue, and calls a statue-level hold a failure (read from the
-  code 2026-11-26).** A run keeps one statue reward: the SB3 notebook's
-  preflight (cell 13) measures stage 1 only (`BASELINE_STAGE = 1`,
-  `notebooks/sb3_training.ipynb:763`) and copies the record, with its `stage`,
-  into `RUN_DIR/zero_action_baseline.json`
-  (`scripts/zero_action_baseline.py:385`, :417-432), and
-  `read_zero_action_baseline` (`curriculum/baseline_watch.py:54-80`) takes no
-  stage and never reads that field. Since decision D-D62 a live-command stage,
-  the locomote stage, skips all three readers (the watch,
-  `build_baseline_progress_callback`, :206-217; `progress.json`'s
-  `zero_action_reward`, `curriculum/progress_report.py:467-480`; the
-  gate-progress "zero action" line, `visualization.py:909-919`), but the
-  recover nodes of the T. rex and both Compsognathus models run no command
-  and still read the hold statue, so all three compare a pushed recover
-  task with standing still. On a hold stage whose reward the statue all but maxes
+- **Resolved for Recover.** The notebook measures quiet Hold in
+  `zero_action_baseline.json`. The warning, `progress.json` and gate progress
+  plot now skip this comparison on pushed tasks and live-command stages.
+  Recover measures both controls under the same pushes as the selected policy.
+- **LOW** — **the zero-action baseline watch can warn on a successful Hold.**
+  On a hold stage whose reward the statue all but maxes
   (the Brachiosaurus and Dibothrosuchus six-heading hold stages,
   whose rail it clears by design, and the anatomical Compsognathus', where no
   near-statue wins its reward back,
@@ -1245,11 +1235,9 @@ robustness, **LOW** = cosmetic / QoL.
   optimum" like one that "failed its gate" (:153-178), beside a gate the
   hold passes. On the Allosaurus, whose statue falls within a second (86-91
   steps of 1000 on seeds 3042-3044, measured 2026-11-26), the comparison is
-  vacuous. Advisory only: no gate, verdict or checkpoint choice reads it. Fix:
-  have the reader take the stage and refuse a record of another stage, so
-  every node but the one measured skips the watch and the line; compare on the
-  same seed stream with a tolerance, and on a hold the statue passes by
-  design report "statue-level (expected)" instead of a failure.
+  vacuous. The warning has no effect on verdicts or checkpoint selection.
+  Compare on the same seed stream with a tolerance and label expected
+  statue-level Hold performance accordingly.
   (2026-11 notebook review:
   baseline-watch-uses-stance-statue-for-every-node,
   stage1-baseline-on-all-nodes,
@@ -2663,8 +2651,9 @@ robustness, **LOW** = cosmetic / QoL.
   results-layout-cannot-publish-trunked-chain)
 - **Resolved.** The results CSV records `stage_passed`. The training summary
   lists the recorded failure reasons and links to the stage evidence.
-- **Resolved.** Recovery verdicts, stage summaries and results exports
+- **Resolved.** Recovery verdicts, stage summaries and both results CSVs
   include the success bound and the weakest [paired lower bound](RESULT_BUNDLES.md#paired-binary-outcomes).
+  Interrupted CLI stages leave `stage_passed` blank until judged.
   The gate progress figure shows training screens. It does not display
   the held-out recovery panel.
 - **LOW** — **user-facing text names a node by its legacy stage number, which

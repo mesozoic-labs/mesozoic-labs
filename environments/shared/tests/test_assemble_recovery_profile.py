@@ -131,7 +131,9 @@ EDITED_SINCE_MEASUREMENT = {
     # truncated. Neither physics nor the safe-set and dwell rules changed. The archived rows predate
     # explicit terminal flags and remain calibration inputs only, insufficient for a new certificate.
     # Quiet and live checks now share posture samples and thresholds. The calibrated SI units are unchanged.
-    "environments/shared/recovery_evaluation.py": "ca2ade7eebb69271b5480cf19d86491e97ecbe670d78866d9be5348a7b132a18",
+    # Report failed posture checks and optionally record motion from the same steps. Calibration
+    # leaves recording off. The safe inequalities, push schedule and dwell rule are unchanged.
+    "environments/shared/recovery_evaluation.py": "38335eb03d720443ed60804225c409dec95a833037b749570aa5807076046745",
     # The 100 Hz Hold baseline changed only the curriculum collapse reference and the
     # comments documenting the measurement and why the collapse floor remains unset.
     # Recover inherits the environment except for the two Hold-only effort and authority settings.

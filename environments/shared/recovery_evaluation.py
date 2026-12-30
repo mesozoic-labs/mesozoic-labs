@@ -29,6 +29,7 @@ import numpy as np
 from .curriculum.recovery_gate import episode_recovery_success, per_push_recovery
 from .episode_outcome import survived_horizon
 from .file_io import atomic_write_csv
+from .model_id import ModelId
 from .run_layout import StageLayout, recovery_filename
 
 #: Provisional safe-set thresholds (plan §6 / P3).  Recorded per evidence
@@ -156,6 +157,7 @@ class RecoveryPanelEvidence:
     safe_set: dict[str, float]
     schedules: dict[int, tuple[ScheduledPush, ...]] = field(default_factory=dict)
     binding: RecoveryBinding | None = None
+    telemetry: tuple[dict[str, Any], ...] = field(default=(), compare=False, repr=False)
 
     def successes_by_seed(self) -> dict[int, bool]:
         return {record.panel_seed: record.success for record in self.episodes}
@@ -252,15 +254,21 @@ def quiet_posture_thresholds(
     return reference, p999, safe
 
 
+def posture_violations(sample: Any, safe_set: Mapping[str, float], height_target: float) -> tuple[str, ...]:
+    """Identify failed criteria, including non-finite readings that cannot satisfy their bound."""
+    height, tilt, speed, min_force = sample
+    checks = (
+        ("height", abs(height - height_target) <= safe_set["height_error_max_m"]),
+        ("tilt", tilt <= safe_set["tilt_max_rad"]),
+        ("speed", speed <= safe_set["planar_speed_max_mps"]),
+        ("support", min_force >= safe_set["min_foot_force_n"]),
+    )
+    return tuple(name for name, passed in checks if not passed)
+
+
 def safe_posture(sample: Any, safe_set: Mapping[str, float], height_target: float) -> bool:
     """One posture predicate for both live trajectories and recorded calibration traces."""
-    height, tilt, speed, min_force = sample
-    return bool(
-        abs(height - height_target) <= safe_set["height_error_max_m"]
-        and tilt <= safe_set["tilt_max_rad"]
-        and speed <= safe_set["planar_speed_max_mps"]
-        and min_force >= safe_set["min_foot_force_n"]
-    )
+    return not posture_violations(sample, safe_set, height_target)
 
 
 def _safe_step(env: Any, safe_set: dict[str, float], height_target: float) -> bool:
@@ -363,6 +371,7 @@ def roll_recovery_panel(
     dwell_steps: int,
     safe_set: "dict[str, float] | None" = None,
     height_reference: "float | None" = None,
+    telemetry_model: ModelId | None = None,
 ) -> RecoveryPanelEvidence:
     """Roll one controller over the seeded pushed panel and judge every shove.
 
@@ -381,6 +390,15 @@ def roll_recovery_panel(
     schedules: dict[int, tuple[ScheduledPush, ...]] = {}
     horizon = int(env.max_episode_steps)
 
+    recorder = None
+    telemetry: list[dict[str, Any]] = []
+    if telemetry_model is not None:
+        from .gait.morphology import Morphology
+        from .gait.recorder import SubstepContactRecorder
+        from .recovery_telemetry import RecoveryTrace
+
+        recorder = SubstepContactRecorder(env, Morphology.from_env(env, telemetry_model))
+
     for index in range(episodes):
         panel_seed = seed + index
         obs, _ = env.reset(seed=panel_seed)
@@ -389,13 +407,32 @@ def roll_recovery_panel(
 
         safe_mask: list[bool] = []
         total_reward = 0.0
-        while True:
-            action = np.asarray(predict(obs), dtype=np.float64).ravel()
-            obs, reward, terminated, truncated, _info = env.step(action)
-            total_reward += float(reward)
-            safe_mask.append(_safe_step(env, active_safe_set, height_target))
-            if terminated or truncated:
-                break
+        trace = None
+        if recorder is not None:
+            trace = RecoveryTrace(
+                env,
+                safe_set=active_safe_set,
+                height_reference=height_target,
+                t_recover_steps=t_recover_steps,
+                dwell_steps=dwell_steps,
+            )
+            recorder.attach()
+        try:
+            while True:
+                action = np.asarray(predict(obs), dtype=np.float64).ravel()
+                obs, reward, terminated, truncated, _info = env.step(action)
+                total_reward += float(reward)
+                if trace is not None and recorder is not None:
+                    recorder.end_step(action, reward)
+                    trace.capture(env)
+                    safe_mask.append(not trace.samples[-1].violations)
+                else:
+                    safe_mask.append(_safe_step(env, active_safe_set, height_target))
+                if terminated or truncated:
+                    break
+        finally:
+            if recorder is not None:
+                recorder.detach()
         episode, shoves = judge_recovery_episode(
             controller_id=controller_id,
             episode=index + 1,
@@ -410,6 +447,12 @@ def roll_recovery_panel(
             t_recover_steps=t_recover_steps,
             dwell_steps=dwell_steps,
         )
+        if trace is not None and recorder is not None:
+            floor = recorder.end_episode(terminated=episode.terminated, truncated=episode.truncated)
+            for row in trace.rows(floor):
+                telemetry.append(
+                    dict(controller_id=controller_id, panel_seed=panel_seed, episode=episode.episode, **row)
+                )
         episode_records.append(episode)
         shove_records.extend(shoves)
     return RecoveryPanelEvidence(
@@ -418,6 +461,7 @@ def roll_recovery_panel(
         shoves=tuple(shove_records),
         safe_set=active_safe_set,
         schedules=schedules,
+        telemetry=tuple(telemetry),
     )
 
 
@@ -434,5 +478,13 @@ def write_recovery_evidence(stage_dir: "str | Path", evidence: RecoveryPanelEvid
         path = evaluation / recovery_filename(name, evidence.controller_id)
         paths[name] = atomic_write_csv(
             path, [*fields.__dataclass_fields__, *binding], [{**asdict(row), **binding} for row in rows]
+        )
+    if evidence.telemetry:
+        # A fall before the first scheduled push leaves the physical fields blank.
+        fields_seen = dict.fromkeys(key for row in evidence.telemetry for key in row)
+        paths["events"] = atomic_write_csv(
+            evaluation / recovery_filename("events", evidence.controller_id),
+            [*fields_seen, *binding],
+            ({**row, **binding} for row in evidence.telemetry),
         )
     return paths

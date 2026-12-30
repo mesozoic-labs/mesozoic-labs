@@ -90,7 +90,7 @@ STEP_GATE_ALLOWLIST: dict[str, dict[str, dict[str, int]]] = {
     },
     "compsognathus_longipes/anatomical": {
         "hold": {"reward_stance_width": 200},
-        "recover": {"reward_stance_width": 400},
+        "recover": {"reward_stance_width": 100},
         "locomote": {"reward_stance_width": 200},
         "follow_direction": {"reward_stance_width": 200},
     },

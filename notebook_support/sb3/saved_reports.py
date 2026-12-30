@@ -97,7 +97,10 @@ def _saved_files(paths: Iterable[Path]) -> tuple[Path, ...]:
 
 def _stage_charts(reports: Path) -> list[Path]:
     figures = _artifact(reports / FIGURES_DIRNAME)
-    charts = [figures / name for name in ("training_curves.png", "gate_progress.png", "command_tracking.png")]
+    charts = [
+        figures / name
+        for name in ("training_curves.png", "gate_progress.png", "command_tracking.png", "recovery_panel.png")
+    ]
     charts.extend(figures / TRAINING_HISTORY_DIRNAME / name for name in SATURATION_FIGURES)
     return charts
 

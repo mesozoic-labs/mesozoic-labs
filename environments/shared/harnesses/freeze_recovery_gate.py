@@ -33,12 +33,13 @@ Example from the repository root::
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import io
 import json
 import logging
 import pickle
 import zipfile
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Mapping, Sequence
 
@@ -53,6 +54,7 @@ from environments.shared.constants import (
 from environments.shared.curriculum.gate_resolver import (
     GateResolutionError,
     build_gate_resolution,
+    recovery_gate_ceiling,
     require_gate_resolution,
     validate_current_recovery_judge,
     write_gate_resolution,
@@ -347,6 +349,7 @@ def _roll_frozen_judge_panel(
     episodes: int,
     seed: int,
     calibration: RecoveryCalibration,
+    telemetry_model: ModelId | None = None,
 ) -> RecoveryPanelEvidence:
     """The same calibrated clock, posture bounds and height for nulls, candidates and the certified pair."""
     thresholds = calibration.thresholds
@@ -360,6 +363,7 @@ def _roll_frozen_judge_panel(
         dwell_steps=thresholds.dwell_steps,
         safe_set=calibration.safe_set,
         height_reference=calibration.height_reference_m,
+        telemetry_model=telemetry_model,
     )
     _require_judged_pushes(evidence)
     return evidence
@@ -498,7 +502,7 @@ def validate_recovery_resolution(
     vecnorm: str | Path | None = None,
     algorithm: str = "ppo",
 ) -> dict[str, Any]:
-    """Refuse stale or rehearsal resolutions before spending a training budget."""
+    """Refuse stale, incomplete or unattainable gates before spending a training budget."""
     if bool(policy_zip) != bool(vecnorm):
         raise ValueError("policy_zip and vecnorm must be supplied together")
     resolution, _ = _validated_recovery_resolution(stage_dir, model_id, stage)
@@ -514,6 +518,12 @@ def validate_recovery_resolution(
                 "frozen brace source differs from the hold checkpoint, VecNormalize or algorithm selected "
                 "for the warm start; re-freeze before recover training"
             )
+    ceiling = recovery_gate_ceiling(resolution)
+    if not ceiling.passed:
+        raise GateResolutionError(
+            "Recover training blocked. Even success on every frozen seed cannot pass this gate. "
+            + " | ".join(ceiling.failures)
+        )
     return resolution
 
 
@@ -553,10 +563,11 @@ def roll_policy_panel(
             ),
             calibration=calibration,
             controller_id="policy",
+            telemetry_model=model_id,
             episodes=panel_episodes,
             seed=int(procedure["panel_seed_start"]),
         )
-        return replace(evidence, binding=binding)
+        return dataclasses.replace(evidence, binding=binding)
     finally:
         env.close()
 
@@ -752,6 +763,7 @@ def freeze_recovery_gate(
     task_fingerprint = stage_task_fingerprint(model_id, stage)
     env = build_env(model_id, stage)
     null_provenance: dict[str, Any] | None = None
+    parent_panel = None
     try:
         calibration, reference = calibration_for_freeze(
             model_id, stage, stage_dir, env=env, policy_zip=policy_zip, vecnorm=vecnorm, algorithm=algorithm
@@ -795,6 +807,14 @@ def freeze_recovery_gate(
                 seed=seed,
                 calibration=calibration,
             )
+            # A moving Hold policy measures transfer. It is deliberately outside the
+            # null family and cannot change the gate or the checkpoint selection.
+            try:
+                parent_panel = _roll_frozen_judge_panel(
+                    env, predict, controller_id="hold", episodes=episodes, seed=seed, calibration=calibration
+                )
+            except Exception:
+                logger.warning("Skipping the optional moving Hold comparison. Both frozen controls ran.", exc_info=True)
     finally:
         env.close()
 
@@ -827,6 +847,12 @@ def freeze_recovery_gate(
             )
     for evidence in null_evidence.values():
         write_recovery_evidence(stage_dir, evidence)
+    if parent_panel is not None:
+        source = loaded["null_provenance"]["brace"]
+        binding = RecoveryBinding.from_resolution(
+            loaded, checkpoint_sha256=source["checkpoint_sha256"], normalization_sha256=source["vecnormalize_sha256"]
+        )
+        write_recovery_evidence(stage_dir, dataclasses.replace(parent_panel, binding=binding))
     return FrozenGateResolution(
         path=path,
         resolution=resolution,
@@ -879,6 +905,14 @@ def summarize(result: FrozenGateResolution) -> str:
             f"min_eval_episodes {spec['min_eval_episodes']}. Re-run with the full panel before any "
             "gate consumes this file."
         )
+    elif "brace" in manifest:
+        ceiling = recovery_gate_ceiling(resolution)
+        lines.append(
+            f"  Best possible lower bounds with every episode successful: success {ceiling.success_lcb:.4f}, "
+            f"paired gain {ceiling.paired_delta_lcb:.4f}"
+        )
+        if not ceiling.passed:
+            warnings.append("UNATTAINABLE GATE. Training blocked. " + " | ".join(ceiling.failures))
     for warning in warnings:
         lines.append("")
         lines.extend(f"  !! {line}" for line in _wrap(warning))

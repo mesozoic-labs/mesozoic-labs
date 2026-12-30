@@ -233,20 +233,19 @@ use the original optimizer settings with the same 11M allowance and seeds.
 
 ## Recovery and qualification limits
 
-This recipe review originally covered stance → locomotion → target reaching.
-The subsequent [recovery extension](RECOVERY_CALIBRATION.md) adds an opt-in
-push-recovery pilot with a separate physical calibration. Bilateral support
-remains a diagnostic: the shared stance gate sets no minimum bilateral duty.
-Passing therefore does not establish sustained two-foot loading, disturbance
-recovery, or a moving gait.
+This review originally covered stance → locomotion → target reaching. The
+current curriculum requires **Hold → Recover → Locomote → Follow Direction**.
+[Recover](RECOVERY_CALIBRATION.md) tests the response to horizontal pushes
+after a policy has passed quiet Hold. Only a certified Recover checkpoint
+can initialize Locomote.
 
-The recovery extension implements reproducible, physically scaled
-perturbations; seeded evaluation panels; a measured zero-action/held-action
-comparison; and a physical recovery judge measured separately on each variant.
-It uses the shared task/provenance and frozen gate machinery, while learned
-policy qualification remains outstanding and recovery remains non-advancing.
-Copying Tyrannosaurus rex's shove forces or declaring a recovery stage alone
-would not supply that evidence. The robot's head and tail remain fixed and unpowered.
+Each model has its own force calibration, posture limits and control rate.
+The selected policy must reach the full episode horizon and recover from
+every judged push for an episode to count as successful. Qualification
+also requires improvement over both zero action and a constant command
+derived from the Hold checkpoint. Fixed-command calibration alone cannot
+establish that a learned policy meets these requirements. The robot's head
+and tail remain fixed and unpowered.
 
 ## Original September 8 optimizer validation
 

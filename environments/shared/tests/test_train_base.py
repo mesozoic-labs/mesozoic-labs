@@ -1409,6 +1409,24 @@ class TestFollowDirectionCurriculum(_MockCurriculum):
         if failed:
             assert f"Stopping curriculum at {last}. Gate failed:" in caplog.text
 
+    def test_interrupted_recover_is_unjudged_in_the_cli_csv(self, tmp_path, monkeypatch, caplog, panels):
+        import csv
+
+        record = self._run(
+            VELOCIRAPTOR_MONGOLIENSIS,
+            tmp_path,
+            monkeypatch,
+            caplog,
+            learn_side_effect=[None, KeyboardInterrupt],
+            write_csv=True,
+        )
+        assert [v["stage_id"] for v in record["verdicts"]] == ["hold"]
+        with (tmp_path / "curriculum_results.csv").open(newline="", encoding="utf-8") as stream:
+            hold, recover = csv.DictReader(stream)
+        assert hold["stage_passed"] == "True"
+        assert recover["stage"] == "recover" and recover["stage_passed"] == ""
+        assert not recover.get("recovery_success_lcb")
+
     def test_recover_verdict_write_failure_stops_before_locomote(self, tmp_path, monkeypatch, caplog, panels):
         attempts = []
 

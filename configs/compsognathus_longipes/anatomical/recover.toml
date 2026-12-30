@@ -1,19 +1,20 @@
-# Opt-in SB3 push-recovery pilot, warm-started from a passing hold policy.
+# SB3 push recovery, warm-started from a passing Hold policy.
 # Disturbance and physical judge are calibrated against fixed-command PD
 # controls. Qualification targets are pre-registered, not measured RL results.
-# This stage does not automatically feed a checkpoint to the locomote stage.
+# A certified Recover checkpoint is required to start Locomote.
 # [stage], [env], [ppo] and [sac] extend hold.toml's through the `extends`
 # key. Recalibrate after a change to inherited environment settings.
 extends = { stage = "hold", tables = ["stage", "env", "ppo", "sac"] }
 
 [stage]
 name = "recover"
-description = "Pilot: recover an upright stance after calibrated horizontal pushes"
+description = "Recover an upright stance after calibrated horizontal pushes"
 
 [env]
-# Preserve the 20 s push trial and 4 s width reference at 100 Hz.
+# Keep the 20 s trial. Capture the width after the quiet calibration's
+# 1 s settle, before the earliest possible shove at 1.75 s.
 max_episode_steps = 2000
-stance_width_settle_steps = 400
+stance_width_settle_steps = 100
 # Fixed-command measurement and selection evidence in RECOVERY_CALIBRATION.md.
 perturbation_capture_velocity_multiple = 1.2
 perturbation_interval = 2.0
