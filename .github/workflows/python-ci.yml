@@ -505,6 +505,7 @@ jobs:
             environments/shared/tests/test_gait_vec_path.py \
             environments/shared/tests/test_gate_progress_resume.py \
             environments/shared/tests/test_heading_free_checkpoints.py \
+            environments/shared/tests/test_hub_inference.py \
             environments/shared/tests/test_kinematic_measurements.py \
             environments/shared/tests/test_marine_training_ppo.py \
             environments/shared/tests/test_mirror_kl_ppo.py \

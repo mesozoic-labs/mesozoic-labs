@@ -1,6 +1,7 @@
-"""Plan or submit one anatomical PPO behavior. Deployment values come from the operator's shell."""
+"""Plan or submit anatomical PPO behaviors. Deployment values come from the operator's shell."""
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -10,6 +11,8 @@ from dataclasses import dataclass
 
 from environments.shared.constants import PUBLICATION_PANEL_EPISODES
 from environments.shared.seed_plan import paired_panel_seeds, validate_panel_seeds
+from environments.shared.species_names import require_model_id
+from environments.shared.stage_manifest import load_stage_manifest
 from notebook_support.sb3 import marine_training
 from notebook_support.sb3.cli import add_behavior_argument, add_interval_arguments, add_swimmer_arguments
 from notebook_support.sb3.session import TrainingConfig
@@ -214,18 +217,18 @@ def _option(spec, flag):
     return command[command.index(flag) + 1] if flag in command else None
 
 
-def replacement(deploy, previous, *, timeout_hours=None):
+def _existing_job(deploy, previous, *, watch=False, timeout_hours=None):
     # A deterministic next ID lets Batch reject two replacements of the same job.
     if not re.fullmatch(r"meso-[0-9a-f]{20}-[0-9]{1,6}", previous):
         raise ValueError("Use the Batch job ID returned by this launcher")
     run_id, attempt = previous.rsplit("-", 1)
     old = json.loads(deploy.gcloud("describe", previous))
-    if old["status"]["state"] not in {"FAILED", "CANCELLED"}:
+    if not watch and old["status"]["state"] not in {"FAILED", "CANCELLED"}:
         raise ValueError("Resume only a failed or cancelled job")
     labels = old["labels"]
     task = old["taskGroups"][0]["taskSpec"]
     container = task["runnables"][0]["container"]
-    if "--final-only" in container["commands"]:
+    if not watch and "--final-only" in container["commands"]:
         raise ValueError("A final-only job has no recovery checkpoints")
     if (
         labels["run"] != run_id
@@ -245,16 +248,63 @@ def replacement(deploy, previous, *, timeout_hours=None):
         swimmer_options=_swimmer_options(old),
         checkpoint_every=_option(old, "--checkpoint-every"),
         eval_freq=_option(old, "--eval-freq"),
-        resume=True,
+        resume=not watch or "--resume" in container["commands"],
+        final_only="--final-only" in container["commands"],
         timeout_hours=inherited_hours(task["maxRunDuration"]) if timeout_hours is None else timeout_hours,
     )
     variables = task["runnables"][0].get("environment", {}).get("variables", {})
     if campaign.KEY in variables:
         campaign.install(spec, variables[campaign.KEY])
     expected = _commands(spec)
-    if container["entrypoint"] != "python" or container["commands"] not in (expected, expected[:-1]):
+    allowed = (expected,) if watch else (expected, expected[:-1])
+    if container["entrypoint"] != "python" or container["commands"] not in allowed:
         raise ValueError("Previous worker command does not match its recipe")
-    return f"{run_id}-{int(attempt) + 1}", spec
+    return (previous if watch else f"{run_id}-{int(attempt) + 1}"), spec
+
+
+def replacement(deploy, previous, *, timeout_hours=None):
+    return _existing_job(deploy, previous, timeout_hours=timeout_hours)
+
+
+def progression(deploy, job_id, spec, through, *, watch=False):
+    """Preflight every proposed child before submitting any billable job."""
+    labels = spec["labels"]
+    species, seed = labels["species"], _seed(labels)
+    task = spec["taskGroups"][0]["taskSpec"]
+    if (
+        not deploy.bucket
+        or labels["kind"] != "certify"
+        or not isinstance(seed, int)
+        or campaign.KEY in task["runnables"][0]["environment"]["variables"]
+    ):
+        raise ValueError("--advance-through requires a single land certification seed in GCS outside a Hold campaign")
+    end, _ = normalize(species, through)
+    manifest = load_stage_manifest(require_model_id(species, "anatomical"))
+    chain = [node.id for node in manifest.chain_for(end)]
+    if labels["behavior"] not in (chain if watch else chain[:-1]):
+        raise ValueError("--advance-through must name a later behavior in the same chain")
+
+    jobs = [(job_id, spec)]
+    parent = labels["run"]
+    for behavior in chain[chain.index(labels["behavior"]) + 1 :]:
+        # Retries or concurrent watchers derive the same child, even after a replacement attempt.
+        run_id = "meso-" + hashlib.sha256(f"{parent}/{behavior}".encode()).hexdigest()[:20]
+        child = job(
+            deploy,
+            species,
+            seed,
+            "certify",
+            run_id,
+            behavior=behavior,
+            trunk_from=parent,
+            final_only="--final-only" in _commands(spec),
+            checkpoint_every=_option(spec, "--checkpoint-every"),
+            eval_freq=_option(spec, "--eval-freq"),
+            timeout_hours=inherited_hours(task["maxRunDuration"]),
+        )
+        jobs.append((run_id + "-0", child))
+        parent = run_id
+    return jobs
 
 
 def main():
@@ -278,7 +328,12 @@ def main():
         action="store_true",
         help="Upload only the finished run to GCS. Interrupted runs cannot resume.",
     )
-    parser.add_argument("--resume", metavar="JOB_ID")
+    prior = parser.add_mutually_exclusive_group()
+    prior.add_argument("--resume", metavar="JOB_ID")
+    prior.add_argument("--watch", metavar="JOB_ID", help="Reattach --advance-through to a submitted job")
+    parser.add_argument(
+        "--advance-through", metavar="BEHAVIOR", help="Watch GCS certification and submit through this behavior"
+    )
     parser.add_argument("--timeout-hours", type=int, help="Override this attempt’s task limit in whole hours")
     parser.add_argument("--saved-steps", type=int, help="Preview a swimmer resume from this verified job-relative step")
     parser.add_argument("--submit", action="store_true", help="Submit to Batch. Otherwise only print the plan.")
@@ -302,7 +357,17 @@ def main():
         parser.error("Resume uses the settings of the original job")
     if args.saved_steps is not None and (not args.resume or args.submit):
         parser.error("--saved-steps is for a resume preview only")
-    if not args.resume and not args.species:
+    if args.watch is not None and (
+        not args.watch
+        or args.advance_through is None
+        or args.timeout_hours is not None
+        or args.campaign
+        or args.quick_test
+        or args.final_only
+        or any(value is not None for value in controls)
+    ):
+        parser.error("Use --watch with --advance-through and the settings of the original job")
+    if not args.resume and not args.watch and not args.species:
         parser.error("Select a species or use --resume")
     try:
         deploy = Deployment(
@@ -312,7 +377,9 @@ def main():
             version=os.getenv("SECRET_VERSION"),
             bucket=os.getenv("GCS_BUCKET"),
         )
-        if args.resume:
+        if args.watch:
+            job_id, spec = _existing_job(deploy, args.watch, watch=True)
+        elif args.resume:
             job_id, spec = replacement(deploy, args.resume, timeout_hours=args.timeout_hours)
         else:
             run_id = "meso-" + secrets.token_hex(10)
@@ -336,6 +403,8 @@ def main():
             )
             if args.campaign:
                 campaign.bind(args.campaign, spec, deploy.digest, args.seeds or [seed])
+        if args.advance_through is not None:
+            jobs = progression(deploy, job_id, spec, args.advance_through, watch=bool(args.watch))
     except (IndexError, KeyError, ValueError, OSError) as exc:
         parser.error(f"Missing or invalid deployment setting or job metadata: {exc}")
     labels = spec["labels"]
@@ -372,11 +441,25 @@ def main():
         evaluation = f"{config.eval_freq:,}" if config.eval_freq else "stage default"
         print(f"Checkpoint interval {config.checkpoint_interval:,} · evaluation interval {evaluation}")
     backend = "Cloud Storage" if deploy.bucket else "Google Drive"
-    uploads = "final files only (no resume)" if args.final_only else "recovery checkpoints and final files"
+    uploads = (
+        "final files only (no resume)" if "--final-only" in _commands(spec) else "recovery checkpoints and final files"
+    )
     print(f"{backend} · {uploads}")
     if (trunk := _option(spec, "--trunk-from")) is not None:
         print(f"Prerequisite run: {trunk or 'reuse disabled'}")
-    if args.submit:
+    if args.advance_through is not None:
+        chain = " → ".join(item["labels"]["behavior"] for _, item in jobs)
+        print(f"Watch {chain} · up to {len(jobs) - bool(args.watch)} new jobs · {hours}-hour limit each", flush=True)
+        if args.submit:
+            from .advance import run
+
+            try:
+                run(deploy, jobs, watch=bool(args.watch))
+            except (ValueError, OSError, IndexError, KeyError, subprocess.CalledProcessError) as exc:
+                parser.exit(1, f"Progression stopped: {exc}\n")
+        else:
+            print("Preview only. Add --submit and keep the operator process running.")
+    elif args.submit:
         deploy.gcloud("submit", job_id, "--config=-", data=json.dumps(spec))
         print("Submitted. Check the job status in Batch.")
     else:

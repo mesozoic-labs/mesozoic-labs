@@ -399,6 +399,59 @@ has appeared. It continues the interrupted stage and preserves the original
 target. Publishing a sealed result again after a transfer failure needs no
 parent download.
 
+[Publish a behavior to Hugging Face](../../docs/MODEL_HUB.md#publish-from-google-cloud-storage)
+from one or more archived run IDs after training. Include all the compatible
+training seeds you want to share. The first run supplies the default policy.
+
+### Advance after each certified behavior
+
+Use `--advance-through` for **one full land seed in Cloud Storage**. Choose the
+last behavior you want to pay for. For example, preview up to four jobs or
+train just Recover and Locomote from an existing Hold.
+
+```sh
+python -m deploy.batch.launch velociraptor_mongoliensis --seed 42 --advance-through follow_direction
+python -m deploy.batch.launch velociraptor_mongoliensis --behavior recover \
+  --trunk-from "$HOLD_RUN_ID" --advance-through locomote
+```
+
+Add `--submit` to start. Run the launcher on a persistent operator machine
+with the checkout used for the image, the training dependencies and
+`deploy/batch/requirements.txt`. It needs the usual Batch submission and
+describe permissions through gcloud, plus Application Default Credentials
+with read and list access to the GCS archives. Workers need no new permissions.
+Keep the operator process running. It polls Batch once a minute and stops
+watching a job after its task limit plus 24 hours for queueing. Closing it
+leaves the current job running and prevents new submissions by that process.
+
+The launcher previews the manifest chain and validates every job before the
+first submission. Each job uses the same image, seed, save and evaluation
+intervals, `--final-only` setting and per-job `--timeout-hours`. It waits for
+Batch success and a complete published bundle certifying the requested
+behavior. It checks the GCS inventory, summary, gate records and selected
+policy and normalization hashes. The next job receives that exact run ID as
+`--trunk-from` and verifies the checkpoint bytes and lineage before training.
+A single certified seed can advance while replication is provisional. A
+missed gate, missing archive or failed verification stops the sequence,
+including at the final behavior. No Hugging Face account or upload is involved.
+Packed seeds, frozen Hold campaigns, quick tests, swimmers and Drive runs
+remain separate workflows.
+
+To reattach, use the last **Batch job ID** printed by the launcher. A preview
+reads that job's settings but submits nothing.
+
+```sh
+python -m deploy.batch.launch --watch "$JOB_ID" --advance-through follow_direction --submit
+```
+
+If the launcher stopped before submitting that job, reattach to its published
+parent. Child job IDs are deterministic. Concurrent watchers can follow the
+same matching job even if Batch rejects a duplicate submission. Keep the
+Batch records until the chain is finished. For a failed or cancelled task
+with a recovery snapshot, use [resume](#submit-one-batch-job) with
+`--advance-through` to continue the remaining stages. A failed gate requires
+a fresh training run.
+
 ## Use a Colab run as a prerequisite
 
 Export each trusted Colab prerequisite once. The worker reads the ZIP and

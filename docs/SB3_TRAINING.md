@@ -71,6 +71,9 @@ The standalone `train`, `curriculum` and `eval` commands remain available
 for stage-level experiments, custom output paths and TOML overrides.
 Use `run` for the notebook's managed layout, publication and report verification.
 
+Use a [certified Hub download](MODEL_HUB.md#select-a-seed-and-train-the-next-behavior)
+as an absolute `--trunk-from` path to start from another team's checkpoint.
+
 ### Train the full land curriculum locally
 
 ```bash

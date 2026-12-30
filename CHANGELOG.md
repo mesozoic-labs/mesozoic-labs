@@ -196,6 +196,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- [Hugging Face releases](docs/MODEL_HUB.md) for certified PPO and SAC runs.
+  Publish one or more training seeds, load a pinned policy with its normalization
+  statistics, or restore its required parents for the next behavior.
+- [Batch progression](deploy/batch/README.md#advance-after-each-certified-behavior)
+  for a single anatomical PPO seed on Cloud Storage. Preview with
+  `--advance-through`, submit with `--submit` and reattach with `--watch`.
+
 - [Colab CLI launcher](deploy/colab/README.md) for multispecies SB3 notebook
   campaigns. Preview a queue offline, check live progress, and explicitly
   continue interrupted PPO runs from their Drive checkpoints. Track detached
