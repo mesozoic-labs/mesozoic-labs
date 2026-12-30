@@ -422,10 +422,7 @@ def main(species_cfg):
     # -- curriculum ----------------------------------------------------
     cur_parser = subparsers.add_parser(
         "curriculum",
-        help="Run the automated end-to-end curriculum to a target behavior (--target; default: the last "
-        "advancing stage), walking the target's chain in manifest order; each node "
-        "warm-starts from its manifest parent (warm_start_from) and a node whose parent has no certified "
-        "checkpoint stops the curriculum. Use `run --behavior recover` for the separate recovery branch.",
+        help="Train Hold → Recover → Locomote → Follow Direction, stopping if a required stage fails its gate.",
     )
     cur_parser.add_argument(
         "--target",
@@ -433,15 +430,9 @@ def main(species_cfg):
         default=None,
         metavar="BEHAVIOR",
         help=(
-            "The behavior this run certifies: a recipe label ('hold', 'locomote', 'follow') or a "
-            "deliverable's stage id ('follow_direction'), resolved as the notebook's BEHAVIOR knob resolves them, or a "
-            "legacy number (2), resolved as --stage resolves it. The run walks the target's chain of "
-            "stages and stops there, so `--target locomote` certifies a locomote-only run and `--target hold` a "
-            "hold-only one ('stance', the hold label until decision D-D82, and 'stand', until D-D38, are "
-            "refused naming 'hold'; 'hunt', removed with the hunt nodes by decision D-D59, is refused "
-            "naming 'locomote'). Default: the last advancing stage (the whole ladder, which ends at locomote). "
-            "Use --target follow to continue locomote into changing planar commands. A chain through recover "
-            "or one that skips a ladder stage is refused here. Use run --behavior recover for recovery."
+            "Stop after this behavior. Choose hold, recover, locomote, follow or follow_direction (default). "
+            "Legacy numbers 1 and 2 still mean hold and locomote. Each stage starts from its certified parent. "
+            "For example, --target locomote runs hold, recover and locomote."
         ),
     )
     _training_options(cur_parser, output="Run")
@@ -464,7 +455,7 @@ def main(species_cfg):
             "judged before that digest existed or under an edited threshold is refused until re-judged — plant "
             "and task hash matching the current config, each child recorded as trained from the very parent "
             "checkpoint reused before it) satisfy nodes instead of training them, root-first; the "
-            "run's target (--target; the last advancing stage by default) is always trained here. Reused records are copied "
+            "run's target (--target; follow_direction by default) is always trained here. Reused records are copied "
             "into ancestors/ and the lineage records parent_run_id; a run that itself reused a node resolves "
             "it through its ancestor records to the run that certified it (the command line and the notebook's "
             "TRUNK_FROM both follow those records)"
@@ -601,8 +592,8 @@ def main(species_cfg):
                 "is trained in this run already"
             )
         if target is not None or retrain_from is not None:
-            # D-A24 / D-A19: the target must resolve to a chain of advancing
-            # stages and --retrain-from must name a node on that chain —
+            # The target must resolve to a curriculum prefix
+            # and --retrain-from must name a node on that chain —
             # refused here, before train_curriculum creates the run
             # directory, with the same words train_curriculum would use.
             from .stage_manifest import load_stage_manifest

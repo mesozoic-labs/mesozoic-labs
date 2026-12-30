@@ -97,10 +97,20 @@ python -m environments.shared.train --species velociraptor_mongoliensis --embodi
 To change models, replace both IDs using the [model list](docs/SPECIES_NAMING.md).
 The [managed CLI](docs/SB3_TRAINING.md#run-the-same-session-from-a-terminal)
 and the notebook share training settings, checkpoints, evaluation and reports.
-Use `run --mode preflight` to check the setup before training. Select
-`--behavior locomote` after a successful hold, or `--behavior recover` for push
-recovery on any land model. The standalone `curriculum` command trains
-**Hold → Locomote** by default.
+Use `run --mode preflight` to check the setup before training. For each of the nine land
+models, run one behavior per managed session in this order.
+
+**Hold → Recover → Locomote → Follow Direction**
+
+After Hold passes, run `--behavior recover`, then `--behavior locomote`,
+then `--behavior follow_direction`. Each session looks for the previous
+stage's certified checkpoint and matching normalization statistics.
+To train the whole sequence in one local run, use the standalone curriculum.
+
+```bash
+python -m environments.shared.train --species velociraptor_mongoliensis --embodiment anatomical \
+    curriculum --algorithm ppo
+```
 
 Training stops if a required stage fails its evaluation. The tracking
 thresholds for locomotion and direction following are **provisional**. See

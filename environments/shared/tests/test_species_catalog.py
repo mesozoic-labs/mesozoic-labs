@@ -128,8 +128,8 @@ def test_catalog_derives_current_model_and_stage_facts() -> None:
 
     assert [stage["timesteps"] for stage in models[VELOCIRAPTOR_MONGOLIENSIS]["stages"]] == [
         11_000_000,
-        8_000_000,
         3_000_000,
+        8_000_000,
         3_000_000,
     ]
     # Every model's hold stage is 11M (2026-11-26). The trex 1a hold-gated
@@ -163,31 +163,31 @@ def test_catalog_derives_current_model_and_stage_facts() -> None:
         ("follow_direction", None, "follow_direction", 4),
     ]
     # The recipe DAG the committed v2 manifest declares (plan §4.1): every
-    # node is a deliverable. Recover and locomote start from hold. Follow starts from locomote.
+    # node is a deliverable. Each stage starts from its predecessor.
     assert [
         (stage["id"], stage["deliverable"], stage["warm_start_from"], stage["recipe"])
         for stage in models[TYRANNOSAURUS_REX]["stages"]
     ] == [
         ("hold", True, None, "hold"),
         ("recover", True, "hold", "recover"),
-        ("locomote", True, "hold", "locomote"),
+        ("locomote", True, "recover", "locomote"),
         ("follow_direction", True, "locomote", "follow"),
     ]
     for model_id in (VELOCIRAPTOR_MONGOLIENSIS, BRACHIOSAURUS_ALTITHORAX, DIBOTHROSUCHUS_ELAPHROS):
         stages = models[model_id]["stages"]
         assert [stage["deliverable"] for stage in stages] == [True, True, True, True]
-        assert [stage["warm_start_from"] for stage in stages] == [None, "hold", "locomote", "hold"]
-        assert [stage["recipe"] for stage in stages] == ["hold", "locomote", "follow", "recover"]
+        assert [stage["warm_start_from"] for stage in stages] == [None, "hold", "recover", "locomote"]
+        assert [stage["recipe"] for stage in stages] == ["hold", "recover", "locomote", "follow"]
     assert [stage["timesteps"] for stage in models[BRACHIOSAURUS_ALTITHORAX]["stages"]] == [
         11_000_000,
-        16_000_000,
         3_000_000,
+        16_000_000,
         3_000_000,
     ]
     assert [stage["timesteps"] for stage in models[DIBOTHROSUCHUS_ELAPHROS]["stages"]] == [
         11_000_000,
-        12_000_000,
         3_000_000,
+        12_000_000,
         3_000_000,
     ]
 
@@ -544,15 +544,13 @@ def test_catalog_exports_effective_stage_gates() -> None:
 
     for model_id, entry in models.items():
         stages_by_id = {stage["id"]: stage for stage in entry["stages"]}
+        assert list(stages_by_id) == ["hold", "recover", "locomote", "follow_direction"]
         if model_id != TYRANNOSAURUS_REX:
             if model_id.species == "compsognathus_longipes":
-                assert list(stages_by_id) == ["hold", "recover", "locomote", "follow_direction"]
                 window = 80 if model_id == COMPSOGNATHUS_LONGIPES else 40
             else:
-                assert list(stages_by_id) == ["hold", "locomote", "follow_direction", "recover"]
                 window = 50 if model_id == TRICERATOPS_HORRIDUS_ROBOT else 100
-            # The semantic recover row is published without renumbering the
-            # advancing curriculum or turning its pilot verdict into a handoff.
+            # Recover has its own gate and keeps the historical numbers intact.
             assert [stage.id for stage in load_stage_manifest(model_id).advancing_stages] == ["hold", "locomote"]
             assert [stages_by_id[stage_id]["number"] for stage_id in ("hold", "locomote")] == [1, 2]
             recovery = stages_by_id["recover"]
@@ -1076,9 +1074,10 @@ def test_a_verdict_under_the_current_gate_renders_as_a_bare_pass(tmp_path: Path,
     assert _format_verdict(stages["hold"]) == "Yes"
     assert stages["locomote"]["gate_retired"] is True
     assert _format_verdict(stages["locomote"]) == "passed retired gate (reward gate)"
-    # Hold and locomote each retain their own judged gate.
+    # Each stage retains its own judged gate.
     assert [(row["stage_key"], row["gate_kind"], row["certified"]) for row in result["deliverables"]] == [
         ("1", "hold_quality_heading/v1", True),
+        ("recover", "reward_and_length/v1", True),
         ("2", "reward_and_length/v1", True),
     ]
     assert (result["primary_deliverable"], result["target_deliverable"]) == ("2", "2")
@@ -1167,11 +1166,11 @@ def test_a_summary_without_deliverables_is_not_published_and_no_stage3_headline(
     with pytest.raises(CatalogError, match="without provenance.deliverables, so it certifies nothing"):
         _build_result_from(tmp_path, monkeypatch, bare)
     row = _build_result_from(tmp_path, monkeypatch, _tyrannosaurus_rex_historical_summary())
-    assert [deliverable["stage_key"] for deliverable in row["deliverables"]] == ["1", "2"]
+    assert [deliverable["stage_key"] for deliverable in row["deliverables"]] == ["1", "recover", "2"]
     assert (row["primary_deliverable"], row["target_deliverable"]) == ("2", "2")
     assert "stage3_success_rate" not in row
     assert "max_average_forward_velocity" not in row
-    assert [stage["id"] for stage in row["stages"]] == ["hold", "locomote"]
+    assert [stage["id"] for stage in row["stages"]] == ["hold", "recover", "locomote"]
     assert all({"recipe", "deliverable"} <= set(stage) for stage in row["stages"])
 
 
@@ -1180,7 +1179,7 @@ _SHA = "sha256:" + "a" * 64
 
 def _tyrannosaurus_rex_historical_summary() -> dict[str, Any]:
     """The complete schema-5 historical fixture (``result_bundle_helpers.HISTORICAL_SUMMARY``) filed as a T-Rex
-    summary: its hold and locomote rows and their deliverable records, under the T-Rex's identity in the summary and
+    summary: its hold, recover and locomote rows and their deliverable records, under the T-Rex's identity in the summary and
     its provenance. ``results/`` holds no summary since decision D-D59."""
     summary = _published_summary()
     summary.update(TYRANNOSAURUS_REX.record())
@@ -1198,7 +1197,7 @@ def _tyrannosaurus_rex_v5_summary(
     """The historical fixture filed as a T-Rex summary (:func:`_tyrannosaurus_rex_historical_summary`) re-cut with
     the T-Rex's current gate kinds and the given verdicts, at the writers' schema (v5; it was schema 4 until
     decision D-D33 retired it).
-    *verdicts* is keyed ``"1"`` (hold) and ``"2"`` (locomote); the committed T-Rex summary this was built on, whose
+    *verdicts* is keyed ``"1"`` (hold), ``"recover"`` and ``"2"`` (locomote); the committed T-Rex summary this was built on, whose
     stage 3 was the bite hunt, left with decision D-D59.
 
     Non-canonical provenance (historical, identifiers null), which is the
@@ -1258,21 +1257,24 @@ def _build_result_from(tmp_path: Path, monkeypatch: Any, summary: dict[str, Any]
 def test_v4_partial_summary_publishes_certified_deliverables(tmp_path: Path, monkeypatch: Any) -> None:
     """A failed-locomote run publishes its certified trunk (plan §8.5) with gate-kind headlines.
 
-    Hold certified, locomote failed: the primary is hold ("1"), the target
+    Hold and Recover certified, locomote failed: the primary is Recover, the target
     locomote stays recorded, every deliverable row carries its gate kind,
     certification, hash, replication and headline, and the hold headline
     names its statistics with null values (D-A9).
     """
-    summary = _tyrannosaurus_rex_v5_summary({"1": True, "2": False}, target="2", primary="1", bundle_status="partial")
+    summary = _tyrannosaurus_rex_v5_summary(
+        {"1": True, "recover": True, "2": False}, target="2", primary="recover", bundle_status="partial"
+    )
 
     result = _build_result_from(tmp_path, monkeypatch, summary)
 
-    assert result["primary_deliverable"] == "1"
+    assert result["primary_deliverable"] == "recover"
     assert result["target_deliverable"] == "2"
     assert [
         (row["id"], row["stage_key"], row["label"], row["recipe"], row["certified"]) for row in result["deliverables"]
     ] == [
         ("hold", "1", "1", "hold", True),
+        ("recover", "recover", "recover", "recover", True),
         ("locomote", "2", "2", "locomote", False),
     ]
     by_id = {row["id"]: row for row in result["deliverables"]}
@@ -1344,7 +1346,9 @@ def test_provisional_is_rederived_from_the_current_config(tmp_path: Path, monkey
     The recorded pair is validated (the schema refuses an inconsistent one)
     but never re-served over the current bar.
     """
-    summary = _tyrannosaurus_rex_v5_summary({"1": True, "2": True}, target="2", primary="2", bundle_status="complete")
+    summary = _tyrannosaurus_rex_v5_summary(
+        {"1": True, "recover": True, "2": True}, target="2", primary="2", bundle_status="complete"
+    )
     stance = summary["provenance"]["deliverables"]["1"]
     stance.update({"certification_seeds": 1, "provisional": False})
 
@@ -1404,7 +1408,9 @@ def test_v4_headline_reads_the_statistic_the_summary_records(
     ladder projection that carries only the fixed ladder columns: Phase
     B's export must surface without a second catalog edit.
     """
-    summary = _tyrannosaurus_rex_v5_summary({"1": True, "2": True}, target="2", primary="2", bundle_status="complete")
+    summary = _tyrannosaurus_rex_v5_summary(
+        {"1": True, "recover": True, "2": True}, target="2", primary="2", bundle_status="complete"
+    )
     summary["stages"]["1"]["gate_kind"] = gate_kind
     summary["provenance"]["deliverables"]["1"]["gate_kind"] = gate_kind
     summary["stages"]["1"].update(statistics)
@@ -1424,54 +1430,66 @@ def test_v4_summary_whose_primary_is_spelled_by_id_over_numeric_keys_is_rejected
     """A primary that names a stage by id while the deliverables are keyed by number fails closed.
 
     The primary is a KEY of provenance.deliverables; "locomote" over a map
-    keyed "1", "2" resolves to a stage but matches no key.  The shared
+    keyed "1", "recover", "2" resolves to a stage but matches no key.  The shared
     validator rejects it with a message naming the keys (a CatalogError
     here, never a bare StopIteration escaping ``python -m ...species_catalog``).
     """
     summary = _tyrannosaurus_rex_v5_summary(
-        {"1": True, "2": True}, target="2", primary="locomote", bundle_status="complete"
+        {"1": True, "recover": True, "2": True}, target="2", primary="locomote", bundle_status="complete"
     )
-    with pytest.raises(CatalogError, match=r"'locomote', which is not a key of provenance.deliverables \['1', '2'\]"):
+    with pytest.raises(
+        CatalogError, match=r"'locomote', which is not a key of provenance.deliverables \['1', '2', 'recover'\]"
+    ):
         _build_result_from(tmp_path, monkeypatch, summary)
 
 
 def test_v4_summary_whose_primary_is_uncertified_is_rejected(tmp_path: Path, monkeypatch: Any) -> None:
     """The catalog never headlines a failed leaf: an uncertified primary is fatal."""
-    summary = _tyrannosaurus_rex_v5_summary({"1": True, "2": False}, target="2", primary="2", bundle_status="partial")
+    summary = _tyrannosaurus_rex_v5_summary(
+        {"1": True, "recover": True, "2": False}, target="2", primary="2", bundle_status="partial"
+    )
     with pytest.raises(CatalogError, match="not certified"):
         _build_result_from(tmp_path, monkeypatch, summary)
 
     # A certified primary that is not the one the deliverables and target
     # imply (locomote is the certified target, so hold cannot be primary).
-    summary = _tyrannosaurus_rex_v5_summary({"1": True, "2": True}, target="2", primary="1", bundle_status="complete")
+    summary = _tyrannosaurus_rex_v5_summary(
+        {"1": True, "recover": True, "2": True}, target="2", primary="1", bundle_status="complete"
+    )
     with pytest.raises(CatalogError, match="is not the one its deliverables and target"):
         _build_result_from(tmp_path, monkeypatch, summary)
 
-    summary = _tyrannosaurus_rex_v5_summary({"1": True, "2": False}, target="2", primary=None, bundle_status="partial")
+    summary = _tyrannosaurus_rex_v5_summary(
+        {"1": True, "recover": True, "2": False}, target="2", primary=None, bundle_status="partial"
+    )
     with pytest.raises(CatalogError, match="no primary deliverable"):
         _build_result_from(tmp_path, monkeypatch, summary)
 
 
 def test_v4_summary_with_unknown_deliverable_stage_is_rejected(tmp_path: Path, monkeypatch: Any) -> None:
     """A deliverable key outside the species' manifest vocabulary fails closed."""
-    summary = _tyrannosaurus_rex_v5_summary({"1": True, "2": True}, target="2", primary="2", bundle_status="complete")
+    summary = _tyrannosaurus_rex_v5_summary(
+        {"1": True, "recover": True, "2": True}, target="2", primary="2", bundle_status="complete"
+    )
     summary["provenance"]["deliverables"]["follow_direction"] = deepcopy(summary["provenance"]["deliverables"]["2"])
     with pytest.raises(CatalogError, match="follow_direction"):
         _build_result_from(tmp_path, monkeypatch, summary)
 
 
 def test_walk_only_v4_summary_is_publishable(tmp_path: Path, monkeypatch: Any) -> None:
-    """A locomote-targeted run, the whole chain since decision D-D59, publishes (plan §8.5) with no stage-3 headline."""
-    summary = _tyrannosaurus_rex_v5_summary({"1": True, "2": True}, target="2", primary="2", bundle_status="complete")
+    """A locomote-targeted run publishes (plan §8.5) with no stage-3 headline."""
+    summary = _tyrannosaurus_rex_v5_summary(
+        {"1": True, "recover": True, "2": True}, target="2", primary="2", bundle_status="complete"
+    )
 
     result = _build_result_from(tmp_path, monkeypatch, summary)
 
-    assert [row["id"] for row in result["deliverables"]] == ["hold", "locomote"]
+    assert [row["id"] for row in result["deliverables"]] == ["hold", "recover", "locomote"]
     assert all(row["certified"] for row in result["deliverables"])
     assert result["primary_deliverable"] == "2"
     assert result["target_deliverable"] == "2"
     assert "stage3_success_rate" not in result
-    assert [stage["id"] for stage in result["stages"]] == ["hold", "locomote"]
+    assert [stage["id"] for stage in result["stages"]] == ["hold", "recover", "locomote"]
 
 
 @pytest.mark.parametrize(
@@ -1617,7 +1635,7 @@ def test_deliverable_metrics_cover_every_declared_deliverable() -> None:
         assert entry["success_metrics"]
         assert all(set(metric) == {"backends", "key", "label", "definition"} for metric in entry["success_metrics"])
 
-    with pytest.raises(CatalogError, match=r"missing \['locomote', 'follow_direction', 'recover'\]"):
+    with pytest.raises(CatalogError, match=r"missing \['recover', 'locomote', 'follow_direction'\]"):
         _build_deliverable_metrics(
             VELOCIRAPTOR_MONGOLIENSIS,
             [
@@ -1837,7 +1855,7 @@ def test_readme_species_table_renders_recipe_edges() -> None:
     )
     assert "| 1 — Hold | hold (deliverable) | — |" in rendered
     assert "| recover — Recover | recover (deliverable) | 1 — Hold |" in rendered
-    assert "| 2 — Locomote | locomote (deliverable) | 1 — Hold |" in rendered
+    assert "| 2 — Locomote | locomote (deliverable) | recover — Recover |" in rendered
     # No hunt row since decision D-D59.
     assert "hunt (deliverable)" not in rendered and "| 3 — " not in rendered
     assert "**Per-deliverable success semantics:**" in rendered
@@ -1912,15 +1930,17 @@ def test_readme_results_block_renders_a_historical_summary_with_stance_labels(tm
         "### Velociraptor mongoliensis (Anatomical) (PPO · Stable-Baselines3) — 2026-03-15\n"
         "\n"
         "**Provenance:** Historical model; unverified; evaluation episode count not recorded; Stable-Baselines3 "
-        "(version not recorded). **Run total:** 14M steps; 7:33:20. "
+        "(version not recorded). **Run total:** 17M steps; 8:33:20. "
         "[Source summary](results/velociraptor_mongoliensis/anatomical/ppo/summary.json).\n"
         "\n"
         "| Stage | Peak training eval reward | Selected reward | Final forward velocity | Final course completions / eligible starts | Trained steps | Stage gate passed |\n"
         "|---|---:|---:|---:|---:|---:|---:|\n"
         "| 1 — Hold | 1964.43 | — | 0.11 m/s | — | 6M | passed retired gate (reward gate) |\n"
+        "| recover — Recover | 1900.00 | — | 0.05 m/s | — | 3M | passed retired gate (reward gate) |\n"
         "| 2 — Locomotion | 2678.68 | — | 3.47 m/s | — | 8M | passed retired gate (reward gate) |\n"
         "\n"
         "**Deliverables:** 1 — hold (certified; gate reward_and_length/v1; 1 run of 2 seeds; provisional) · "
+        "recover — recover (certified; gate reward_and_length/v1; 1 run of 1 seed) · "
         "2 — locomote (certified, primary; gate reward_and_length/v1; 1 run of 1 seed)\n"
         "\n"
         f"**Current Stable-Baselines3 catalog definition for this task label:** {walk_definition}\n"
@@ -2058,7 +2078,9 @@ def test_readme_results_render_deliverables_for_v4_summary(tmp_path: Path, monke
     """A result under the deliverable rules (schema 5; schema 4 before decision D-D33) adds one Deliverables line of
     its own, and the section beside it stays as it was."""
     catalog = build_catalog()
-    summary = _tyrannosaurus_rex_v5_summary({"1": True, "2": False}, target="2", primary="1", bundle_status="partial")
+    summary = _tyrannosaurus_rex_v5_summary(
+        {"1": True, "recover": True, "2": False}, target="2", primary="recover", bundle_status="partial"
+    )
     v4_result = _build_result_from(tmp_path, monkeypatch, summary)
     (tmp_path / "historical").mkdir()
     historical_result = _build_result_from(
@@ -2073,8 +2095,11 @@ def test_readme_results_render_deliverables_for_v4_summary(tmp_path: Path, monke
 
     assert "**Deliverables:** " in rendered
     assert (
-        "1 — hold (certified, primary; gate hold_quality_heading/v1; 1 run of 2 seeds; provisional; "
+        "1 — hold (certified; gate hold_quality_heading/v1; 1 run of 2 seeds; provisional; "
         "seeds clean at all six headings LCB95 not recorded; seeds clean at all six headings not recorded) · "
+        "recover — recover (certified, primary; gate recover_quality/v1;"
+    ) in rendered
+    assert (
         "2 — locomote (not certified; gate command_tracking/v1; 1 run of 1 seed; cruise episodes on the command LCB95 "
         "not recorded; stand episodes holding the stop not recorded)"
     ) in rendered
@@ -2101,7 +2126,9 @@ def test_result_rows_keep_the_keys_of_the_catalog_schema(tmp_path: Path, monkeyp
         _build_result_from(
             tmp_path,
             monkeypatch,
-            _tyrannosaurus_rex_v5_summary({"1": True, "2": False}, target="2", primary="1", bundle_status="partial"),
+            _tyrannosaurus_rex_v5_summary(
+                {"1": True, "recover": True, "2": False}, target="2", primary="recover", bundle_status="partial"
+            ),
         ),
     ]
     deliverables = [row for result in results for row in result["deliverables"]]
@@ -2157,7 +2184,9 @@ def test_a_committed_result_of_a_run_that_never_counts_is_refused(tmp_path: Path
     commit (environments/shared/run_exclusions.py), through its own call site, not only the helper."""
     from environments.shared.species_catalog import CatalogError
 
-    summary = _tyrannosaurus_rex_v5_summary({"1": True, "2": False}, target="2", primary="1", bundle_status="partial")
+    summary = _tyrannosaurus_rex_v5_summary(
+        {"1": True, "recover": True, "2": False}, target="2", primary="recover", bundle_status="partial"
+    )
     _build_result_from(tmp_path, monkeypatch, summary)
     summary["provenance"]["repository_commit"] = "1dfe2327f773007fa7fd68460dc0c53740936ff9"
     with pytest.raises(CatalogError, match="never a committed result"):

@@ -748,7 +748,7 @@ def evaluate(
                 f"{model_path!r} names stage 3 (behavior, the hunt) in its path component {hunt_component!r}; "
                 "the hunt nodes were removed by decision D-D59, so this model has no stage to evaluate it on. "
                 "Evaluate a locomote checkpoint (--stage locomote) instead; a hunt checkpoint cannot be evaluated "
-                "on the current plants (configs/plant_versions.toml note 24), so train hold afresh, then locomote."
+                "on the current plants (configs/plant_versions.toml note 24), so train hold afresh, then recover and locomote."
             )
         stage = detect_stage_from_path(model_path, model_id=species_cfg.model_id)
         logger.info("Auto-detected stage %s from filename", stage)

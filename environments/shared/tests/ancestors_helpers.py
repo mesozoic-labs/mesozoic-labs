@@ -26,6 +26,7 @@ from .reporting_helpers import make_plant_identity
 #: curriculum tests derive the same digest for stage 1 so reuse can match.
 STANCE_TASK = "sha256:" + "1" * 64
 OTHER_TASK = "sha256:" + "2" * 64
+RECOVERY_TASK = "sha256:" + "5" * 64
 LOCOMOTION_TASK = "sha256:" + "3" * 64
 JUDGED_BY = "reporting.stage_artifacts.generate_stage_artifacts"
 #: The model every trunk fixture is stamped with unless a test passes another.
@@ -206,20 +207,41 @@ def strip_gate_record(stage_dir: Path) -> Path:
 def build_chained_trunk(
     run_dir: Path, *, parent_sha256: "str | None" = None, **locomotion_overrides
 ) -> tuple[Path, str]:
-    """A hold root plus a locomote child that recorded entering from it.
+    """Build the declared trunk through Locomote and return its directory and parent digest.
 
-    Returns the locomote stage directory and the hold handoff's digest —
-    the ``parent_checkpoint_sha256`` the child recorded unless
-    *parent_sha256* overrides it (a child trained from some OTHER hold).
+    The synthetic numbered ladder uses Hold as the direct parent. The land
+    curriculum uses Recover, which must itself be initialized from Hold.
     """
-    stance_dir = build_trunk_run(run_dir)
-    stance_sha256 = sha256_file(stance_dir / "models" / "robust_best_model.zip")
-    lineage = {
-        "load_path": str(stance_dir / "models" / "robust_best_model.zip"),
-        "load_mode": "initialize_next_stage",
-        "parent_checkpoint_sha256": parent_sha256 or stance_sha256,
-        "parent_task_sha256": STANCE_TASK,
-    }
+    from environments.shared.stage_manifest import load_stage_manifest
+
+    parent_dir = build_trunk_run(run_dir)
+    parent_task = STANCE_TASK
+
+    def lineage_for(directory: Path, task: str) -> dict[str, str]:
+        path = directory / "models" / "robust_best_model.zip"
+        return {
+            "load_path": str(path),
+            "load_mode": "initialize_next_stage",
+            "parent_checkpoint_sha256": sha256_file(path),
+            "parent_task_sha256": task,
+        }
+
+    if load_stage_manifest(TYRANNOSAURUS_REX).by_id("locomote").warm_start_from == "recover":
+        parent_dir = build_trunk_run(
+            run_dir,
+            stage_dirname="02_recover",
+            stage="recover",
+            stage_id="recover",
+            task_sha256=RECOVERY_TASK,
+            curriculum=REWARD_CURRICULUM,
+            stage_result=MEASURED_RESULT,
+            lineage=lineage_for(parent_dir, parent_task),
+        )
+        parent_task = RECOVERY_TASK
+    lineage = lineage_for(parent_dir, parent_task)
+    actual_parent = lineage["parent_checkpoint_sha256"]
+    if parent_sha256 is not None:
+        lineage["parent_checkpoint_sha256"] = parent_sha256
     kwargs: dict[str, Any] = dict(
         stage_dirname="03_locomote",
         stage=2,
@@ -229,4 +251,4 @@ def build_chained_trunk(
         lineage=lineage,
     )
     kwargs.update(locomotion_overrides)
-    return build_trunk_run(run_dir, **kwargs), stance_sha256
+    return build_trunk_run(run_dir, **kwargs), actual_parent

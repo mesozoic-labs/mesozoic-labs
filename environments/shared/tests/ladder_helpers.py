@@ -1,11 +1,11 @@
 """A three-stage advancing ladder for the curriculum-mechanics tests.
 
-Since decision D-D59 removed the hunt nodes, every committed manifest ends its
-advancing ladder at the locomote stage (legacy 2). The optional follow_direction
-stage is judged after training and has no legacy number. The tests that pin how the command-line curriculum
+The land curriculum mixes numbered stages with Recover and Follow Direction,
+whose gates are judged separately. The tests that pin how the command-line curriculum
 walks a ladder (reuse of every ancestor but the target, ``--retrain-from``
 covering a node and its descendants, a handoff two nodes deep, the manager
-advanced once per node) replace that optional stage in a copy of the configs with
+advanced once per numbered node) keep Recover as an off-chain sibling of
+Locomote and replace Follow Direction in a copy of the configs with
 an advancing node, ``behavior``, legacy number 3 (the only id that
 number may carry, ``stage_manifest.LEGACY_STAGE_IDS``), warm-started from
 the locomote stage, labelled :data:`LADDER_LEAF_LABEL` and configured by a copy of
@@ -63,9 +63,11 @@ def install_three_stage_ladder(configs_root: Path, monkeypatch: pytest.MonkeyPat
         (model_dir / "locomote.toml").write_text(walk)
         (model_dir / f"{LADDER_LEAF_ID}.toml").write_text(walk)
         sections = manifest.read_text(encoding="utf-8").split("[[stages]]")
-        (leaf,) = [i for i, section in enumerate(sections) if 'id = "follow_direction"' in section]
-        sections[leaf] = _LEAF_ENTRY
-        manifest.write_text("[[stages]]".join(sections), encoding="utf-8")
+        header, hold, recover, locomote, follow = sections
+        assert 'id = "recover"' in recover and 'id = "follow_direction"' in follow
+        locomote = locomote.replace('warm_start_from = "recover"', 'warm_start_from = "hold"')
+        ladder = (header, hold, locomote, _LEAF_ENTRY, recover)
+        manifest.write_text("[[stages]]".join(ladder), encoding="utf-8")
     monkeypatch.setattr(stage_manifest_module, "_CONFIGS_DIR", configs_root)
     monkeypatch.setattr(config_module, "_CONFIGS_DIR", configs_root)
     return configs_root

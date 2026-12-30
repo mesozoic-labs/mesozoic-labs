@@ -264,10 +264,10 @@ def test_extends_inherits_the_window_unless_the_child_restates_it(tmp_path: Path
     shutil.copytree(TYRANNOSAURUS_REX.path(REPOSITORY_ROOT / "configs"), directory)
     child = directory / load_stage_manifest(TYRANNOSAURUS_REX).by_id("recover").config_file
     text = child.read_text()
-    assert 'extends = { stage = "hold", tables = ["stage", "env", "ppo"] }' in text
+    assert 'extends = { stage = "hold", tables = ["stage", "env", "ppo", "sac"] }' in text
     child.write_text(
         text.replace(
-            'extends = { stage = "hold", tables = ["stage", "env", "ppo"] }',
+            'extends = { stage = "hold", tables = ["stage", "env", "ppo", "sac"] }',
             'extends = { stage = "locomote", tables = ["commands"] }',
         )
         + "\n[commands]\ncruise_ramp_start_fraction = 1.0\ncruise_ramp_timesteps = 0\n"

@@ -3,8 +3,7 @@
 # T-Rex layout; this v2 file kept the same ids, legacy numbers, config files
 # and order for the stages it still declares (decision D-D82 later renamed the
 # ids and config files, refusing pre-rename run folders) and makes the edges the v1 reader derived
-# explicit (each node warm-starts from the previous advancing entry, so
-# recover and locomote both start from hold) so that hold, recover and
+# explicit. Locomote now starts from the certified Recover checkpoint. Hold, recover and
 # locomote publish as deliverables instead of only the behavior leaf. The behavior
 # leaf, the target_reach hunt (id "behavior", legacy number 3, recipe "hunt"),
 # was removed with every hunt node (decision D-D59). Follow starts from
@@ -34,7 +33,7 @@ deliverable = true               # recover_quality/v1, judged against a per-run 
 id = "locomote"
 config = "locomote.toml"
 legacy_number = 2
-warm_start_from = "hold"         # the previous advancing entry, as the v1 reader derived
+warm_start_from = "recover"
 recipe = "locomote"
 deliverable = true
 

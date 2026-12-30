@@ -1213,7 +1213,6 @@ def validate_captured_provenance(
         if not manifest.deliverables:
             raise ResultSchemaError(f"provenance in {result_path}: the {model_id} manifest declares no deliverable")
         # Independent branches may be appended after a longer chain.
-        # Recover starts at Hold, while Follow also requires Locomote.
         target = candidate.get("target_deliverable")
         placeholder_entry = (
             _resolve_stage_ref(target, manifest, field="provenance.target_deliverable")

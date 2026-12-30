@@ -96,16 +96,14 @@ Every model trains from the repository root through one command:
 python -m environments.shared.train --species allosaurus_fragilis --embodiment anatomical curriculum --algorithm ppo
 ```
 
-It trains hold, then locomote, each warm-started from its parent in `stages.toml` and run with the budget of its
-stage config. To reuse the certified hold of an earlier run and train only the locomote stage:
-
-```bash
-python -m environments.shared.train --species allosaurus_fragilis --embodiment anatomical \
-    curriculum --algorithm ppo --trunk-from <earlier_run_dir> --output-dir <new_run_dir>
-```
+The default curriculum trains **Hold → Recover → Locomote → Follow Direction**.
+Each stage starts from the previous stage's selected policy and matching normalization
+statistics. A failed gate stops the run. Add `--target recover` or `--target locomote`
+to stop earlier, or `--trunk-from auto` to reuse compatible passed stages in sibling runs.
 
 In [`notebooks/sb3_training.ipynb`](../../notebooks/sb3_training.ipynb), set `SPECIES = "allosaurus_fragilis"`,
-`EMBODIMENT = "anatomical"` and `BEHAVIOR` to `"hold"` or `"locomote"`. The
+`EMBODIMENT = "anatomical"` and `BEHAVIOR` to `"hold"`, `"recover"`, `"locomote"` or `"follow_direction"`.
+Run one behavior per session in that order. The
 [behavior recipes guide](https://mesozoiclabs.com/docs/training/recipes) covers stopping at a behavior, retraining a
 stage and the notebook settings; the [quick start](https://mesozoiclabs.com/docs/getting-started/quick-start) shows
 how to evaluate a checkpoint.

@@ -120,7 +120,7 @@ batch_size = 256
 gamma = 0.99                     # Keep at 0.99, not 0.995 — off-policy replay staleness amplifies bootstrapping error at high gamma
 tau = 0.005
 ent_coef = "auto"                # Auto-entropy naturally decreases exploration as locomotion is learned
-buffer_size = 1_000_000          # New buffer for Locomote. SAC checkpoints carry no Hold replay transitions.
+buffer_size = 1_000_000          # New buffer for Locomote. SAC checkpoints carry no Recover replay transitions.
 learning_starts = 10_000
 train_freq = 16                  # Collect 16 vector steps (16 × n_envs transitions) per update block.
 gradient_steps = 8
@@ -226,13 +226,9 @@ collapse_peak_warmup_timesteps = 2300000 # Evaluations before this step cannot S
 collapse_min_evals = 10                 # Backstop early-stop (EvalCollapseEarlyStopCallback): wait ~1M steps (10 evals x 100k) before it can fire.
 collapse_patience = 10                  # Require 10 consecutive raw per-eval mean drops (~1M steps at 100k; a count, kept at the 100k cadence: D-D79) so a transient dip won't abort the stage.
 collapse_drop_fraction = 0.5            # Only raw means >50% below the robust rolling-median peak count, so the normal early-locomotion dip survives.
-# warm_start_log_std is not declared: the locomote stage inherits the hold's learned action std (a warm start keeps the
-# parent's log_std; [ppo.policy_kwargs] applies only to a new model), at most about 0.10 now that the hold starts
-# there, and lower if the entropy bonus's decay to 0 lets it shrink. The velociraptor's one genuine run warm-started
-# from a std-~1 hold; the T-Rex's walking pilot 1 read STILL on 3/3 seeds from a std-0.095 parent, and its pilot 3
-# chose its reset (log_std -2.0) by scanning its trained parent's noise tolerance first. So scan the trained
-# velociraptor hold before the first locomote run (docs/NEXT_STEPS.md), and set a reset only if it lies above the
-# parent's learned std and the parent stands at it on every episode of the scan.
+# Locomote keeps Recover's learned log_std. [ppo.policy_kwargs] applies only to a new model.
+# Scan the selected Recover policy before the first Locomote run (docs/NEXT_STEPS.md).
+# Only raise exploration noise if the policy stands at the new setting in every scan episode.
 warmup_timesteps = 300000               # Increase from 100k: give critic more time to adapt to new reward landscape
 warmup_clip_range = 0.02
 warmup_ent_coef = 0.02

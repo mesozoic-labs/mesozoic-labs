@@ -336,7 +336,7 @@ def test_a_command_driven_walk_stage_is_classified_and_its_report_read(tmp_path,
 
     run_dir = _run_dir(tmp_path, model_id, run_id="20261127_120000")
     _provenance(run_dir, model_id)
-    _judged_run(run_dir, model_id, (1, 2))
+    _judged_run(run_dir, model_id, (1, "recover", 2))
     walk = stage_dirname(model_id, 2)
     (run_dir / walk / COMMAND_TRACKING_TRACE_CSV).write_text("step\n0\n", encoding="utf-8")
     (run_dir / walk / "figures").mkdir(exist_ok=True)
@@ -451,6 +451,7 @@ def test_every_file_the_generation_tests_write_is_classified(tmp_path):
         evaluation_seeds=[101, 102, 103],
         plant_identity=_plant_identity(),
         run_id="child-run",
+        target_deliverable="locomote",
     )
     runs.append(trunked)
     for run_dir in runs:
@@ -556,7 +557,7 @@ def _state_run(state: str, logs: Path) -> tuple[Path, str]:
         _complete_bundle(run_dir, algorithm="PPO", backend="stable-baselines3", dirname=nested, model_id=model_id)
         return run_dir, "NN_<stage_id>"
     if state == "partial":
-        refs = tuple(entry.reference for entry in load_stage_manifest(TYRANNOSAURUS_REX).stages)
+        refs = (1, "recover")
         run_dir = _run(logs, TYRANNOSAURUS_REX)
         _complete_bundle(
             run_dir,
@@ -639,11 +640,10 @@ def test_each_state_is_read_from_the_files(tmp_path, state):
         assert "Next: " not in page
     if state == "partial":
         assert "the manifest records a partial bundle" in page.lower()
-        assert index["pilots"] == ["recover"]
-        assert "Non-advancing pilots" in page and "recover" not in index["certified"]
-        assert "| recover | 02_recover | Pilot (summary) | none/v1 |" in page
-        assert "| recover | — | no | no | pilot |" in page
-        assert "| recover | Not applicable |" in page
+        assert index["pilots"] == []
+        assert index["certified"] == ["hold", "recover"]
+        assert "| recover | 02_recover | PASS (summary) |" in page
+        assert "| recover | PASS | yes | yes | certified |" in page
     if state == "bundle_unreadable":
         assert all(entry["hash_source"] == "none" for entry in index["files"])
         [warning] = [warning for warning in index["warnings"] if "cannot read artifact manifest" in warning]
@@ -761,7 +761,7 @@ def test_the_manifest_disagreeing_with_the_files_is_a_warning(tmp_path):
     (run_dir / "01_hold" / "evaluation_final.csv").unlink()
     with (run_dir / "collected_results.csv").open("a", encoding="utf-8") as handle:
         handle.write("a row added by hand\n")
-    (run_dir / "02_locomote" / "models" / "best_model.pkl").unlink()
+    (run_dir / "03_locomote" / "models" / "best_model.pkl").unlink()
     warnings = run_index.build_run_index(run_dir)["warnings"]
     assert "artifact_manifest.json lists 2 file(s) that no longer exist: " in " ".join(warnings)
     assert any("01_hold/evaluation_final.csv" in warning for warning in warnings)
@@ -914,6 +914,7 @@ def test_a_reused_node_links_the_trunk_runs_report(tmp_path):
         evaluation_seeds=[101, 102, 103],
         plant_identity=_plant_identity(),
         run_id="child-run",
+        target_deliverable="locomote",
     )
     trunk = run_dir.parent / "trunk-run"
     assert (trunk / "stage1" / "gate_verdict.json").is_file(), "the helper wrote the trunk's judged hold"
@@ -952,7 +953,7 @@ def test_an_ancestor_record_beside_the_runs_own_stage_directory_stands_for_the_n
     (own / "stage_config.json").write_text(json.dumps(config, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     _publish(_namespace(run_dir, model_id, "locomote", configs))
     capsys.readouterr()
-    assert set(json.loads((run_dir / "provenance.json").read_text())["ancestors"]) == {"1"}
+    assert set(json.loads((run_dir / "provenance.json").read_text())["ancestors"]) == {"1", "recover"}
     model_dir = model_id.path(tmp_path / "logs")
     assert not run_report.write_model_reports(model_dir).failed
     page = (model_dir / "reports" / "ppo" / run_dir.name / "report.md").read_text(encoding="utf-8")
@@ -1094,11 +1095,15 @@ def test_a_run_that_never_counts_says_so_in_its_row_and_page(tmp_path):
     rendered = run_index.render_model_index(model_dir, index)
     for item in index:
         assert item["certified"] == [] and item["replicated"] == [] and item["replicates"] is None
-        assert item["kind"] == "screen" and item["passed"] == ["hold", "locomote"]
+        assert item["kind"] == "screen" and item["passed"] == ["hold", "recover", "locomote", "follow_direction"]
         assert all(d["recorded_certified"] and not d["certification_eligible"] for d in item["deliverables"])
-    assert "none published (passed: hold, locomote); never counts (run_exclusions.py) | screen" in rendered
     assert (
-        "| stance6_r10LTSB_s42 | ppo_screen | complete | none published (passed: hold, locomote) | screen" in rendered
+        "none published (passed: hold, recover, locomote, follow_direction); never counts (run_exclusions.py) | screen"
+        in rendered
+    )
+    assert (
+        "| stance6_r10LTSB_s42 | ppo_screen | complete | none published (passed: hold, recover, locomote, follow_direction) | screen"
+        in rendered
     )
 
 
@@ -1180,8 +1185,13 @@ def test_the_index_groups_by_state_newest_first(tmp_path):
         ("20261103_000000", "training_cut"),
         ("stance screen LTSB s52", "empty"),
     ]
-    assert rows[0]["certified"] == ["hold", "locomote"] and rows[0]["provisional"] is False
-    assert rows[0]["replicates"] == 1 and rows[0]["handoff"] == f"{stage_dirname(model_id, 2)}/models/best_model.pkl"
+    assert (
+        rows[0]["certified"] == ["hold", "recover", "locomote", "follow_direction"] and rows[0]["provisional"] is False
+    )
+    assert (
+        rows[0]["replicates"] == 1
+        and rows[0]["handoff"] == f"{stage_dirname(model_id, 'follow_direction')}/models/best_model.pkl"
+    )
     assert rows[2]["passed"] == ["hold"] and rows[2]["handoff"] == "01_hold/models/robust_best_model.zip"
     assert rows[2]["tree"] == "ppo_screen" and rows[2]["kind"] == "screen" and rows[4]["kind"] == "quick_test"
     assert all("warnings" not in row for row in rows), "a row reads less than a report: it carries no warning count"
@@ -2378,7 +2388,7 @@ def test_inventory_keeps_gate_proof_separate_from_media_and_training_history(tmp
     model = VELOCIRAPTOR_MONGOLIENSIS
     run = _run(tmp_path, model)
     _initialize_run(run, model)
-    _judged_run(run, model, (1, 2))
+    _judged_run(run, model, (1, "recover", 2))
     walk = f"stages/{stage_dirname(model, 2)}"
     panel = f"{walk}/evaluation/command_tracking_panel_selected.csv"
     inventory_before = run_index.build_run_index(run)["stages"]
@@ -2449,7 +2459,7 @@ def test_complete_screen_and_quick_test_keep_the_panel_but_cannot_certify(tmp_pa
     index = run_index.build_run_index(run)
     assert index["run_kind"] == kind
     assert index["certified"] == [] and index["replicated"] == []
-    assert index["summary"]["passed"] == ["hold", "locomote"]
+    assert index["summary"]["passed"] == ["hold", "recover", "locomote", "follow_direction"]
     for record in index["deliverables"]:
         assert record["recorded_certified"] and record["panel_passed"]
         assert record["certification_status"] == kind
@@ -2532,3 +2542,17 @@ def test_a_different_handoff_cannot_borrow_a_published_reward_or_claim(tmp_path)
     assert locomote["panel_passed"] and not locomote["certified"]
     assert not index["certified"]
     assert any("locomote cannot certify because hold" in warning for warning in index["warnings"])
+
+
+def test_a_locomote_checkpoint_trained_from_hold_cannot_certify_the_moving_stages(tmp_path):
+    run, _ = _state_run("complete", tmp_path)
+    config_path = run / "03_locomote" / "stage_config.json"
+    config = json.loads(config_path.read_text())
+    selected = json.loads((run / "provenance.json").read_text())["selected_checkpoints"]
+    config["run"]["parent_checkpoint_sha256"] = selected["1"]["model_hash"]
+    config_path.write_text(json.dumps(config))
+
+    index = run_index.build_run_index(run)
+    assert index["certified"] == ["hold", "recover"]
+    assert any("locomote has invalid parent checkpoint lineage" in warning for warning in index["warnings"])
+    assert any("follow_direction cannot certify because locomote" in warning for warning in index["warnings"])

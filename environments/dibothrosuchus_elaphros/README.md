@@ -100,17 +100,14 @@ Every model trains from the repository root through one command:
 python -m environments.shared.train --species dibothrosuchus_elaphros --embodiment anatomical curriculum --algorithm ppo
 ```
 
-It trains hold, then locomote, each warm-started from its parent in `stages.toml` and run with the budget of its
-stage config. The snap that followed the locomote stage was removed with every hunt node (decision D-D59). To reuse
-the certified hold of an earlier run and train only what is missing:
-
-```bash
-python -m environments.shared.train --species dibothrosuchus_elaphros --embodiment anatomical \
-    curriculum --algorithm ppo --trunk-from <earlier_run_dir> --output-dir <new_run_dir>
-```
+The default curriculum trains **Hold → Recover → Locomote → Follow Direction**.
+Each stage starts from the previous stage's selected policy and matching normalization
+statistics. A failed gate stops the run. Add `--target recover` or `--target locomote`
+to stop earlier, or `--trunk-from auto` to reuse compatible passed stages in sibling runs.
 
 In [`notebooks/sb3_training.ipynb`](../../notebooks/sb3_training.ipynb), set `SPECIES = "dibothrosuchus_elaphros"`,
-`EMBODIMENT = "anatomical"` and `BEHAVIOR` to `"hold"` or `"locomote"`. The
+`EMBODIMENT = "anatomical"` and `BEHAVIOR` to `"hold"`, `"recover"`, `"locomote"` or `"follow_direction"`.
+Run one behavior per session in that order. The
 [behavior recipes guide](https://mesozoiclabs.com/docs/training/recipes) covers stopping at a behavior, retraining a
 stage and the notebook settings; the [quick start](https://mesozoiclabs.com/docs/getting-started/quick-start) shows
 how to evaluate a checkpoint.
@@ -125,7 +122,7 @@ Species notes:
 
 ## Task and rewards
 
-The trained tasks are the hold and locomote stages; the snap, the hunt that followed the locomote stage, was removed
+The stages are Hold, Recover, Locomote and Follow Direction. The snap, the hunt that followed the locomote stage, was removed
 by decision D-D59. Its reward terms, its `snap_success` termination and its constructor arguments are gone from the
 code, and the model declares no success key. The prey sphere, its observation channels and the fixed snout box
 `snout_snap` the snap used went with it in policy interface r11 (physics r4), so the scene holds only the animal and
@@ -135,9 +132,9 @@ the floor. Under the hold stage the forward and heading terms measure along the 
 leg load over the scored window. The box soles are checked for corner lift and pressure near the edge.
 Each heading needs 38 of 40 complete episodes. At least 37 of the same 40 seeds must be clean
 at every heading. See the [calibration and controls](../../docs/investigations/QUADRUPED_HOLD_2026_12.md)
-before using a hold checkpoint for locomotion.
+before using a Hold checkpoint for Recover.
 
-**The locomote stage follows a live command** (decision D-D62); the hold stage runs no command. Each locomote episode
+**The locomote stage follows a live command** (decision D-D62); Hold and Recover run no command. Each locomote episode
 draws one request at reset and holds it for the whole 10 s episode: a forward cruise at 0.45-0.9 m/s along a heading
 up to 0.26 rad (15 degrees) off the spawn heading, or, in about 15% of episodes, an exactly zero command, which asks
 the animal to stand still. The command is the observation's last three values. A Gaussian term pays tracking the

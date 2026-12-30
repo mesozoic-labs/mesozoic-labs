@@ -84,7 +84,7 @@ def test_discard_another_attempt_or_stage(change):
     read = Mock(return_value=row)
     assert not training_health(current, read_json=read, previous=start, now=LATER)["issues"]
     if "stage" in change:
-        read.assert_called_once_with(str(RUN / "stages/02_locomote/training/progress.json"))
+        read.assert_called_once_with(str(RUN / "stages/03_locomote/training/progress.json"))
 
 
 def test_optional_evaluation_report_and_safe_missing_data():

@@ -1,7 +1,7 @@
 """A short paired PPO experiment for the anatomical Velociraptor, separate from certification.
 
-Run once per training seed with a fresh output directory. Both variants load the same
-Hold checkpoint and VecNormalize statistics and see the same command schedule seed.
+Run once per training seed with a fresh output directory. Train Hold and Recover once.
+Both variants use the same Recover checkpoint, VecNormalize statistics and command seed.
 The small budgets exercise the start of the speed ramp. The final policies are also
 scored at the end of the ramp, using the baseline reward for both.
 """
@@ -72,16 +72,19 @@ def _score(checkpoint: Path, config: dict[str, Any], *, fraction: float) -> list
         stats.close()
 
 
-def run(output: Path, seed: int, *, hold_steps: int = 4096, walk_steps: int = 16384) -> None:
+def run(output: Path, seed: int, *, hold_steps: int = 4096, recover_steps: int = 4096, walk_steps: int = 16384) -> None:
     """Compare final checkpoints under a common scoring rule. Never overwrite an earlier experiment."""
     import torch
 
+    if min(hold_steps, recover_steps, walk_steps) < 1:
+        raise ValueError("Hold, Recover and Locomote budgets must be positive")
     torch.set_num_threads(1)
     output.mkdir(parents=True, exist_ok=False)
     species = get_species_config(MODEL)
     configs = load_all_stages(MODEL)
     manifest = load_stage_manifest(MODEL)
     hold = manifest.by_id("hold").reference
+    recover = manifest.by_id("recover").reference
     walk = manifest.by_id("locomote").reference
     options: dict[str, Any] = dict(
         n_envs=1,
@@ -89,14 +92,26 @@ def run(output: Path, seed: int, *, hold_steps: int = 4096, walk_steps: int = 16
         algorithm="ppo",
         use_tensorboard=False,
         verbose=0,
-        eval_freq=walk_steps + hold_steps + 1,
-        save_freq=walk_steps + hold_steps + 1,
+        eval_freq=walk_steps + hold_steps + recover_steps + 1,
+        save_freq=walk_steps + hold_steps + recover_steps + 1,
         post_eval_episodes=0,
         report_metrics=False,
         save_on_interrupt=False,
     )
     train(species, configs, hold, total_timesteps=hold_steps, output_dir=str(output / "hold"), **options)
-    (parent,) = (output / "hold" / "models").glob("*_final.zip")
+    (hold_pair,) = (output / "hold" / "models").glob("*_final.zip")
+    train(
+        species,
+        configs,
+        recover,
+        total_timesteps=recover_steps,
+        output_dir=str(output / "recover"),
+        load_path=str(hold_pair),
+        vecnorm_path=str(hold_pair.with_name(f"{hold_pair.stem}_vecnorm.pkl")),
+        task_load_mode="initialize_next_stage",
+        **options,
+    )
+    (parent,) = (output / "recover" / "models").glob("*_final.zip")
     for label, fraction in VARIANTS.items():
         directory = output / label
         trial = load_all_stages(MODEL)
@@ -110,7 +125,8 @@ def run(output: Path, seed: int, *, hold_steps: int = 4096, walk_steps: int = 16
             walk,
             total_timesteps=walk_steps,
             output_dir=str(directory),
-            load_path=str(parent.with_suffix("")),
+            load_path=str(parent),
+            vecnorm_path=str(parent.with_name(f"{parent.stem}_vecnorm.pkl")),
             task_load_mode="initialize_next_stage",
             **options,
         )
@@ -124,8 +140,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--seed", type=int, required=True)
+    parser.add_argument("--recover-steps", type=int, default=4096, help="Shared Recover budget before both trials")
     args = parser.parse_args()
-    run(args.output, args.seed)
+    run(args.output, args.seed, recover_steps=args.recover_steps)
 
 
 if __name__ == "__main__":

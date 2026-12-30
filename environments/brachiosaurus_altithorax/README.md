@@ -105,17 +105,14 @@ Every model trains from the repository root through one command:
 python -m environments.shared.train --species brachiosaurus_altithorax --embodiment anatomical curriculum --algorithm ppo
 ```
 
-It trains hold, then locomote, each warm-started from its parent in `stages.toml` and run with the budget of its
-stage config. The food reach that followed the locomote stage was removed with every hunt node (decision D-D59). To
-reuse the certified hold of an earlier run and train only what is missing:
-
-```bash
-python -m environments.shared.train --species brachiosaurus_altithorax --embodiment anatomical \
-    curriculum --algorithm ppo --trunk-from <earlier_run_dir> --output-dir <new_run_dir>
-```
+The default curriculum trains **Hold → Recover → Locomote → Follow Direction**.
+Each stage starts from the previous stage's selected policy and matching normalization
+statistics. A failed gate stops the run. Add `--target recover` or `--target locomote`
+to stop earlier, or `--trunk-from auto` to reuse compatible passed stages in sibling runs.
 
 In [`notebooks/sb3_training.ipynb`](../../notebooks/sb3_training.ipynb), set `SPECIES = "brachiosaurus_altithorax"`,
-`EMBODIMENT = "anatomical"` and `BEHAVIOR` to `"hold"` or `"locomote"`. The
+`EMBODIMENT = "anatomical"` and `BEHAVIOR` to `"hold"`, `"recover"`, `"locomote"` or `"follow_direction"`.
+Run one behavior per session in that order. The
 [behavior recipes guide](https://mesozoiclabs.com/docs/training/recipes) covers stopping at a behavior, retraining a
 stage and the notebook settings; the [quick start](https://mesozoiclabs.com/docs/getting-started/quick-start) shows
 how to evaluate a checkpoint.
@@ -134,7 +131,7 @@ Species notes:
 
 ## Task and rewards
 
-The trained tasks are the hold and locomote stages; the food reach, the hunt that followed the locomote stage, was
+The stages are Hold, Recover, Locomote and Follow Direction. The food reach, the hunt that followed the locomote stage, was
 removed by decision D-D59. Its reward terms, its `food_reached` termination and its constructor arguments (with the
 replay-camera widening they switched on) are gone from the code, and the model declares no success key. The food
 target and its observation channels went with it in policy interface r12 (physics r7), so the scene holds only the
@@ -145,9 +142,9 @@ with. The head-tip site and its position sensor stay.
 leg load over the scored window. The ellipsoid soles are checked for excess tilt.
 Each heading needs 38 of 40 complete episodes. At least 37 of the same 40 seeds must be clean
 at every heading. See the [calibration and controls](../../docs/investigations/QUADRUPED_HOLD_2026_12.md)
-before using a hold checkpoint for locomotion.
+before using a Hold checkpoint for Recover.
 
-**The locomote stage follows a live command** (decision D-D62); the hold stage runs no command. Each locomote episode
+**The locomote stage follows a live command** (decision D-D62); Hold and Recover run no command. Each locomote episode
 draws one request at reset and holds it for the whole 10 s episode: a forward cruise at 0.375-0.75 m/s along a heading
 up to 0.26 rad (15 degrees) off the spawn heading, or, in about 15% of episodes, an exactly zero command, which asks
 the animal to stand still. The command is the observation's last three values. A Gaussian term pays tracking the

@@ -50,7 +50,11 @@ are unchanged.  Each entry may declare three more keys:
 recipe is a deliverable plus its ``warm_start_from`` chain
 (:meth:`StageManifest.chain_for`).
 
-Two vocabularies live on one manifest (plan §7):
+The manifest separates the training order from legacy numbering and publication:
+
+* :attr:`StageManifest.curriculum_stages` includes the semantic Recover and Follow
+  gates alongside the numbered stages. The selected target must follow the
+  declared parent chain through every preceding curriculum stage.
 
 * **advancing** stages (:attr:`StageManifest.advancing_stages`) are the
   legacy-numbered ones — the integer-keyed vocabulary of
@@ -420,22 +424,25 @@ class StageManifest:
 
     @property
     def advancing_stages(self) -> "tuple[StageEntry, ...]":
-        """The stages whose gates advance the curriculum, in manifest order.
+        """Numbered stages understood by the integer manager and historical bundles.
 
-        Defined as the stages carrying a legacy number: the integer-keyed
-        vocabulary of ``CurriculumManager`` and ``thresholds_from_configs``,
-        and the schema-v3 historical-bundle completeness rule
-        ("a complete curriculum recorded a handoff per advancing stage",
-        bundle/catalog migration 2026-08-23).  This is NOT the publication
-        vocabulary — that is :attr:`deliverables` (manifest v2) — and the two
-        coincide for the legacy trio only by coincidence (plan §4.2
-        "Curriculum manager", §7 risk 1).  Recover and every open id are
-        non-advancing by construction: they are judged post-stage, and a
-        future stage that is numbered-but-non-advancing or
-        semantic-but-advancing must revisit this property, not work around
-        it.
+        Recover and Follow use their own post-training verdicts. Neither consumes
+        a legacy number or advances the integer manager.
         """
         return tuple(entry for entry in self.stages if entry.legacy_number is not None)
+
+    @property
+    def curriculum_stages(self) -> "tuple[StageEntry, ...]":
+        """Stages the standalone trainer can judge, in manifest order.
+
+        The numeric manager only handles the numbered subset. The trainer
+        checks this order against the target's explicit warm-start chain.
+        """
+        return tuple(
+            entry
+            for entry in self.stages
+            if entry.legacy_number is not None or entry.id in {"recover", "follow_direction"}
+        )
 
     @property
     def deliverables(self) -> "tuple[StageEntry, ...]":
@@ -776,9 +783,8 @@ def stage_dirname(model_id: ModelId, ref: "int | str") -> str:
 
     Adopted 2026-08-20 (project decision): stage directories inside a run
     are named ``01_hold``, ``02_recover``, ``03_locomote``,
-    ``04_behavior`` so a run's folders sort in curriculum order and say
-    what they trained.  An open id follows the same form
-    (``05_follow_direction``).  Two rules keep this safe against the
+    ``04_follow_direction`` so a run's folders sort in curriculum order and say
+    what they trained. Two rules keep this safe against the
     no-silent-renumbering invariant:
 
     * The **id suffix is the key**. Anything that aggregates across runs
@@ -803,7 +809,9 @@ def stage_dirname(model_id: ModelId, ref: "int | str") -> str:
 
 
 def stage_dir_candidates(model_id: ModelId, ref: "int | str") -> "tuple[str, ...]":
-    """Every directory name this stage has ever been written under.
+    """The current position-prefixed name and the legacy labels, bare ID last.
+
+    ``stage_paths`` also finds older position prefixes in the run directory.
 
     Newest first: the position-prefixed form for runs from 2026-08-20 on,
     then the :func:`stage_label` form every earlier run used
@@ -832,11 +840,15 @@ def stage_paths(layout: RunLayout, model_id: ModelId, ref: int | str) -> tuple[P
     Never search a second location for an incomplete current stage.
     """
     root = layout.stages_dir
+    # Match archived positions by semantic ID. Six models used to write
+    # Recover fourth and Locomote second. Keep the current name for writes.
+    names = stage_dir_candidates(model_id, ref)
+    current = root / names[0]
+    existing = _positioned_stage(root, names[-1])
     if layout.uses_stages:
-        entry = load_stage_manifest(model_id).resolve(ref)
-        existing = _positioned_stage(root, entry.id)
-        return (existing or root / stage_dirname(model_id, ref),)
-    return tuple(root / name for name in stage_dir_candidates(model_id, ref))
+        return (existing or current,)
+    earlier = (existing,) if existing is not None and existing != current else ()
+    return (current, *earlier, *(root / name for name in names[1:]))
 
 
 def _positioned_stage(root: Path, stage_id: str) -> Path | None:

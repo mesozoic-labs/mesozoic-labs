@@ -367,20 +367,14 @@ notebook; the consolidation plan's §4 maps its cells. Its sizes from consolidat
 consolidation plan's status table, the CHANGELOG or the cleanup plan's §3.1; the earlier ones (at `22c1fc8` and
 after the 2026-09-19 loader change) are in section 1 at `ace8112`.
 
-Configuration-cell defaults:
-`BEHAVIOR = "hold"`, the default since decision D-D79 and named `"stance"`
-until decision D-D82 (D-D79, 2026-11-28: one behavior a
-session; `"auto"`, the model's last deliverable, locomote on every model since
-decision D-D59, was removed and is refused; dropdown: `hold`, `recover`,
-`locomote`, stage ids by free input; `hunt` is refused since D-D59, naming
-`locomote` (`walk` until D-D82); the eleven
-direction/terrain values leave with the PR-12 slice;
-`recover`, hold then push recovery on the T-Rex and both Compsognathus
-models, since decision D-D35, before which `stand` meant that chain there;
-`hold`, the hold stage alone on every model, labelled `stand` until
-decision D-D38 and `stance` until decision D-D82, each refused naming `hold`;
-`locomote`, hold then locomote, labelled `walk` until decision D-D82, which
-refuses `walk` naming `locomote`),
+Configuration-cell defaults for land models
+
+`BEHAVIOR = "hold"` is the default. Choose `hold`, `recover`, `locomote` and
+`follow_direction` in successive sessions. Each stage requires all earlier
+stages to have passed. Use the current IDs in place of the retired `stand`,
+`stance` and `walk` labels. See [the training guide](SB3_TRAINING.md) for
+checkpoint reuse and retraining.
+
 `TRUNK_FROM = "auto"`, `RETRAIN_FROM = ""`, `RUN_LABEL = ""`, `RUN_ID = ""`
 (a configuration-cell knob since consolidation PR-14a), `RUN_KIND = "certify"`
 (since 2026-11-24; `"screen"` writes a screen or pilot under `<algo>_screen/`),
@@ -617,6 +611,11 @@ Nothing relies on a
 
 ## 3. Recommended training sessions
 
+For all nine land models, certify **Hold → Recover → Locomote → Follow Direction**.
+Pin each stage to the preceding run or let the trainer find compatible parents.
+Run any pre-walk noise scan on the selected Recover checkpoint. Older pilots below
+describe earlier workflows. A direct Hold-to-Locomote handoff is no longer eligible.
+
 Use [the SB3 notebook](../notebooks/sb3_training.ipynb) on a pinned revision
 of `main`. Leave `CRITIC_PHASE = False` for new runs across all species
 and stages (D-D84). A timed reward alone does not establish that a clock
@@ -810,8 +809,13 @@ python -m environments.shared.train --species tyrannosaurus_rex --embodiment ana
         --seed 7042 --out-dir "$M/reports/ppo/$RUN_ID.probes/fresh_seed_7042"
       ```
 
-   2. The warm-start noise scan (D-D72) of the hold handoff the first locomote
-      run will start from, once that hold is certified and published, as a CPU
+   2. Train Recover from a certified current Hold. Pin the same Hold parent
+      for each Recover training seed. Check its
+      [measured posture limits](../environments/tyrannosaurus_rex/RECOVERY_CALIBRATION.md)
+      and paired controls before interpreting results. Historical r7–r12
+      push counts used different plants and schedules.
+   3. Scan the selected Recover checkpoint before Locomote (D-D72).
+      Once Recover is certified and published, run the scan as a CPU
       session of its own, never inside a training session: for example a
       Colab CPU runtime with the checkout of the SB3 notebook's section 1 and
       Drive mounted in a cell of its own (the storage cell would open a
@@ -819,7 +823,7 @@ python -m environments.shared.train --species tyrannosaurus_rex --embodiment ana
       the model directory of step 1, `python -m
       environments.shared.scripts.warm_start_noise_scan --species
       tyrannosaurus_rex --embodiment anatomical --stage-dir
-      M/ppo/<run_id>/stages/01_hold --jobs <the runtime's CPU count> --out-dir
+      M/ppo/<run_id>/stages/02_recover --jobs <the runtime's CPU count> --out-dir
       M/reports/ppo/<run_id>.probes/noise_scan`, on Drive in the run's folder
       of report-only output, so a recycled runtime loses no finished scan
       (an out-dir on the runtime's own disk would go with it). The locomote
@@ -841,11 +845,8 @@ python -m environments.shared.train --species tyrannosaurus_rex --embodiment ana
       command-free walk from an r10 parent and does not carry to r13. Whether
       to declare `[curriculum] warm_start_log_std` from the scan is then the
       maintainer's; no locomote stage declares one.
-   3. Run Recover and Locomote independently from a certified current Hold.
-      Pin the same Hold parent for each Recover training seed. Check its
-      [measured posture limits](../environments/tyrannosaurus_rex/RECOVERY_CALIBRATION.md)
-      and paired controls before interpreting results. Historical r7–r12
-      push counts used different plants and schedules.
+      Train Locomote from the scanned Recover checkpoint, then Follow Direction
+      from a certified Locomote.
    4. Run `20261121_175147` (physics r11): D-D73 (2) seals it, and since
       #703 the seal is possible only as a record; whether that record is
       still wanted is section 7's first question. Its r11 stance passed, and
@@ -919,11 +920,17 @@ python -m environments.shared.train --species tyrannosaurus_rex --embodiment ana
       3042–3081 is 3732.82 ± 9.50, with all 40 lasting 1,000 steps, and the
       collapse reference is 3732.8 (floor 1679.8). Check the model's
       `reports/INDEX.md` for runs on Drive.
-   2. The noise scan of the certified r7 hold before its first locomote run, as
+   2. Before Recover trains, check its pushes on the certified r7 hold. On r7
+      the zero action stays up through all of them (40 of 40 seeds, r6 20), and
+      the gate asks a policy to recover more often than the zero action does. The
+      entry on the velociraptor's recover pushes in
+      [KNOWN_ISSUES.md](KNOWN_ISSUES.md) has the measurements and the change that
+      restores a margin.
+   3. The noise scan of the certified r7 Recover before its first Locomote run, as
       the T. rex's (`--species velociraptor_mongoliensis`), on the default
       grid; never the T. rex's −2.0 here, where the r7 statue stands 17/40
       at std 0.135 (r5 19/40).
-   3. The locomote stage carries a known stop risk: its collapse backstop keeps
+   4. The locomote stage carries a known stop risk: its collapse backstop keeps
       `collapse_drop_fraction` 0.5 until after the locomote pilot (D-D66 (3)),
       and from the matched reference walker's level a return to standing
       after walking stops the velociraptor's locomote run on 84.7% of evaluation
@@ -932,12 +939,6 @@ python -m environments.shared.train --species tyrannosaurus_rex --embodiment ana
       the run records name no such stop (its entry there of 2026-09-23). The
       share is the same on r7, whose locomote statue reference is 928.3 (floor
       2227.9).
-   4. Before Recover trains, check its pushes on the certified r7 hold. On r7
-      the zero action stays up through all of them (40 of 40 seeds, r6 20), and
-      the gate asks a policy to recover more often than the zero action does. The
-      entry on the velociraptor's recover pushes in
-      [KNOWN_ISSUES.md](KNOWN_ISSUES.md) has the measurements and the change that
-      restores a margin.
 
    *2026-12-14 (the maintainer's decision, after the review of the 2026-12
    hold runs on Drive): the hold trains with the mirror-KL part of the
@@ -964,7 +965,7 @@ python -m environments.shared.train --species tyrannosaurus_rex --embodiment ana
    the locomote statue reference is 927.2 (floor 2225.3) and its task
    digest moved; step 3's 84.7% re-derives unchanged (6 or fewer stands at
    the matched reference walker's level), and the locomote stage still
-   trains stock PPO. The locomote session that follows the hold keeps
+   trains stock PPO. The Locomote session following Recover keeps
    `CRITIC_PHASE = False`: the committed locomote recipe declares no `[ppo]
    critic_phase`, and with the switch on the notebook writes it into every
    chain node (since D-D83 every node that declares a step gate, which the
@@ -995,18 +996,18 @@ python -m environments.shared.train --species tyrannosaurus_rex --embodiment ana
    Each embodiment starts with a fresh `hold`
    (the anatomical model's on at least two seeds, each with the lift-off and
    root-height checks of the 2026-10-07 compsognathus status below), then
-   `recover` and `locomote`, both from the certified hold (both recovery
-   calibrations were re-measured on the new plants, note 24); and the noise
-   scan before each embodiment's first locomote run, on that embodiment's own
-   parent, since a value measured on one plant does not carry to the other
+   `recover` from the certified Hold and `locomote` from Recover. Both recovery
+   calibrations were re-measured on the new plants (note 24). Run the noise
+   scan before each embodiment's first Locomote run on its own Recover
+   checkpoint, since a value measured on one plant does not carry to the other
    (section 7's eighth question).
 4. **Brachiosaurus** (physics r7, policy interface r12) and
    **Dibothrosuchus** (physics r4, policy interface r11) now declare
    `hold_quality_heading/v1` under D-D74. Use the new gate for the
    next 11M-step hold. The [calibration and controls](investigations/QUADRUPED_HOLD_2026_12.md)
    test the gate. A trained checkpoint still has to qualify. Check the
-   per-leg loads and the six-heading report before using a hold for
-   locomotion. Run the usual noise scan first. The earlier Brachiosaurus
+   per-leg loads and the six-heading report before using Hold for
+   Recover. Scan the Recover checkpoint before Locomote. The earlier Brachiosaurus
    training pause pending `gait-r1` (session 5, GQ-3) still applies.
 
    **Allosaurus** (physics r3, policy interface r3, since 2026-12-14) stands
@@ -1058,9 +1059,8 @@ python -m environments.shared.train --species tyrannosaurus_rex --embodiment ana
    shorten it in one process; they help only in subprocess environments,
    which the notebook does not run, so the route is the one the build's
    D61 chose: that resume, with no notebook change and no request for 8.
-   Then the noise scan on that hold (D-D72) and,
-   in a later session (one behavior a session, D-D79), the locomote stage from the
-   certified hold through `TRUNK_FROM`.
+   Train Recover from that Hold, scan the Recover policy (D-D72), then start
+   Locomote with the certified Recover run as `TRUNK_FROM`.
 
    **Triceratops, the adult** (`triceratops_horridus/anatomical`, physics r2,
    policy interface r3; `hold_quality_heading/v1`). *2026-12-23 (decision
@@ -1074,8 +1074,8 @@ python -m environments.shared.train --species tyrannosaurus_rex --embodiment ana
    beak and the tail are nearer to the ground than on r1, and an episode
    ends when either touches it. The logs count them as `head_contact` and
    `tail_contact` ([KNOWN_ISSUES.md](KNOWN_ISSUES.md)). After a
-   certified Hold come the noise scan (D-D72), then Recover and Locomote from
-   that Hold, one behavior a session. Recover's zero action stays up on 14 of
+   certified Hold train Recover, scan its handoff (D-D72), then train
+   Locomote from Recover, one behavior a session. Recover's zero action stays up on 14 of
    40 starts under its pushes, so the stage needs a policy that recovers. Locomote
    commands 0.13–0.26 m/s, and the scripted walk reaches 0.243 m/s.
 6. **Every model.**
@@ -1753,7 +1753,7 @@ Notes:
   use a checkout from the study. For a current plant whose interface
   or physics differs from its parent, train a fresh root.
 - Any chain can be split across Colab sessions on purpose: a later `locomote`
-  session reuses a certified hold automatically (session 5 relies on this).
+  session reuses a certified Recover and its Hold parent automatically.
 - **Fallback (not needed)**: the widened seed-44 panel passed the duty rail
   (0.0069 / UCB 0.0117), so the fresh T-Rex stance with `SEED = 45` held in
   reserve (about 13 h for the stance alone) is not run.

@@ -32,6 +32,7 @@ from .curriculum import checkpoints
 from .curriculum.command_tracking_gate import COMMAND_TRACKING_GATE_KIND, FOLLOW_PROFILE
 from .curriculum.gate_schema import (
     FLOOR_TRUTH_STANCE_GATE_KINDS,
+    FROZEN_NULL_GATE_KINDS,
     WARM_START_LOG_STD_KEY,
     GateSchemaError,
     declared_warm_start_log_std,
@@ -143,7 +144,6 @@ def _reseeds_command_free_evaluation(stage_config: dict[str, Any]) -> bool:
     evaluation, ``required_consecutive`` passes on fresh draws.
     """
     from .command_frame import COMMAND_MODE_NONE
-    from .curriculum.gate_schema import FLOOR_TRUTH_STANCE_GATE_KINDS, FROZEN_NULL_GATE_KINDS
 
     if str(stage_config.get("env_kwargs", {}).get("command_mode", COMMAND_MODE_NONE)) != COMMAND_MODE_NONE:
         return False
@@ -2619,6 +2619,7 @@ def train(
     from .task_fingerprint import (
         read_checkpoint_task_fingerprint,
         stage_task_fingerprint,
+        validate_checkpoint_lineage,
         validate_declared_parent,
         validate_recorded_task,
     )
@@ -2657,6 +2658,8 @@ def train(
             child_stage=entry.reference,
             artifact=str(load_path),
         )
+        if parent is not None:
+            validate_checkpoint_lineage(load_path, manifest, parent.reference)
         # The probe describes only the stage's selected handoff checkpoint.
         loaded = Path(load_path).absolute()
         handoff = (
@@ -2679,6 +2682,7 @@ def train(
         validate_recorded_task(
             read_checkpoint_task_fingerprint(load_path), task_fingerprint, mode=task_load_mode, artifact=str(load_path)
         )
+        validate_checkpoint_lineage(load_path, manifest, entry.reference)
     # A phase checkpoint into a stage without [ppo] critic_phase: the warm-start drop's record, or its refusal,
     # before the stage directory exists.
     critic_phase_dropped = _critic_phase_drop_record(
@@ -3144,7 +3148,7 @@ COMMAND_TRACKING_POST_TRAINING_JUDGED_BY = "train_base.train_curriculum/command_
 
 #: The gate kinds the in-training manager refuses and ``train_curriculum`` judges after the node's budget.
 POST_TRAINING_JUDGED_GATE_KINDS: frozenset[str] = frozenset(
-    {*FLOOR_TRUTH_STANCE_GATE_KINDS, COMMAND_TRACKING_GATE_KIND}
+    {*FLOOR_TRUTH_STANCE_GATE_KINDS, *FROZEN_NULL_GATE_KINDS, COMMAND_TRACKING_GATE_KIND}
 )
 
 
@@ -3202,57 +3206,96 @@ class _ResolvedNode:
     model_sha256: str | None = None
 
 
+RECOVERY_POST_TRAINING_JUDGED_BY = "train_base.train_curriculum/recovery_panel"
+
+
+def _prepare_recovery_gate(
+    stage_dir: Path, *, model_id: ModelId, stage: int | str, parent: _ResolvedNode, algorithm: str
+) -> None:
+    """Freeze the paired controls before training, bound to the certified Hold pair."""
+    from .harnesses.freeze_recovery_gate import freeze_recovery_gate, validate_recovery_resolution
+    from .run_layout import GATE_RESOLUTION_FILENAME
+
+    policy_zip = f"{parent.model_stem}.zip"
+    if not stage_file(stage_dir, GATE_RESOLUTION_FILENAME).exists():
+        freeze_recovery_gate(
+            stage_dir,
+            model_id=model_id,
+            stage=stage,
+            policy_zip=policy_zip,
+            vecnorm=parent.vecnorm_path,
+            algorithm=algorithm,
+        )
+    validate_recovery_resolution(
+        stage_dir,
+        model_id=model_id,
+        stage=stage,
+        policy_zip=policy_zip,
+        vecnorm=parent.vecnorm_path,
+        algorithm=algorithm,
+    )
+
+
+def _post_training_recovery_verdict(
+    model_id: ModelId,
+    stage: int | str,
+    config: dict[str, Any],
+    *,
+    stage_dir: Path,
+    handoff_stem: str,
+    handoff_vecnorm: str,
+    algorithm: str,
+) -> tuple[bool, list[str], dict[str, Any]]:
+    """Roll the selected Recover checkpoint against the same pushes as the frozen controls."""
+    from .harnesses.freeze_recovery_gate import roll_policy_panel
+    from .recovery_evaluation import write_recovery_evidence
+    from .reporting.stage_artifacts import judge_stage
+
+    evidence = roll_policy_panel(
+        stage_dir, f"{handoff_stem}.zip", handoff_vecnorm, model_id=model_id, stage=stage, algorithm=algorithm
+    )
+    write_recovery_evidence(stage_dir, evidence)
+    return judge_stage(
+        config["curriculum_kwargs"],
+        {},
+        stage=stage,
+        stage_dir=stage_dir,
+        recovery_successes_by_seed=evidence.successes_by_seed(),
+    )
+
+
 def _resolve_curriculum_target(
     manifest: "StageManifest",
     target: "int | str | None",
     *,
     flag: str = "target",
 ) -> "tuple[StageEntry, tuple[StageEntry, ...]]":
-    """Resolve ``target`` (decision D-A24) to the node the run certifies and the chain it walks.
+    """Resolve the requested behavior and reject a chain that bypasses a required stage.
 
-    The default walks the numbered ladder. Explicit targets accept a recipe,
-    deliverable id or legacy number. The chain must be a prefix of that
-    ladder because CurriculumManager judges stages by position. Follow
-    may extend the complete ladder by one unnumbered terminal node. Its
-    command panel judges it after training, outside the integer manager.
-    Reject gaps and other unnumbered nodes before writing a run directory.
+    The land curriculum ends at Follow Direction. Numbered-only curricula
+    retain their final numbered target. Each partial target walks a prefix
+    of the same curriculum, including stages judged outside CurriculumManager.
     """
     from .stage_manifest import StageManifestError
 
-    advancing = manifest.advancing_stages
-    advancing_ids = [entry.id for entry in advancing]
+    ladder = manifest.curriculum_stages
     if target is None:
-        return advancing[-1], advancing
-    try:
-        entry = manifest.resolve(target) if isinstance(target, int) else manifest.resolve_behavior(target)
-    except StageManifestError as exc:
-        raise ValueError(f"{flag} {target!r} does not name a behavior of {manifest.model_id}: {exc}") from exc
+        entry = next((node for node in ladder if node.id == "follow_direction"), manifest.advancing_stages[-1])
+    else:
+        try:
+            entry = manifest.resolve(target) if isinstance(target, int) else manifest.resolve_behavior(target)
+        except StageManifestError as exc:
+            raise ValueError(f"{flag} {target!r} does not name a behavior of {manifest.model_id}: {exc}") from exc
     chain = manifest.chain_for(entry.id)
-    if entry.id == "follow_direction" and entry.warm_start_from == "locomote" and chain[:-1] == advancing:
-        return entry, chain
-    non_advancing = [node.id for node in chain if node not in advancing]
-    if non_advancing:
-        behavior = target if isinstance(target, str) else entry.id
-        raise ValueError(
-            f"{flag} {target!r} resolves to {entry.id!r}, whose chain {[node.id for node in chain]} runs through "
-            f"the non-advancing stage(s) {non_advancing}. The curriculum command uses advancing stages {advancing_ids}. "
-            f"Use run --behavior {behavior} or set BEHAVIOR = {behavior!r} in the notebook."
-        )
-    # The manager is advanced once per node walked and judges by ladder
-    # position, so the chain must BE the ladder up to the target: a chain
-    # that skips a ladder node would have the node after the gap judged
-    # against the skipped stage's thresholds.  ``chain`` is in manifest
-    # (ladder) order and all-advancing, so a prefix mismatch is a gap.
-    ladder_to_target = advancing[: advancing.index(entry) + 1]
-    skipped = [node.id for node in ladder_to_target if node not in chain]
+    ids = [node.id for node in ladder]
+    unsupported = [node.id for node in chain if node not in ladder]
+    if unsupported:
+        raise ValueError(f"{flag} {target!r} requires unsupported stage(s) {unsupported}. Curriculum stages: {ids}")
+    skipped = [node.id for node in ladder[: ladder.index(entry) + 1] if node not in chain]
     if skipped:
-        behavior = target if isinstance(target, str) else entry.id
         raise ValueError(
-            f"{flag} {target!r} resolves to {entry.id!r}, whose chain {[node.id for node in chain]} skips the "
-            f"advancing stage(s) {skipped} below it on the ladder {advancing_ids}; the command-line curriculum "
-            "walks the ladder in order (the CurriculumManager is integer-keyed and advanced once per node, "
-            f"decision D-A7), so it would judge the node after the gap against the skipped stage's thresholds. "
-            f"Train that chain through the notebook's BEHAVIOR knob (BEHAVIOR = {behavior!r})"
+            f"{flag} {target!r} resolves to {entry.id!r}, whose chain {[node.id for node in chain]} skips "
+            f"required stage(s) {skipped} in the curriculum {ids}. Check warm_start_from in stages.toml."
         )
     return entry, chain
 
@@ -3281,9 +3324,8 @@ def _resolve_retrain_from(
             f"Choose a stage on the target chain {chain_ids}"
         ) from exc
     if entry not in chain:
-        label = "the non-advancing stage " if entry not in manifest.advancing_stages else ""
         raise ValueError(
-            f"{flag} {retrain_from!r} names {label}{entry.id!r}, which is not on the chain this run walks to its target "
+            f"{flag} {retrain_from!r} names {entry.id!r}, which is not on the chain this run walks to its target "
             f"{chain[-1].id!r}: {chain_ids}; it must name one of those"
         )
     return entry
@@ -3313,28 +3355,13 @@ def train_curriculum(
     An explicit ``eval_freq`` sets the cadence for every stage. By default,
     each stage uses the notebook's interval, capped to fit its budget.
 
-    Walks ``load_stage_manifest(model_id).stages`` rather than a hardcoded
-    ``range(1, 4)``: indexed into ``load_all_stages``' ``[1, "recovery", 2,
-    3]``, the range trained stance -> locomotion -> behavior and skipped the
-    T-Rex recovery stage without a log line (review TC7/OP6).  Each node
-    warm-starts from its manifest EDGE (``warm_start_from``,
-    BEHAVIOR_RECIPES_PLAN §4.2): the parent's promoted handoff checkpoint
-    and its VecNormalize sidecar, resolved per node from what this run (or
-    ``trunk_from``) certified, under ``initialize_next_stage`` with lineage
-    recorded.  A node whose declared parent has no certified checkpoint —
-    the parent failed its gate, or is a non-advancing node the in-training
-    manager cannot judge — stops the curriculum with a warning naming the
-    ancestor. The independent recover node remains available via the
-    notebook or ``run --behavior recover``.
-
-    ``target`` (``--target``; decision D-A24) names the behavior the run
-    exists to certify: a recipe label (``"locomote"``), a deliverable's stage id
-    (``"locomote"``) or a legacy number (``2``), resolved once through
-    :func:`_resolve_curriculum_target` before any directory is written.  The
-    walk is the target's chain, root first. With no target the curriculum
-    still ends at locomote. An explicit ``follow`` or ``follow_direction``
-    continues the certified locomote parent into the unnumbered follow
-    stage. Only the numbered stages use the in-training manager.
+    The default land chain is Hold → Recover → Locomote → Follow Direction.
+    A recipe, stage id or legacy number passed as ``target`` ends the chain
+    there. Each stage loads its declared parent's certified checkpoint
+    and normalization under ``initialize_next_stage``, preserving lineage.
+    Only numbered stages use the in-training manager. Recover freezes its
+    controls from Hold before training, and both unnumbered stages are
+    judged on their own held-out panels. A failed gate stops the chain.
 
     ``trunk_from`` names an earlier run directory — or is the literal
     ``"auto"`` (:data:`~environments.shared.ancestors.AUTO_TRUNK`, decision
@@ -3371,10 +3398,8 @@ def train_curriculum(
     it (its descendants: the chain is linear), even when ``trunk_from``
     holds a certified copy; only the certified ancestors strictly above it
     are reused, as before.  It generalises the target rule: ``--retrain-from``
-    naming the target changes nothing.  A value that does not resolve to an
-    advancing node raises ``ValueError`` naming the advancing ids, and one
-    that names an advancing node off the chain (after a locomote-only target)
-    raises naming the chain, both before any directory is written.  Without
+    naming the target changes nothing. An unknown stage or a stage outside
+    the target's chain raises ``ValueError`` before any directory is written. Without
     ``trunk_from`` every node is trained here already, so the knob has
     nothing to cover.
 
@@ -3384,9 +3409,8 @@ def train_curriculum(
     it is written to: the curriculum has no resume mode, so an old run
     directory is never a valid ``output_dir`` for a variant (decision D-A20).
 
-    Every trained node writes ``gate_verdict.json`` from the manager's
-    in-training verdict (``judged_by`` names it), which is what lets a CLI
-    run serve as a later run's trunk.
+    Every completed stage writes ``gate_verdict.json`` naming the judge
+    and binding the verdict to the selected checkpoint pair for reuse.
 
     A trained node runs :func:`train`'s stage body, :func:`_train_stage_body`
     (cleanup CU-10b), with ``CurriculumCallback`` between the entropy decay
@@ -3417,11 +3441,16 @@ def train_curriculum(
         CurriculumManager,
         thresholds_from_configs,
     )
-    from .curriculum.gate_schema import gate_config_view
+    from .curriculum.gate_schema import gate_config_view, validate_gate_config
     from .policy_loading import _ensure_sb3
     from .result_bundle import write_gate_verdict
     from .stage_manifest import load_stage_manifest, stage_paths
-    from .task_fingerprint import read_checkpoint_task_fingerprint, stage_task_fingerprint, validate_declared_parent
+    from .task_fingerprint import (
+        read_checkpoint_task_fingerprint,
+        stage_task_fingerprint,
+        validate_checkpoint_lineage,
+        validate_declared_parent,
+    )
 
     sb3 = _ensure_sb3()
     model_id = species_cfg.model_id
@@ -3436,12 +3465,21 @@ def train_curriculum(
     # then the target.
     target_entry, chain = _resolve_curriculum_target(manifest, target)
     validate_curriculum_seeds(seed, n_envs, (stage_configs[node.reference] for node in chain))
-    if target_entry not in advancing:
-        gate = stage_configs[target_entry.reference]["curriculum_kwargs"]
-        if gate.get("gate_kind") != COMMAND_TRACKING_GATE_KIND or gate.get("profile") != FOLLOW_PROFILE:
-            raise ValueError(
-                "follow_direction requires the command_tracking/v1 follow profile for post-training evaluation"
-            )
+    # thresholds_from_configs only validates numbered stages. Check the
+    # post-training stages here, before spending the first training budget.
+    for node in chain:
+        if node in advancing:
+            continue
+        gate = stage_configs[node.reference]["curriculum_kwargs"]
+        kind = validate_gate_config(node.reference, gate, advancement_enabled=True)
+        if node.id == "recover" and (node.warm_start_from != "hold" or kind not in FROZEN_NULL_GATE_KINDS):
+            raise ValueError("recover requires a Hold parent and the recover_quality/v1 gate")
+        if node.id == "follow_direction" and (
+            node.warm_start_from != "locomote"
+            or kind != COMMAND_TRACKING_GATE_KIND
+            or gate.get("profile") != FOLLOW_PROFILE
+        ):
+            raise ValueError("follow_direction requires a Locomote parent and the command_tracking/v1 follow profile")
     retrain_entry = None
     if retrain_from is not None:
         retrain_entry = _resolve_retrain_from(manifest, retrain_from, chain)
@@ -3521,21 +3559,15 @@ def train_curriculum(
     resolved: dict[str, _ResolvedNode] = {}
 
     for entry in manifest.stages:
-        if entry not in chain and entry in advancing:
-            # D-A24: an advancing node off the target's chain — after a
-            # locomote-only target on every committed manifest — is not walked.
+        if entry not in chain:
             logger.info(
-                "Skipping advancing stage %r (position %d/%d): it is not on the chain of this run's target %r (%s).",
+                "Skipping stage %r (position %d/%d): it is not on the chain of this run's target %r (%s).",
                 entry.id,
                 entry.position,
                 len(manifest.stages),
                 target_entry.id,
                 " -> ".join(node.id for node in chain),
             )
-            continue
-        if entry not in chain:
-            option = "--target follow" if entry.id == "follow_direction" else f"run --behavior {entry.id}"
-            logger.info("Skipping optional %s stage. Select it with %s.", entry.id, option)
             continue
         stage = entry.reference
         config = stage_configs[stage]
@@ -3573,6 +3605,13 @@ def train_curriculum(
             )
             break
         parent_node = resolved[parent.id] if parent is not None else None
+
+        # Enter each numbered slot only after its full prerequisite chain
+        # passed. Recover uses its own judge, so a failed Recover never
+        # advances the numeric manager to Locomote. Reuse follows the same rule.
+        if entry in advancing and entry is not advancing[0]:
+            manager.advance()
+            logger.info("Auto-advanced to stage %d", manager.current_stage)
 
         # D-A19: the retrain-from node and its descendants never consult the
         # trunk; the certified ancestors strictly above it still do.
@@ -3666,26 +3705,21 @@ def train_curriculum(
                     ancestor.model_stem,
                     ancestor.normalization_path,
                 )
-                # The manager judges by integer stage: a reused non-final
-                # node advances it exactly once so the next node is judged
-                # against its own thresholds.
-                if not manager.is_final_stage:
-                    manager.advance()
-                    logger.info("Auto-advanced to stage %d", manager.current_stage)
                 continue
 
         # D-A15: the node is trained here, and its duration runs from here to its final save.
         node_start = time.monotonic()
         load_path = parent_node.model_stem if parent_node is not None else None
         parent_vecnorm_path = parent_node.vecnorm_path if parent_node is not None else None
-        if parent_node is not None:
+        if parent_node is not None and parent is not None:
             validate_declared_parent(
                 read_checkpoint_task_fingerprint(parent_node.model_stem),
-                declared_parent=parent.reference if parent is not None else None,
+                declared_parent=parent.reference,
                 model_id=model_id,
                 child_stage=entry.reference,
                 artifact=parent_node.model_stem,
             )
+            validate_checkpoint_lineage(parent_node.model_stem, manifest, parent.reference)
             _warn_on_heading_probe_handoff(parent_node.stage_dir, stage=entry.id)
         stage_eval_freq = evaluation_interval(config, algorithm, n_envs, total_timesteps, eval_freq)
         # The warm-start drop's record (a phase parent into a node without [ppo] critic_phase), or its refusal,
@@ -3750,6 +3784,11 @@ def train_curriculum(
             label=label,
         )
 
+        if cur_kwargs.get("gate_kind") in FROZEN_NULL_GATE_KINDS:
+            if parent_node is None:
+                raise ValueError(f"{entry.id!r} requires its certified Hold checkpoint and normalization")
+            _prepare_recovery_gate(stage_dir, model_id=model_id, stage=stage, parent=parent_node, algorithm=algorithm)
+
         # The previous node's result, environments and callbacks still hold its
         # model (with SAC's replay buffer): released here, before this node
         # builds its own, so two nodes' models are never held through learn().
@@ -3789,7 +3828,7 @@ def train_curriculum(
             # complete pairs, so this fires only when the sidecar vanished
             # afterwards (e.g. a lost mount write).
             allow_fresh_vecnorm=allow_fresh_vecnorm,
-            # An unnumbered follow stage is judged solely by its command panel.
+            # Recover and Follow Direction are judged only by their held-out panels.
             stage_callback=None
             if entry not in advancing
             else lambda eval_callback: CurriculumCallback(
@@ -3825,11 +3864,9 @@ def train_curriculum(
                     handoff_vecnorm,
                 )
 
-            # The per-node verdict record (decision D-A5): the manager's
-            # in-training decision, hash-bound to the handoff pair, which is
-            # what lets this run serve as a later run's --trunk-from.  Never
-            # raises: a lost verdict file must not cost the run its results
-            # (the node can be re-judged by generate_stage_artifacts).
+            # Record the decision against the selected pair before promoting
+            # it. A write failure leaves the saved stage available for review
+            # and stops training before a child can load an unrecorded pass.
             #
             # An INTERRUPTED node gets no verdict at all: a Ctrl-C partway
             # through the budget is not a gate failure, and a FAILED record
@@ -3854,6 +3891,17 @@ def train_curriculum(
                     if cur_kwargs.get("gate_kind") == STANCE_HEADING_GATE_KIND
                     else STANCE_V2_POST_TRAINING_JUDGED_BY
                 )
+            if not interrupted and cur_kwargs.get("gate_kind") in FROZEN_NULL_GATE_KINDS:
+                passed, verdict_failures, verdict_stage_result = _post_training_recovery_verdict(
+                    model_id,
+                    stage,
+                    config,
+                    stage_dir=stage_dir,
+                    handoff_stem=handoff_stem,
+                    handoff_vecnorm=handoff_vecnorm,
+                    algorithm=algorithm,
+                )
+                verdict_judged_by = RECOVERY_POST_TRAINING_JUDGED_BY
             if not interrupted and cur_kwargs.get("gate_kind") == COMMAND_TRACKING_GATE_KIND:
                 # The manager refuses command_tracking/v1 in-training too (D-D61):
                 # the command panel on the handoff the gated statistic chose,
@@ -3870,26 +3918,23 @@ def train_curriculum(
                     stage,
                 )
             else:
-                try:
-                    write_gate_verdict(
-                        stage_dir,
-                        model_id=model_id,
-                        stage=stage,
-                        stage_id=entry.id,
-                        gate_kind=cur_kwargs.get("gate_kind"),
-                        gate_schema_version=cur_kwargs.get("gate_schema_version"),
-                        passed=passed,
-                        failures=verdict_failures,
-                        task_sha256=task_fingerprint.get("task_sha256"),
-                        judged_by=verdict_judged_by,
-                        checkpoint=Path(handoff_stem + ".zip"),
-                        normalization=Path(handoff_vecnorm),
-                        # D-A22: the manager judged under this run's block.
-                        gate_config=gate_config_view(cur_kwargs),
-                        stage_result=verdict_stage_result,
-                    )
-                except Exception:
-                    logger.warning("Stage %s gate verdict could not be recorded", stage, exc_info=True)
+                write_gate_verdict(
+                    stage_dir,
+                    model_id=model_id,
+                    stage=stage,
+                    stage_id=entry.id,
+                    gate_kind=cur_kwargs.get("gate_kind"),
+                    gate_schema_version=cur_kwargs.get("gate_schema_version"),
+                    passed=passed,
+                    failures=verdict_failures,
+                    task_sha256=task_fingerprint.get("task_sha256"),
+                    judged_by=verdict_judged_by,
+                    checkpoint=Path(handoff_stem + ".zip"),
+                    normalization=Path(handoff_vecnorm),
+                    # The stage was judged under this run's gate block.
+                    gate_config=gate_config_view(cur_kwargs),
+                    stage_result=verdict_stage_result,
+                )
             # Only a node that passed feeds anything forward (the 2026-08-23
             # lineage rule): a failed node's children find no parent and stop.
             if passed:
@@ -3922,9 +3967,8 @@ def train_curriculum(
             curriculum_cb,
             training_duration_seconds=stage_duration,
             plant_identity=plant_identity,
-            # A floor-truth hold or command-tracking node's verdict is the
-            # post-training judgement above, not the manager's (which refuses
-            # the kind); the row records it.
+            # Record each held-out panel verdict, including semantic stages
+            # that never receive a CurriculumCallback.
             stage_passed=passed if cur_kwargs.get("gate_kind") in POST_TRAINING_JUDGED_GATE_KINDS else None,
             stance_result=(
                 verdict_stage_result if cur_kwargs.get("gate_kind") in POST_TRAINING_JUDGED_GATE_KINDS else None
@@ -3934,25 +3978,15 @@ def train_curriculum(
         if interrupted:
             break
 
-        # The manager is keyed over the full advancing ladder and advances
-        # once per node that passed, so the next chain node is judged
-        # against its own thresholds; it is never advanced past the target
-        # (D-A24: a locomote-only target leaves it mid-ladder, which is fine —
-        # nothing after the target is walked).
-        if passed and entry is not target_entry and not manager.is_final_stage:
-            manager.advance()
-            logger.info("Auto-advanced to stage %d", manager.current_stage)
-        elif not passed and entry is not target_entry:
-            logger.warning(
-                "Stage %s timestep budget exhausted without meeting advancement "
-                "thresholds. Stopping curriculum — advancing with a weak policy "
-                "causes catastrophic forgetting.",
-                stage,
-            )
+        if not passed:
+            logger.warning("Stopping curriculum at %s. Gate failed: %s", entry.id, "; ".join(verdict_failures))
             break
 
     logger.info("=" * 60)
-    logger.info("Curriculum training complete!")
+    if target_entry.id in resolved:
+        logger.info("Curriculum training complete!")
+    else:
+        logger.warning("Curriculum target %r was not certified.", target_entry.id)
     logger.info("Results directory: %s", base_dir)
     logger.info("=" * 60)
 

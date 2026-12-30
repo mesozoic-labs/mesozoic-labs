@@ -43,6 +43,7 @@ from ..result_bundle import (
     read_bundle_status,
     read_gate_verdict,
 )
+from ..result_bundle.audit import _audit_stage_parents
 from ..result_bundle.inventory import (
     EVALUATION_CSVS,
     UNCLASSIFIED,
@@ -1192,6 +1193,7 @@ def _unmatched_stages(
     )
     records = canonical_stage_records(model, provenance.get("deliverables") or {}, field="deliverables")
     unmatched: set[str] = set()
+    lineage: dict[str, Any] = {}
     for stage_id, stage in published.items():
         node = own.get(stage_id)
         if node is None:
@@ -1200,13 +1202,15 @@ def _unmatched_stages(
             continue
         stage_dir = layout.stages_dir / node["dir"]
         entry = manifest.by_id(stage_id)
+        config = _cached(cache, stage_file(stage_dir, STAGE_CONFIG_FILENAME)) or {}
+        lineage[entry.key] = config.get("run")
         try:
             judgement = resolve_judgement(
                 stage_dir,
                 run_dir=layout.run_dir,
                 model_id=model,
                 entry=entry,
-                config=_cached(cache, stage_file(stage_dir, STAGE_CONFIG_FILENAME)) or {},
+                config=config,
                 claim=stage,
                 require_snapshot=layout.uses_stages,
                 passed=stage["stage_passed"],
@@ -1225,6 +1229,17 @@ def _unmatched_stages(
             node["passed"] = stage["stage_passed"]
             node["gate_kind"] = judgement.curriculum.get("gate_kind")
             node["verdict"] = f"{panel_label(node['gate_kind'], node['passed'])} (summary)"
+    parent_errors = _audit_stage_parents(
+        layout.run_dir,
+        manifest=manifest,
+        selected_checkpoints=selected,
+        ancestor_records=provenance.get("ancestors") or {},
+        lineage=lineage,
+    )
+    for stage_id, message in parent_errors.items():
+        unmatched.add(stage_id)
+        reason = message.replace(f"{layout.run_dir}{os.sep}", "")
+        warnings.append(f"{stage_id} has invalid parent checkpoint lineage ({reason})")
     return unmatched
 
 
@@ -1293,6 +1308,10 @@ def _deliverables(
                 "selected_normalization_hash": record.get("normalization_hash"),
             }
         )
+    if manifest is not None:
+        # JSON key order puts "2" before "recover", unlike the curriculum.
+        order = {entry.id: entry.position for entry in manifest.stages}
+        rows.sort(key=lambda row: order.get(row["id"], len(order) + 1))
     return rows
 
 

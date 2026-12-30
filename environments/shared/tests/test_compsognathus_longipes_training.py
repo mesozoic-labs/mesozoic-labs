@@ -28,6 +28,7 @@ from environments.shared.reporting import generate_stage_artifacts  # noqa: E402
 from environments.shared.result_bundle import sha256_file  # noqa: E402
 from environments.shared.run_layout import RunLayout, StageLayout  # noqa: E402
 from environments.shared.species_registry import get_species_config  # noqa: E402
+from environments.shared.stage_manifest import stage_label  # noqa: E402
 from environments.shared.task_fingerprint import (  # noqa: E402
     MODEL_TASK_ATTRIBUTE,
     MODEL_TASK_LINEAGE_ATTRIBUTE,
@@ -142,7 +143,8 @@ def assert_checkpoint_round_trip(model_id, algorithm, configs, stage, checkpoint
         plant_identity=identity,
     )
     try:
-        assert load_vecnorm_stats(stats, eval_env, current_plant=identity, command_mode="none")
+        command_mode = configs[stage]["env_kwargs"].get("command_mode", "none")
+        assert load_vecnorm_stats(stats, eval_env, current_plant=identity, command_mode=command_mode)
         eval_env.training = False
         eval_env.norm_reward = False
         obs = eval_env.reset()
@@ -166,10 +168,10 @@ def assert_checkpoint_round_trip(model_id, algorithm, configs, stage, checkpoint
 def test_shared_trainer_all_stages_and_checkpoint_handoffs(model_id, algorithm, tmp_path, ppo_updates):
     config = get_species_config(model_id)
     stages = smoke_configs(model_id)
-    previous = None
-    # Every advancing stage: hold then locomote (the third, the target-reach hunt, left with decision D-D59).
-    for stage in (1, 2):
-        directory = tmp_path / f"stage{stage}"
+    parent = checkpoint = stats = None
+    for stage in (1, "recover", 2, "follow_direction"):
+        label = stage_label(stage)
+        directory = tmp_path / label
         ppo_updates.clear()
         model = train(
             config,
@@ -178,9 +180,11 @@ def test_shared_trainer_all_stages_and_checkpoint_handoffs(model_id, algorithm, 
             total_timesteps=64,
             n_envs=1,
             seed=42,
-            load_path=previous,
-            task_load_mode="initialize_next_stage" if previous else "resume_same_stage",
-            eval_freq=64,
+            load_path=checkpoint,
+            vecnorm_path=stats,
+            task_load_mode="initialize_next_stage" if parent is not None else "resume_same_stage",
+            # Evaluate the final pair below without also comparing intermediate candidates.
+            eval_freq=128,
             save_freq=64,
             log_dir=str(directory),
             verbose=0,
@@ -188,81 +192,40 @@ def test_shared_trainer_all_stages_and_checkpoint_handoffs(model_id, algorithm, 
             use_tensorboard=False,
             post_eval_episodes=2,
         )
-        assert model.num_timesteps >= 64
+        assert model.num_timesteps == 64
         assert_optimizer_recipe(model, algorithm, stages[stage])
         if algorithm == "ppo":
             ppo = stages[stage]["ppo_kwargs"]
             assert [update["step"] for update in ppo_updates] == [32, 64]
-            if stage > 1:
+            if parent is not None:
                 curriculum = stages[stage]["curriculum_kwargs"]
                 assert ppo_updates[0]["clip_range"] == curriculum["warmup_clip_range"]
                 assert ppo_updates[0]["ent_coef"] == curriculum["warmup_ent_coef"]
                 assert ppo_updates[0]["ent_coef"] <= ppo["ent_coef"]
             assert ppo_updates[-1]["clip_range"] == ppo["clip_range"]
             assert ppo_updates[-1]["ent_coef"] == model.ent_coef
-        previous = str(directory / "models" / f"stage{stage}_final.zip")
-        stats = str(directory / "models" / f"stage{stage}_final_vecnorm.pkl")
-        assert_checkpoint_round_trip(model_id, algorithm, stages, stage, previous, stats)
+        checkpoint = str(directory / "models" / f"{label}_final.zip")
+        stats = str(directory / "models" / f"{label}_final_vecnorm.pkl")
+        assert_checkpoint_round_trip(model_id, algorithm, stages, stage, checkpoint, stats)
         metadata = json.loads((directory / "stage_config.json").read_text())
         assert model_id.matches(metadata["plant_identity"])
         assert (directory / "metrics.json").is_file()
-
-
-@pytest.mark.parametrize("model_id", MODEL_IDS, ids=lambda m: f"{m.species}-{m.embodiment}")
-@pytest.mark.parametrize("algorithm", ["ppo", "sac"])
-def test_recovery_warm_start_updates_and_checkpoint_handoff(model_id, algorithm, tmp_path, ppo_updates):
-    species_config = get_species_config(model_id)
-    stages = smoke_configs(model_id)
-    stance_dir = tmp_path / "hold"
-    common = {
-        "total_timesteps": 64,
-        "n_envs": 1,
-        "seed": 42,
-        "eval_freq": 64,
-        "save_freq": 64,
-        "verbose": 0,
-        "algorithm": algorithm,
-        "use_tensorboard": False,
-        "post_eval_episodes": 2,
-    }
-    parent = train(species_config, stages, 1, log_dir=str(stance_dir), **common)
-    parent_parameters = [parameter.detach().clone() for parameter in parent.policy.parameters()]
-    parent_fingerprint = getattr(parent, MODEL_TASK_ATTRIBUTE)
-    stance_checkpoint = stance_dir / "models/stage1_final.zip"
-    recovery_dir = tmp_path / "recover"
-    ppo_updates.clear()
-    child = train(
-        species_config,
-        stages,
-        "recover",
-        load_path=str(stance_checkpoint),
-        task_load_mode="initialize_next_stage",
-        log_dir=str(recovery_dir),
-        **common,
-    )
-    child_fingerprint = getattr(child, MODEL_TASK_ATTRIBUTE)
-    lineage = getattr(child, MODEL_TASK_LINEAGE_ATTRIBUTE)
-    assert lineage["mode"] == "initialize_next_stage"
-    assert lineage["parent_task_sha256"] == parent_fingerprint["task_sha256"]
-    assert lineage["child_task_sha256"] == child_fingerprint["task_sha256"]
-    assert lineage["parent_task_sha256"] != lineage["child_task_sha256"]
-    assert child.num_timesteps == 64
-    assert child._n_updates > parent._n_updates
-    assert any(not torch.equal(before, after) for before, after in zip(parent_parameters, child.policy.parameters()))
-    if algorithm == "ppo":
-        assert [update["step"] for update in ppo_updates] == [32, 64]
-        curriculum = stages["recover"]["curriculum_kwargs"]
-        assert ppo_updates[0]["clip_range"] == curriculum["warmup_clip_range"]
-        assert ppo_updates[0]["ent_coef"] == curriculum["warmup_ent_coef"]
-        assert ppo_updates[-1]["clip_range"] == stages["recover"]["ppo_kwargs"]["clip_range"]
-    checkpoint = str(recovery_dir / "models/recover_final.zip")
-    stats = str(recovery_dir / "models/recover_final_vecnorm.pkl")
-    assert_checkpoint_round_trip(model_id, algorithm, stages, "recover", checkpoint, stats)
-    restored = getattr(sb3, algorithm.upper()).load(checkpoint, device="cpu")
-    assert getattr(restored, MODEL_TASK_LINEAGE_ATTRIBUTE) == lineage
-    metadata = json.loads((recovery_dir / "stage_config.json").read_text())
-    assert model_id.matches(metadata["plant_identity"])
-    assert metadata["reward_weights"]["perturbation_capture_velocity_multiple"] > 0
+        if stage == "recover":
+            assert metadata["reward_weights"]["perturbation_capture_velocity_multiple"] > 0
+        if parent is not None:
+            lineage = getattr(model, MODEL_TASK_LINEAGE_ATTRIBUTE)
+            assert lineage["mode"] == "initialize_next_stage"
+            assert lineage["parent_task_sha256"] == getattr(parent, MODEL_TASK_ATTRIBUTE)["task_sha256"]
+            assert lineage["child_task_sha256"] == getattr(model, MODEL_TASK_ATTRIBUTE)["task_sha256"]
+            assert lineage["parent_task_sha256"] != lineage["child_task_sha256"]
+            assert model._n_updates > parent._n_updates
+            assert any(
+                not torch.equal(before, after)
+                for before, after in zip(parent.policy.parameters(), model.policy.parameters())
+            )
+            restored = getattr(sb3, algorithm.upper()).load(checkpoint, device="cpu")
+            assert getattr(restored, MODEL_TASK_LINEAGE_ATTRIBUTE) == lineage
+        parent = model
 
 
 @pytest.mark.parametrize("model_id", MODEL_IDS, ids=lambda m: f"{m.species}-{m.embodiment}")

@@ -1725,16 +1725,15 @@ locomote stage declares one):
 ```bash
 python -m environments.shared.scripts.warm_start_noise_scan \
     --species tyrannosaurus_rex --embodiment anatomical \
-    --stage-dir RUN/01_hold --jobs 4 --out-dir scratch/noise_scan
+    --stage-dir RUN/stages/02_recover --jobs 4 --out-dir scratch/noise_scan
 ```
 
 `--stage-dir` scans the stage's handoff pair (`select_handoff_checkpoint`),
 or `--model` and `--vecnorm` name a pair (a missing file is refused by name).
 The pair loads frozen and checked against the current plant, as the episode
 trace loads it. Both files must record the plant identity. The policy's
-recorded task must match the locomote stage's declared parent. The locomote stage defaults to the
-manifest's `locomote` node that warm-starts from the parent (from the hold
-on every model). Its env is built through `config.build_env` from the
+recorded task must match Locomote's declared parent, Recover on all nine
+land models. The Locomote environment is built through `config.build_env` from the
 committed `[env]` and `[commands]` keys and set as a fresh live locomote stage starts
 training (decision D-D62): its commands are drawn from the cruise ramp's
 start, the config the ramp `train_base._cruise_ramp_callback` builds primes

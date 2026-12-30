@@ -16,17 +16,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Task fingerprints prevent a same-stage resume with different settings. Recover and Locomote keep
   full authority and no work charge. See the [Hold measurements](docs/TRAINING_ARTIFACT_PRESENTATION.md#hold-effort-and-command-authority).
 
+- All nine land models now train **Hold → Recover → Locomote → Follow Direction**.
+  Standalone `curriculum` defaults to the full sequence. Use `--target locomote` to stop after walking.
+  Managed runs still default to Hold. Reuse compatible Hold and Recover checkpoints, then retrain any
+  Locomote that started directly from Hold and its Follow Direction child. Historical stage number `2`
+  still denotes Locomote. T. rex Recover inherits experimental SAC settings from Hold.
+
 - The anatomical Velociraptor has a new body, the evidence-based proportions of an adult the size of IGM 100/986 at life
   size (decision D-D86). It still weighs 15 kg and stands 0.44 m high at the hips, down from 0.55 m. Every Velociraptor
   checkpoint is refused, the certified Hold of run `20261215_160857` among them. Start a fresh Hold run, then train
-  Recover and Locomote from it. Locomote and Follow command 0.94–1.88 m/s, down from 1.05–2.1 m/s. See the
+  Recover followed by Locomote. Locomote and Follow command 0.94–1.88 m/s, down from 1.05–2.1 m/s. See the
   [review](docs/reviews/VELOCIRAPTOR_ADULT_PROPORTIONS_2026_12.md) and the
   [session plan](docs/NEXT_STEPS.md#3-recommended-training-sessions).
 - The anatomical Triceratops has a new body, the evidence-based proportions of an adult the size of the Smithsonian
   mount USNM 4842 (decision D-D87). The mount is a composite of about ten animals, and the museum's 15% enlargement of
   its skull is undone. The adult still weighs 5,936 kg. Its shoulders stand 1.27 m high, down from 1.61 m, and its hips
-  2.06 m, nearly as before. Every checkpoint of the adult is refused. Start a fresh Hold run, then train Recover and
-  Locomote from it. The commanded speeds are unchanged. The 60 cm robot is a separate model and stays as it is. See the
+  2.06 m, nearly as before. Every checkpoint of the adult is refused. Start a fresh Hold run, then train Recover followed by
+  Locomote. The commanded speeds are unchanged. The 60 cm robot is a separate model and stays as it is. See the
   [review](docs/reviews/TRICERATOPS_ADULT_PROPORTIONS_2026_12.md) and the
   [session plan](docs/NEXT_STEPS.md#3-recommended-training-sessions).
 - The *Nanaimoteuthis* swimmer has a new body (decision D-D88). Only lower jaws of the animal are known, so its body now
@@ -46,17 +52,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   [review](docs/reviews/STEGOSAURUS_PROPORTIONS_2026_12.md).
 - The anatomical T. rex has a new body, the evidence-based proportions of an adult the size of "Sue" at 21% scale
   (decision D-D85). It weighs the same and stands 0.63 m high at the hips, down from 0.88 m. Every T. rex checkpoint is
-  refused. Start a fresh Hold run, then train Recover and Locomote from it. Locomote and Follow command 0.445–0.89 m/s,
+  refused. Start a fresh Hold run, then train Recover followed by Locomote. Locomote and Follow command 0.445–0.89 m/s,
   down from 0.525–1.05 m/s. See the [review](docs/reviews/TREX_ADULT_PROPORTIONS_2026_12.md) and the
   [session plan](docs/NEXT_STEPS.md#3-recommended-training-sessions).
 - The 60 cm Triceratops robot has a new guided walk, a heavy four-beat gait
   first tuned for 0.25 m/s and since raised to 0.275 m/s (below). It eases into
   motion and squares its feet up on a stop. Locomote and Follow use a 0.375 m/s
   speed scale and a tracking window of one stride. Start fresh Locomote and Follow runs.
-  Hold and Recover tasks are unchanged, so an existing Hold checkpoint can parent
-  the new Locomote run, which then parents Follow. To continue an earlier
-  walking run, use its original checkout. Loading an earlier Locomote checkpoint
-  into Follow by hand is not refused. Only the recorded parent task shows it.
+  Hold and Recover tasks are unchanged. Reuse a compatible certified Recover
+  checkpoint to train Locomote, then use that Locomote for Follow. Continue
+  historical walking runs on their original checkout.
   The 11 behavior recipes share the new speed scale. The terrain recipes keep
   their 0.15 m/s cruise and tracking tolerances. `robot.reference` replaces
   `walk`, `guided_control` and `guided_action` with the `Walk` and `Guide`

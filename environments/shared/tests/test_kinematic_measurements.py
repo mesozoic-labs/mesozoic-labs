@@ -21,13 +21,13 @@ from environments.shared.scripts.compare_run_diagnostics import Run, compare
 from environments.shared.species_names import model_ids
 from environments.shared.species_registry import get_species_config
 
-from .result_bundle_helpers import _complete_bundle_inputs, _plant_identity
+from .result_bundle_helpers import _complete_bundle_inputs, _legacy_stage_dirname, _plant_identity
 
 ALLOSAURUS = ModelId("allosaurus_fragilis", "anatomical")
 
 
 @pytest.mark.parametrize("model_id", model_ids())
-@pytest.mark.parametrize("stage", ["hold", "locomote", "follow_direction"])
+@pytest.mark.parametrize("stage", ["hold", "recover", "locomote", "follow_direction"])
 def test_action_differences_and_positions_share_the_control_clock(model_id, stage):
     spec = get_species_config(model_id)
     with spec.env_class(**load_stage_config(model_id, stage)["env_kwargs"]) as env:
@@ -64,7 +64,7 @@ def test_action_differences_and_positions_share_the_control_clock(model_id, stag
         assert "clipped_action_delta" not in info and "filtered_action_delta" not in info
 
 
-@pytest.mark.parametrize("stage", ["hold", "locomote", "follow_direction"])
+@pytest.mark.parametrize("stage", ["hold", "recover", "locomote", "follow_direction"])
 def test_saved_course_eligibility_matches_the_actual_seeded_vecenv(tmp_path, stage):
     pytest.importorskip("stable_baselines3")
     from environments.shared.train_base import create_vec_env
@@ -80,7 +80,8 @@ def test_saved_course_eligibility_matches_the_actual_seeded_vecenv(tmp_path, sta
         rewards, lengths, velocities, flags, distances = eval_policy(policy, env, spec.success_keys, n_episodes=4)
     finally:
         env.close()
-    assert flags == ([None] * 4 if stage == "hold" else [0, None, 0, 0])
+    has_course = stage in ("locomote", "follow_direction")
+    assert flags == ([0, None, 0, 0] if has_course else [None] * 4)
     path = save_evaluation_episodes(
         tmp_path,
         rewards=rewards,
@@ -107,9 +108,9 @@ def test_saved_course_eligibility_matches_the_actual_seeded_vecenv(tmp_path, sta
         )
 
     values = read()
-    assert values["course_eligible_starts"] == (0 if stage == "hold" else 3)
+    assert values["course_eligible_starts"] == (3 if has_course else 0)
     assert values["course_completions"] == 0
-    assert values["success_rate"] == (None if stage == "hold" else 0.0)
+    assert values["success_rate"] == (0.0 if has_course else None)
 
     with path.open(newline="") as source:
         rows = list(csv.DictReader(source))
@@ -169,7 +170,8 @@ def test_allosaurus_publication_uses_each_panels_eligible_denominator(tmp_path, 
     results, configs = _complete_bundle_inputs(tmp_path, algorithm="PPO", model_id=ALLOSAURUS)
     for entry in results:
         stage = entry["stage"]
-        folder = tmp_path / f"stage{stage}"
+        folder = tmp_path / _legacy_stage_dirname(stage)
+        has_course = stage in (2, "follow_direction")
         path = folder / "stage_config.json"
         config = json.loads(path.read_text())
         config["reward_weights"] = env_kwargs_record(load_stage_config(ALLOSAURUS, stage)["env_kwargs"])
@@ -180,7 +182,7 @@ def test_allosaurus_publication_uses_each_panels_eligible_denominator(tmp_path, 
                 rows = list(csv.DictReader(source))
             finished = int(stage == 2 and role == "selected")
             for index, row in enumerate(rows):
-                eligible = stage == 2 and index != 1
+                eligible = has_course and index != 1
                 row.update(
                     evaluation_seed="3042",
                     course_eligible=str(eligible),
@@ -192,9 +194,9 @@ def test_allosaurus_publication_uses_each_panels_eligible_denominator(tmp_path, 
                 writer = csv.DictWriter(output, fieldnames=list(rows[0]))
                 writer.writeheader()
                 writer.writerows(rows)
-            entry[f"{prefix}course_eligible_starts"] = 2 if stage == 2 else 0
+            entry[f"{prefix}course_eligible_starts"] = 2 if has_course else 0
             entry[f"{prefix}course_completions"] = finished
-            entry["best_model_success_rate" if prefix else "mean_success_rate"] = finished / 2 if stage == 2 else None
+            entry["best_model_success_rate" if prefix else "mean_success_rate"] = finished / 2 if has_course else None
             if finished:
                 entry["best_model_distance"] = 8.0
     save_result_bundle(
@@ -219,8 +221,10 @@ def test_allosaurus_publication_uses_each_panels_eligible_denominator(tmp_path, 
     assert summary["2"]["mean_success_rate"] == 0.0
     assert summary["2"]["selected_model_success_rate"] == 0.5
     with (tmp_path / "collected_results.csv").open(newline="") as source:
-        hold, walk = csv.DictReader(source)
-    assert hold["course_eligible_starts"] == "0" and hold["mean_success_rate"] == ""
+        hold, recover, walk, follow = csv.DictReader(source)
+    for row in (hold, recover):
+        assert row["course_eligible_starts"] == "0" and row["mean_success_rate"] == ""
+    assert (follow["selected_model_course_completions"], follow["selected_model_course_eligible_starts"]) == ("0", "2")
     assert (walk["selected_model_course_completions"], walk["selected_model_course_eligible_starts"]) == ("1", "2")
 
 

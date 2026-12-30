@@ -9,7 +9,8 @@ passed, reusable ``gate_verdict.json`` with the same ``task_sha256`` and the
 same ``gate_sha256`` (the verdict's own record of the gate it was judged
 under, decision D-A22), whose ``stage_config.json`` records the same plant
 identity and digests to the same ``hyperparameters_sha256`` (decision
-D-A21), and which trained a DIFFERENT seed. Recover also requires the same
+D-A21), and which trained a DIFFERENT seed. Its parent checkpoints must
+form the current manifest chain. Recover also requires the same
 measured posture profile. The gate's configured thresholds omit the limits
 measured from each Hold parent. Two seeds of different recipes
 — another gate, another algorithm block — are not replication of one
@@ -56,9 +57,12 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import Any, Mapping
+from typing import TYPE_CHECKING, Any, Mapping
 
 from environments.shared.model_id import ModelId
+
+if TYPE_CHECKING:
+    from .stage_manifest import StageEntry
 
 _logger = logging.getLogger(__name__)
 
@@ -109,6 +113,32 @@ def _recovery_profile(stage_dir: Path, model_id: ModelId, task_sha256: str) -> s
         return str(judge.evaluation_spec()["profile_sha256"])
     except (GateResolutionError, OSError, ValueError, TypeError, KeyError):
         return None
+
+
+def _verify_replicate_chain(run_dir: Path, model_id: ModelId, entry: StageEntry, stage_dir: Path) -> None:
+    """Check sibling handoffs in order, including reused parents, without loading weights."""
+    from .ancestors import AncestorReuseError, _check_chain
+    from .result_bundle import ANCESTORS_DIRNAME, load_ancestor_records, read_gate_verdict, verdict_is_reusable
+    from .stage_manifest import load_stage_manifest
+
+    if entry.warm_start_from is None:
+        return
+    reused = load_ancestor_records(run_dir, model_id=model_id)
+    parent_hash = None
+    for parent in load_stage_manifest(model_id).ancestors(entry.id):
+        directory: Path | None
+        if parent.key in reused:
+            directory = run_dir / ANCESTORS_DIRNAME / parent.id
+        else:
+            directory = _stage_dir_or_none(run_dir, parent.reference)
+        if directory is None:
+            raise AncestorReuseError(f"missing ancestor {parent.id!r}")
+        verdict = read_gate_verdict(directory)
+        if verdict is None or verdict.get("stage_id") != parent.id or not verdict_is_reusable(verdict):
+            raise AncestorReuseError(f"no reusable verdict for {parent.id!r}")
+        _check_chain(directory, entry=parent, parent_model_sha256=parent_hash)
+        parent_hash = verdict["checkpoint_sha256"]
+    _check_chain(stage_dir, entry=entry, parent_model_sha256=parent_hash)
 
 
 def discover_replicates(
@@ -287,6 +317,11 @@ def discover_replicates(
             continue
         if seed in seeds_taken:
             _skip(sibling, f"it repeats training seed {seed} of replicate {seeds_taken[seed]!r}")
+            continue
+        try:
+            _verify_replicate_chain(sibling, model_id, entry, stage_dir)
+        except (AncestorReuseError, GateVerdictError, ResultBundleError, ReportLayoutError, OSError) as exc:
+            _skip(sibling, f"invalid checkpoint lineage: {exc}")
             continue
         found[run_id] = {"run_id": run_id, "training_seed": seed}
         seeds_taken[seed] = run_id

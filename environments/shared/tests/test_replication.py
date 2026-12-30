@@ -23,6 +23,7 @@ from environments.shared.config import hyperparameters_sha256, recorded_hyperpar
 from environments.shared.curriculum.gate_schema import gate_config_sha256, gate_config_view
 from environments.shared.model_id import ModelId
 from environments.shared.replication import REPLICATE_RUN_FIELDS, discover_replicates, discover_replicates_for_run
+from environments.shared.result_bundle import sha256_file
 from environments.shared.stage_manifest import load_stage_manifest
 
 from .ancestors_helpers import (
@@ -32,6 +33,7 @@ from .ancestors_helpers import (
     REWARD_CURRICULUM,
     STANCE_CURRICULUM,
     STANCE_TASK,
+    build_chained_trunk,
     build_trunk_run,
     strip_gate_record,
     trunk_plant,
@@ -352,6 +354,11 @@ def test_recover_needs_the_same_profile_under_a_valid_task_bound_resolution(log_
             curriculum=judge.profile["capability_spec"],
             task_sha256=TASK_SHA256,
         )
+        parent = build_trunk_run(run) / "models" / "robust_best_model.zip"
+        path = run / "02_recover" / "stage_config.json"
+        saved = json.loads(path.read_text())
+        saved["run"].update(load_mode="initialize_next_stage", parent_checkpoint_sha256=sha256_file(parent))
+        path.write_text(json.dumps(saved))
         resolution = build_gate_resolution(
             task_fingerprint={**TYRANNOSAURUS_REX.record(), "task_sha256": task},
             thresholds=judge.thresholds,
@@ -379,3 +386,18 @@ def test_recover_needs_the_same_profile_under_a_valid_task_bound_resolution(log_
     assert discover() == {"recover": [{"run_id": "matched", "training_seed": 43}]}
     own.unlink()
     assert discover() == {"recover": []}
+
+
+def test_locomote_replicates_must_have_trained_from_recover(log_base: Path) -> None:
+    current = log_base / "current"
+    build_chained_trunk(current, algorithm="PPO", seed=42)
+    build_chained_trunk(log_base / "valid", algorithm="PPO", seed=43)
+    stale = log_base / "stale"
+    locomote, _ = build_chained_trunk(stale, algorithm="PPO", seed=44)
+    config_path = locomote / "stage_config.json"
+    config = json.loads(config_path.read_text())
+    config["run"]["parent_checkpoint_sha256"] = sha256_file(stale / "01_hold/models/robust_best_model.zip")
+    config_path.write_text(json.dumps(config))
+
+    replicates = discover_replicates_for_run(current, model_id=TYRANNOSAURUS_REX, plant_identity=trunk_plant())
+    assert replicates["2"] == [{"run_id": "valid", "training_seed": 43}]

@@ -104,18 +104,14 @@ Every model trains from the repository root through one command:
 python -m environments.shared.train --species velociraptor_mongoliensis --embodiment anatomical curriculum --algorithm ppo
 ```
 
-It trains hold, then locomote, each warm-started from its parent in `stages.toml` and run with the budget of its
-stage config. The strike that followed the locomote stage was removed with every hunt node (decision D-D59). To
-reuse the certified hold of an earlier run and train only what is missing, name that run. Its hold must have trained on
-this body (physics r7), and no such run exists yet:
-
-```bash
-python -m environments.shared.train --species velociraptor_mongoliensis --embodiment anatomical \
-    curriculum --algorithm ppo --trunk-from <earlier_run_dir> --output-dir <new_run_dir>
-```
+The default curriculum trains **Hold → Recover → Locomote → Follow Direction**.
+Each stage starts from the previous stage's selected policy and matching normalization
+statistics. A failed gate stops the run. Add `--target recover` or `--target locomote`
+to stop earlier, or `--trunk-from auto` to reuse compatible passed stages in sibling runs.
 
 In [`notebooks/sb3_training.ipynb`](../../notebooks/sb3_training.ipynb), set `SPECIES = "velociraptor_mongoliensis"`,
-`EMBODIMENT = "anatomical"` and `BEHAVIOR` to `"hold"`, `"recover"`, `"locomote"` or `"follow_direction"`. The
+`EMBODIMENT = "anatomical"` and `BEHAVIOR` to `"hold"`, `"recover"`, `"locomote"` or `"follow_direction"`.
+Run one behavior per session in that order. The
 [behavior recipes guide](https://mesozoiclabs.com/docs/training/recipes) covers stopping at a behavior, retraining a
 stage and the notebook settings; the [quick start](https://mesozoiclabs.com/docs/getting-started/quick-start) shows
 how to evaluate a checkpoint.
@@ -129,7 +125,7 @@ Species notes:
   `configs/velociraptor_mongoliensis/anatomical/mirror_map.json`, and the leg home-pose term at weight 1.0 and tolerance
   0.05. Launch hold-certification seeds with the notebook's `CRITIC_PHASE = False`, the same on both seeds (the first
   seed certified that way on 2026-12-16, on physics r6; decision D-D83), and the
-  locomote session that follows with `CRITIC_PHASE = False` (the locomote recipe declares no critic phase, and the
+  Recover and Locomote sessions that follow with `CRITIC_PHASE = False` (the locomote recipe declares no critic phase, and the
   switch would re-phase the critic on the warm start); the
   [mirror-symmetry page](https://mesozoiclabs.com/docs/training/mirror-symmetry) has the evidence. Regenerate the map
   after any change to the MJCF or the policy interface (`python -m environments.shared.symmetry --write --species
@@ -149,7 +145,7 @@ the claws' prey-only collision went with it in policy interface r15 and physics 
 and the floor. The new body of physics r7 then retired every checkpoint of policy interface r16 or earlier. Under the
 hold stage the forward and heading terms measure along the heading the animal spawns with.
 
-**The locomote stage follows a live command** (decision D-D62); the hold stage runs no command. Each locomote episode
+**The locomote stage follows a live command** (decision D-D62); Hold and Recover run no command. Each locomote episode
 draws one request at reset and holds it for the whole 10 s episode: a forward cruise at 0.94-1.88 m/s along a heading
 up to 0.26 rad (15 degrees) off the spawn heading, or, in about 15% of episodes, an exactly zero command, which asks
 the animal to stand still. The command is the observation's last three values. A Gaussian term pays tracking the
@@ -211,8 +207,9 @@ python -m environments.velociraptor_mongoliensis.scripts.walk_stop_walk --mode s
 python -m environments.velociraptor_mongoliensis.scripts.walk_stop_walk --checkpoint path/to/stage2_final.zip --speed 0.94
 ```
 
-For a paired PPO experiment, use fresh output paths. Each invocation trains a 4,096-step Hold parent and
-loads that parent into both 16,384-step Locomote trials. Both final policies are evaluated using the baseline
+For a paired PPO experiment, use fresh output paths. Each invocation trains Hold for 4,096 steps,
+then Recover for 4,096 steps (`--recover-steps`). Both 16,384-step Locomote trials use the same
+Recover checkpoint. Both final policies are evaluated using the baseline
 reward at the start and end of the speed ramp. The same stands repeat across speed bands. Count them once.
 These small panels and short runs measure initial learning only. They skip parent certification.
 

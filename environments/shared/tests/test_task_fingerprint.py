@@ -23,6 +23,7 @@ from environments.shared.task_fingerprint import (
     derive_stage_task_fingerprint,
     read_checkpoint_attribute,
     read_checkpoint_task_fingerprint,
+    validate_checkpoint_lineage,
     validate_declared_parent,
     validate_model_task,
     validate_recorded_task,
@@ -318,18 +319,31 @@ class TestDeclaredParent:
         )
 
     def test_a_parent_recorded_as_the_declared_edge_is_accepted(self):
-        # T-Rex locomote (legacy 2) declares warm_start_from = hold (legacy 1).
-        self._check(_fingerprint(stage=1), declared_parent=1, child_stage=2)
-        # A semantic edge compares by id: recover declares hold too.
         self._check(_fingerprint(stage=1), declared_parent=1, child_stage="recover")
-        # And a semantic parent compares by its id.
         self._check(_fingerprint(stage="recover"), declared_parent="recover", child_stage=2)
+        self._check(_fingerprint(stage=2), declared_parent=2, child_stage="follow_direction")
 
     def test_a_parent_from_another_node_is_refused(self):
-        with pytest.raises(TaskFingerprintError, match="declares warm_start_from = 1 \\(hold\\)"):
-            self._check(_fingerprint(stage=3), declared_parent=1, child_stage=2)
+        with pytest.raises(TaskFingerprintError, match="declares warm_start_from = 'recover'"):
+            self._check(_fingerprint(stage=1), declared_parent="recover", child_stage=2)
         with pytest.raises(TaskFingerprintError, match="records tyrannosaurus_rex/anatomical stage 'recover'"):
-            self._check(_fingerprint(stage="recover"), declared_parent=1, child_stage=2)
+            self._check(_fingerprint(stage="recover"), declared_parent=2, child_stage="follow_direction")
+
+    def test_old_walker_cannot_be_resumed_or_used_to_train_follow(self, tmp_path):
+        from environments.shared.stage_manifest import load_stage_manifest
+
+        manifest = load_stage_manifest(TYRANNOSAURUS_REX)
+        archive = tmp_path / "walker.zip"
+        for source in [1, "recover"]:
+            lineage = validate_recorded_task(
+                _fingerprint(stage=source), _fingerprint(stage=2), mode="initialize_next_stage"
+            )
+            _checkpoint(archive, {MODEL_TASK_LINEAGE_ATTRIBUTE: lineage})
+            if source == 1:
+                with pytest.raises(TaskFingerprintError, match="requires 'recover'"):
+                    validate_checkpoint_lineage(archive, manifest, 2)
+            else:
+                validate_checkpoint_lineage(archive, manifest, 2)
 
     def test_a_root_accepts_only_an_earlier_checkpoint_of_itself(self):
         # Decision D-A3: re-initialising hold from an earlier hold run.

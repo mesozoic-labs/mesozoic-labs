@@ -55,6 +55,7 @@ from .ancestors_helpers import (
     LOCOMOTION_TASK,
     MEASURED_RESULT,
     OTHER_TASK,
+    RECOVERY_TASK,
     REWARD_CURRICULUM,
     STANCE_CURRICULUM,
     STANCE_TASK,
@@ -353,20 +354,20 @@ class TestFindCertifiedAncestor:
         gate refusal (re-judge), not the chain's — rule 7 sits between the task and the chain."""
         chained = tmp_path / "chained"
         chained.mkdir()
-        other_stance = "sha256:" + "f" * 64
-        locomotion_dir, stance_sha256 = build_chained_trunk(chained, parent_sha256=other_stance)
+        other_recover = "sha256:" + "f" * 64
+        locomotion_dir, recover_sha256 = build_chained_trunk(chained, parent_sha256=other_recover)
         edited = {**LOCOMOTION_CURRICULUM, "min_avg_forward_vel": 3.0}
         with pytest.raises(AncestorReuseError) as excinfo:
-            _find_locomotion(chained, parent_model_sha256=stance_sha256, current_gate_config=edited)
+            _find_locomotion(chained, parent_model_sha256=recover_sha256, current_gate_config=edited)
         assert "differing thresholds: min_avg_forward_vel: judged at 2.0, configured 3.0 now" in str(excinfo.value)
-        assert "parent_checkpoint_sha256" not in str(excinfo.value) and other_stance not in str(excinfo.value)
+        assert "parent_checkpoint_sha256" not in str(excinfo.value) and other_recover not in str(excinfo.value)
         strip_gate_record(locomotion_dir)
         with pytest.raises(AncestorReuseError, match="records no gate_sha256"):
-            _find_locomotion(chained, parent_model_sha256=stance_sha256)
+            _find_locomotion(chained, parent_model_sha256=recover_sha256)
         # With the gate restored the chain rule is what refuses this candidate.
-        build_chained_trunk(chained, parent_sha256=other_stance)
-        with pytest.raises(AncestorReuseError, match=f"descends from 'hold' checkpoint {other_stance}"):
-            _find_locomotion(chained, parent_model_sha256=stance_sha256)
+        build_chained_trunk(chained, parent_sha256=other_recover)
+        with pytest.raises(AncestorReuseError, match=f"descends from checkpoint {other_recover}"):
+            _find_locomotion(chained, parent_model_sha256=recover_sha256)
 
     def test_a_legacy_hold_needs_new_evidence_for_six_headings(self, tmp_path):
         from .stance_heading_helpers import HEADING_CURRICULUM
@@ -406,67 +407,67 @@ def _find_locomotion(run_dir, **overrides):
 class TestChainRule:
     """Rule 4: a certified child is reusable only on top of the parent checkpoint it was trained from.
 
-    Two runs that both certified hold produced two different checkpoints;
+    Two runs that both certified Recover produced two different checkpoints;
     a locomote node descends from exactly one of them.  Ids are never a substitute
     for the digests, and reuse proceeds root-first.
     """
 
     def test_a_child_is_reused_on_top_of_the_parent_it_was_trained_from(self, tmp_path):
-        locomotion_dir, stance_sha256 = build_chained_trunk(tmp_path)
+        locomotion_dir, recover_sha256 = build_chained_trunk(tmp_path)
 
-        ancestor = _find_locomotion(tmp_path, parent_model_sha256=stance_sha256)
+        ancestor = _find_locomotion(tmp_path, parent_model_sha256=recover_sha256)
 
         assert ancestor.stage_id == "locomote" and ancestor.stage_dir == locomotion_dir
         assert ancestor.task_sha256 == LOCOMOTION_TASK
 
     def test_a_child_trained_from_another_parent_checkpoint_is_refused(self, tmp_path):
-        """Same ids, same task, a different hold checkpoint: the digest decides, not the id."""
-        other_stance = "sha256:" + "f" * 64
-        _, stance_sha256 = build_chained_trunk(tmp_path, parent_sha256=other_stance)
+        """Same ids, same task, a different Recover checkpoint: the digest decides, not the id."""
+        other_recover = "sha256:" + "f" * 64
+        _, recover_sha256 = build_chained_trunk(tmp_path, parent_sha256=other_recover)
 
-        with pytest.raises(AncestorReuseError, match=f"descends from 'hold' checkpoint {other_stance}"):
-            _find_locomotion(tmp_path, parent_model_sha256=stance_sha256)
+        with pytest.raises(AncestorReuseError, match=f"descends from checkpoint {other_recover}"):
+            _find_locomotion(tmp_path, parent_model_sha256=recover_sha256)
 
     def test_a_child_that_recorded_no_load_is_refused(self, tmp_path):
         """A locomote node trained from scratch (or before lineage was recorded) proves no chain."""
-        _, stance_sha256 = build_chained_trunk(tmp_path, lineage=None)
+        _, recover_sha256 = build_chained_trunk(tmp_path, lineage=None)
 
         with pytest.raises(AncestorReuseError, match="records no initialize_next_stage load"):
-            _find_locomotion(tmp_path, parent_model_sha256=stance_sha256)
+            _find_locomotion(tmp_path, parent_model_sha256=recover_sha256)
 
     def test_a_child_that_entered_under_another_load_mode_is_refused(self, tmp_path):
-        _, stance_sha256 = build_chained_trunk(tmp_path)
+        _, recover_sha256 = build_chained_trunk(tmp_path)
         locomotion_config = tmp_path / "03_locomote" / "stage_config.json"
         record = json.loads(locomotion_config.read_text(encoding="utf-8"))
         record["run"]["load_mode"] = "resume_same_stage"
         locomotion_config.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
 
         with pytest.raises(AncestorReuseError, match="load_mode='resume_same_stage'"):
-            _find_locomotion(tmp_path, parent_model_sha256=stance_sha256)
+            _find_locomotion(tmp_path, parent_model_sha256=recover_sha256)
 
     def test_a_child_whose_parent_is_unresolved_is_refused(self, tmp_path):
-        """Reuse is root-first: with no certified hold resolved, the locomote node's chain cannot be checked."""
+        """Reuse is root-first: with no certified Recover resolved, the locomote node's chain cannot be checked."""
         build_chained_trunk(tmp_path)
 
-        with pytest.raises(AncestorReuseError, match="warm-starts from 'hold', which has no resolved certified"):
+        with pytest.raises(AncestorReuseError, match="warm-starts from 'recover', which has no resolved certified"):
             _find_locomotion(tmp_path, parent_model_sha256=None)
 
     def test_an_unreadable_stage_config_reads_as_no_recorded_parent(self, tmp_path):
         """The task still resolves from task_fingerprint.json; the chain then fails closed."""
-        _, stance_sha256 = build_chained_trunk(tmp_path)
+        _, recover_sha256 = build_chained_trunk(tmp_path)
         (tmp_path / "03_locomote" / "stage_config.json").write_text("{not json", encoding="utf-8")
 
         with pytest.raises(AncestorReuseError, match="records no initialize_next_stage load"):
-            _find_locomotion(tmp_path, parent_model_sha256=stance_sha256)
+            _find_locomotion(tmp_path, parent_model_sha256=recover_sha256)
 
     def test_the_chain_is_checked_before_the_handoff_is_hashed(self, tmp_path):
         """Rule order: a wrong parent is named even when the checkpoint was also rewritten."""
-        other_stance = "sha256:" + "f" * 64
-        locomotion_dir, stance_sha256 = build_chained_trunk(tmp_path, parent_sha256=other_stance)
+        other_recover = "sha256:" + "f" * 64
+        locomotion_dir, recover_sha256 = build_chained_trunk(tmp_path, parent_sha256=other_recover)
         (locomotion_dir / "models" / "robust_best_model.zip").write_bytes(b"rewritten")
 
-        with pytest.raises(AncestorReuseError, match="descends from 'hold' checkpoint"):
-            _find_locomotion(tmp_path, parent_model_sha256=stance_sha256)
+        with pytest.raises(AncestorReuseError, match="descends from checkpoint"):
+            _find_locomotion(tmp_path, parent_model_sha256=recover_sha256)
 
     def test_a_root_that_entered_from_a_parent_is_refused(self, tmp_path):
         """A hold node that warm-started from something contradicts the manifest, which makes it a root."""
@@ -983,17 +984,17 @@ class TestTrunksCompose:
 
     def test_the_chain_rule_is_applied_at_the_source(self, tmp_path):
         """Rule 4 at the source: a locomote node reused through a record is still checked against the digest
-        resolved for its parent in THIS run, and refused on any other hold."""
+        resolved for its parent in THIS run, and refused on any other Recover checkpoint."""
         original = tmp_path / "original"
         original.mkdir()
-        _, stance_sha256 = build_chained_trunk(original)
+        _, recover_sha256 = build_chained_trunk(original)
         middle = tmp_path / "middle"
         middle.mkdir()
-        record_ancestor(middle, _find_locomotion(original, parent_model_sha256=stance_sha256))
+        record_ancestor(middle, _find_locomotion(original, parent_model_sha256=recover_sha256))
 
-        found = _find_locomotion(middle, parent_model_sha256=stance_sha256, follow_records=True)
+        found = _find_locomotion(middle, parent_model_sha256=recover_sha256, follow_records=True)
         assert found.source_run_dir == original and found.via == (middle,)
-        with pytest.raises(AncestorReuseError, match="descends from 'hold' checkpoint") as excinfo:
+        with pytest.raises(AncestorReuseError, match="descends from checkpoint") as excinfo:
             _find_locomotion(middle, parent_model_sha256="sha256:" + "d" * 64, follow_records=True)
         assert str(excinfo.value).startswith("followed the ancestor record in ")
 
@@ -1063,7 +1064,7 @@ def fixture_tasks(monkeypatch):
     """Derive each chain node's task digest as the trunk fixtures were judged under."""
     from environments.shared import task_fingerprint as task_fingerprint_module
 
-    digests = {1: STANCE_TASK, 2: LOCOMOTION_TASK, 3: BEHAVIOR_TASK}
+    digests = {1: STANCE_TASK, "recover": RECOVERY_TASK, 2: LOCOMOTION_TASK, 3: BEHAVIOR_TASK}
     monkeypatch.setattr(
         task_fingerprint_module,
         "derive_stage_task_fingerprint",
@@ -1084,11 +1085,40 @@ def _select(log_dir, **overrides):
     return select_trunk(log_dir, **kwargs)
 
 
+def test_select_trunk_rejects_locomote_initialized_from_hold(tmp_path, fixture_tasks):
+    from environments.shared.ancestors import select_trunk
+
+    manifest = load_stage_manifest(TYRANNOSAURUS_REX)
+    chain = manifest.chain_for("follow_direction")
+    configs = _tyrannosaurus_rex_stage_configs()
+    configs["recover"] = {"env_kwargs": {}, "curriculum_kwargs": REWARD_CURRICULUM}
+    valid = tmp_path / "valid"
+    stale = tmp_path / "wrong-parent"
+    build_chained_trunk(valid)
+    stale_dir, _ = build_chained_trunk(stale)
+    path = stale_dir / "stage_config.json"
+    record = json.loads(path.read_text())
+    record["run"]["parent_checkpoint_sha256"] = sha256_file(stale / "01_hold/models/robust_best_model.zip")
+    path.write_text(json.dumps(record))
+
+    def select(nodes):
+        return select_trunk(
+            tmp_path, model_id=TYRANNOSAURUS_REX, chain=nodes, stage_configs=configs, plant_identity=trunk_plant()
+        )
+
+    selection = select(chain)
+    assert selection.run_dir == valid
+    assert selection.considered == ("hold", "recover", "locomote")
+    assert [candidate.coverage for candidate in selection.candidates] == [2, 3]
+    assert "resolved for 'recover'" in selection.candidates[0].refusal[1]
+    with pytest.raises(ValueError, match="expected parent 'recover'"):
+        select((chain[0], *chain[2:]))
+
+
 class TestSelectTrunk:
     """Decision D-A25: ``TRUNK_FROM = "auto"`` picks the sibling run covering the most of the chain.
 
-    Run on the three-stage fixture ladder (``ladder_helpers``): every committed chain ends at locomote since
-    decision D-D59, so a target with two ancestors to cover needs the fixture's third advancing node."""
+    These mechanics tests use the synthetic three-stage numbered ladder (``ladder_helpers``)."""
 
     @pytest.fixture(autouse=True)
     def _three_stage_ladder(self, tmp_path_factory, monkeypatch):

@@ -1,9 +1,8 @@
 """The critic phase's off path is main's: with no ``[ppo] critic_phase`` key, the trainer computes what main computed
 at 4c9d5e9b, before the option existed.  Needs stable-baselines3 (the SB3 job).
 
-- On the current T. rex, ``critic_phase_off_scenario.py`` trains the hold stage from scratch, warm-starts the
-  locomote stage, and resumes the hold stage. The absent and explicitly disabled switch must produce identical
-  training tensors.
+- On the current T. rex, ``critic_phase_off_scenario.py`` trains Hold → Recover → Locomote, then resumes
+  Hold. The absent and explicitly disabled switch must produce identical training tensors.
   - Anywhere: the phase module is never imported, the stock classes are built, nothing new is recorded, and the
     structure (classes, ``stage_config.json`` key sets and recipe digests, the archives' ``data`` keys) equals the
     one main recorded (``fixtures/critic_phase_off/golden_4c9d5e9b.json``).
@@ -99,9 +98,10 @@ def test_the_golden_is_main_s_before_the_option_existed(golden):
 
 def test_the_off_path_never_imports_the_phase_module_and_builds_the_stock_classes(off_run):
     assert off_run["phase_module_imported"] is False
+    assert set(off_run["scenarios"]) == {"S1", "Recover", "S2", "S3"}
     for name, scenario in off_run["scenarios"].items():
         structure = scenario["structure"]
-        assert structure["model"] == "PPO", name  # main's T. rex stages declare no [ppo] symmetry
+        assert structure["model"] == "PPO", name  # The fixture reproduces the original stock PPO configuration.
         assert {key: structure[key] for key in STOCK} == STOCK, name
         # The current T. rex observation: 59 wide since plant_versions note 24 (the golden's r10 plant read 63).
         assert structure["buffer_obs_shape"] == [CURRENT_OBSERVATION_WIDTH], name
@@ -190,6 +190,7 @@ def test_the_archived_plant_trains_bitwise_as_main_did(off_run, golden, tmp_path
             )
         )
     archived = _run_scenario(tmp_path_factory, "--archived-r10")
+    assert archived["scenarios"].keys() == golden["scenarios"].keys()
     mismatched = {
         name: sorted(
             key
