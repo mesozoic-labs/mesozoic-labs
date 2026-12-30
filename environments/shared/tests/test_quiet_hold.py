@@ -167,7 +167,7 @@ def test_hold_prices_work_and_experimental_scales_have_distinct_task_identities(
 
 
 @pytest.mark.parametrize("coverage_enabled", [True, False])
-def test_anatomical_compsognathus_work_is_independent_of_support_coverage_hook(coverage_enabled):
+def test_anatomical_compsognathus_longipes_work_is_independent_of_support_coverage_hook(coverage_enabled):
     model = ModelId("compsognathus_longipes", "anatomical")
     options = _hold(model)
     if not coverage_enabled:
@@ -189,7 +189,7 @@ def test_anatomical_compsognathus_work_is_independent_of_support_coverage_hook(c
                 assert not env._support_geom_records
 
 
-def test_robot_compsognathus_hold_keeps_its_controls_reward_and_task_identity():
+def test_robot_compsognathus_longipes_hold_keeps_its_controls_reward_and_task_identity():
     model = ModelId("compsognathus_longipes", "robot")
     options = _hold(model)
     assert options == _historical(options)
