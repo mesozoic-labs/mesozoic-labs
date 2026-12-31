@@ -30,7 +30,10 @@ class TriceratopsHorridusAnatomicalEnv(TriceratopsHorridusEnv):
     # Adult stages use the canonical plant and a noiseless command/observation
     # interface. The robot's hardware-delay and domain-randomization options
     # are not training parameters of this torque-driven animal.
-    OPT_IN_TASK_KWARGS = ()
+    OPT_IN_TASK_KWARGS = (("hold_work_weight", 0.0, ("hold_work_weight",)),)
+    HOLD_WORK_IMPLEMENTATION = "absolute-actuator-work/v1"
+    # Isolate the reward experiment from the biped checkpoint tie-break.
+    HOLD_WORK_TIEBREAK = False
 
     def __init__(
         self,
@@ -44,6 +47,7 @@ class TriceratopsHorridusAnatomicalEnv(TriceratopsHorridusEnv):
         forward_vel_max: float = 0.30,
         alive_bonus: float = 1.0,
         energy_penalty_weight: float = 0.01,
+        hold_work_weight: float = 0.0,
         fall_penalty: float = -50.0,
         posture_weight: float = 1.0,
         height_weight: float = 0.5,
@@ -97,12 +101,23 @@ class TriceratopsHorridusAnatomicalEnv(TriceratopsHorridusEnv):
             command_mode=command_mode,
             command_config=command_config,
         )
+        self._configure_quiet_hold(hold_work_weight=hold_work_weight, hold_command_scale=1.0)
         # The logs name the head and the tail when they touch the ground, and call every other part "body_contact".
         parts = {"head": ("skull", "dentary"), "tail": ("caudals_1", "caudals_2", "caudals_3")}
         body_of = {geom: self.model.body(self.model.geom_bodyid[geom]).name for geom in self._body_ground_geoms}
         self._ground_geom_categories = {
             part: {geom for geom, body in body_of.items() if body in bodies} for part, bodies in parts.items()
         }
+
+    def _get_reward_info(self, action: np.ndarray) -> tuple[float, dict[str, float]]:
+        reward, info = super()._get_reward_info(action)
+        if self.hold_work_weight:
+            # There is no bilateral support bonus here. Discounting the cost for
+            # a lifted foot would pay the animal to unload it.
+            weight_n = self.body_mass * abs(float(self.model.opt.gravity[2]))
+            reward += self._hold_work_penalty(info, support=1.0, body_weight_n=weight_n)
+            info["reward_total"] = reward
+        return reward, info
 
     def _cache_ids(self) -> None:
         self._cache_home_keyframe("Adult Triceratops horridus")

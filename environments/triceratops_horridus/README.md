@@ -47,8 +47,21 @@ The [December 10 review](../../docs/reviews/TRICERATOPS_HORRIDUS_ANATOMICAL_REFE
 
 ## Adult training
 
-No policy has trained on the present body, and nobody has shown that one can be trained. Checkpoints from physics r1 are
-refused. Start with a fresh Hold run, then train Recover, Locomote and Follow Direction in order.
+Start with a fresh Hold run, then train Recover, Locomote and Follow Direction in order.
+The adult environment refuses checkpoints from physics r1.
+
+The [adult Hold recipe](../../configs/triceratops_horridus/anatomical/hold.toml) keeps full torque authority
+and charges for absolute mechanical work across all 26 actuators. At each control step, `hold_work_j` sums
+the absolute value of each actuator's force times velocity over the five physics substeps, integrated in seconds.
+The reward term `reward_hold_work` subtracts up to 0.12 points per step.
+
+```text
+cost = min(hold_work_weight × hold_work_j / (body weight in N × home height in m), 0.12)
+```
+
+The default weight of 40 costs about 0.041 points for 100 J of work before capping. The charge applies even
+when a foot unloads. Set `hold_work_weight = 0.0` to reproduce the earlier reward. The two recipes use the same
+checkpoint tie-break and six-heading criteria. Recover and walking stages leave this penalty off.
 
 In the [SB3 notebook](../../notebooks/sb3_training.ipynb), choose `SPECIES = "triceratops_horridus"`,
 `EMBODIMENT = "anatomical"` and `BEHAVIOR = "hold"`. Each later session reuses its certified parent.
@@ -68,8 +81,7 @@ PPO checkpoint passed 40/40 episodes. The SAC checkpoint stayed upright for ten 
 pass any. That body also passed the panel with zero torque. These results describe the earlier 0° panel. At zero torque
 the present body passes the six-heading panel on 40 of 40 seeds.
 
-No checkpoint of the present body exists yet. Once one does, repeat selection
-and certification before you use it as a certified parent. Keep
+Run selection and certification before using a checkpoint as a parent. Keep
 `models/handoff_choice.json`, the checkpoint and its matching normalization
 file, `hold_heading_report.json` and `hold_heading_panel_selected.csv` together.
 
