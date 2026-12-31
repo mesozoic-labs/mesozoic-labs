@@ -57,6 +57,7 @@ past a couple of files get their own subdirectory (`investigations/`,
 | Document | Date | Status |
 |---|---|---|
 | [ROADMAP.md](ROADMAP.md) | 2026-12-13 | Phases, milestones and the current land curriculum |
+| [DOMAIN_RANDOMIZATION_PLAN.md](DOMAIN_RANDOMIZATION_PLAN.md) | — | Triceratops robot robustness suite and proposed training experiments by model |
 | [RECOMMENDATIONS.md](RECOMMENDATIONS.md) | 2026-03-25 | March backlog. See [known issues](KNOWN_ISSUES.md) for open findings. |
 | [RL_TRAINING_PLAN.md](RL_TRAINING_PLAN.md) | 2026-03-26 | Historical SAC and PPO trials, including the retired sweeps and hunt |
 | [TREX_LEG_FLEXING_PLAN.md](TREX_LEG_FLEXING_PLAN.md) | 2026-07-27 | Option 1 (stance correction) implemented; options 2–4 open, step 5 (port to the raptor) withdrawn — see the raptor review |
