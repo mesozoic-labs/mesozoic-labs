@@ -53,7 +53,7 @@ def test_invalid_weight(value):
         env_class(ADULT)(mechanical_work_weight=value)
 
 
-@pytest.mark.parametrize("species", ["tyrannosaurus_rex", "compsognathus_longipes"])
+@pytest.mark.parametrize("species", ["tyrannosaurus_rex", "compsognathus_longipes", "triceratops_horridus"])
 def test_legacy_hold_and_generic_work_cannot_charge_the_same_step(species):
     with pytest.raises(ValueError, match="work_weight"):
         env_class(ModelId(species, "anatomical"))(hold_work_weight=40.0, mechanical_work_weight=1.0)
