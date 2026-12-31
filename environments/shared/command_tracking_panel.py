@@ -61,7 +61,7 @@ from __future__ import annotations
 import math
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Protocol
 
 import numpy as np
 
@@ -235,6 +235,26 @@ def _live_command_kwargs(env_kwargs: Mapping[str, Any]) -> tuple[dict[str, Any],
     return kwargs, config
 
 
+class PanelDiagnostics(Protocol):
+    """Optional offline measurements. The normal evaluator never installs these hooks."""
+
+    def configure(self, env: Any, recorder: Any) -> None:
+        """Configure a disposable, validated environment before the recorder attaches."""
+        ...
+
+    def observe(
+        self,
+        env: Any,
+        episode: CommandTrackingEpisode,
+        trace: Any,
+        initial_heading: float,
+        planned: list[dict[str, Any]],
+        rows: list[dict[str, Any]],
+    ) -> None:
+        """Read the completed trial before reset, without retaining the full trace."""
+        ...
+
+
 def roll_command_panel(
     model_id: Any,
     stage_config: Mapping[str, Any],
@@ -246,6 +266,7 @@ def roll_command_panel(
     plant_identity: Any = None,
     keep_steps: bool = False,
     keep_traces: bool = False,
+    diagnostics: PanelDiagnostics | None = None,
 ) -> CommandPanelRollout:
     """Roll *predict* over the stage's panel and reduce every episode for the gate.
 
@@ -310,8 +331,11 @@ def roll_command_panel(
             from .plant_contract import validate_environment_plant
 
             validate_environment_plant(env, plant_identity, artifact=f"{model_id} command-tracking panel environment")
-        recorder = SubstepContactRecorder(env, Morphology.from_env(env, model_id)).attach()
         raw = env.unwrapped
+        recorder = SubstepContactRecorder(env, Morphology.from_env(env, model_id))
+        if diagnostics is not None:
+            diagnostics.configure(raw, recorder)
+        recorder.attach()
         dt = float(raw.dt)
         horizon = int(raw.max_episode_steps)
         if not (math.isfinite(dt) and dt > 0.0 and horizon > 0):
@@ -327,6 +351,8 @@ def roll_command_panel(
         reset_predict = getattr(predict, "reset", None)
         for index, (seed, family) in enumerate(zip(plan.seeds, plan.families)):
             obs, _ = env.reset(seed=int(seed))
+            if diagnostics is not None and not np.isfinite(obs).all():
+                raise CommandPanelError(f"seed {seed}: nonfinite diagnostic reset")
             if callable(reset_predict):
                 reset_predict()
             initial_heading, planned = plan_command_episode(raw, horizon * dt)
@@ -341,7 +367,11 @@ def roll_command_panel(
             reason = ""
             for step in range(horizon):
                 action = np.asarray(predict(obs), dtype=np.float32).ravel()
+                if diagnostics is not None and not np.isfinite(action).all():
+                    raise CommandPanelError(f"seed {seed}: nonfinite diagnostic action at step {step}")
                 obs, reward, terminated, truncated, info = env.step(action)
+                if diagnostics is not None and (not np.isfinite(obs).all() or not math.isfinite(reward)):
+                    raise CommandPanelError(f"seed {seed}: nonfinite diagnostic trajectory at step {step}")
                 recorder.end_step(action, float(reward))
                 reason = str(info.get("termination_reason") or "")
                 row = _scalar_info(info)
@@ -376,6 +406,8 @@ def roll_command_panel(
                     gait_metrics=episode_locomotion_metrics(trace, walking=walking).as_gait_metrics(),
                 )
             )
+            if diagnostics is not None:
+                diagnostics.observe(raw, episodes[-1], trace, initial_heading, planned, rows)
             if keep_steps:
                 kept.append(tuple(rows))
             if keep_traces:
@@ -384,6 +416,8 @@ def roll_command_panel(
         try:
             if recorder is not None:
                 recorder.detach()
+            if diagnostics is not None:
+                env.unwrapped._restore_episode_physics()
         finally:
             env.close()
     return CommandPanelRollout(

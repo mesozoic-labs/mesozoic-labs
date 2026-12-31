@@ -34,7 +34,7 @@ REPLAY_SCHEMA = "mesozoic.robot-load-replay/v2"
 REPLAY_FILENAME = "robot_load_replay.json"
 
 
-def _add_payload(env: Any, kg: float) -> None:
+def add_replay_payload(env: Any, kg: float) -> None:
     """Use the training payload convention while keeping *all* other evaluation draws.
 
     Apply after the per-body draws and before reset's first forward pass. The
@@ -86,7 +86,7 @@ def _configure(
 ) -> None:
     """Modify this trial's disposable environment only, before the single reset."""
     if name == "payload_kg":
-        _add_payload(env, value)
+        add_replay_payload(env, value)
     elif name == "delay_ms":
         seconds = value / 1000
         env._configure_actuation_delay((seconds, seconds), seconds)
