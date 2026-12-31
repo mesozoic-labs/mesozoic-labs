@@ -23,7 +23,7 @@ import gymnasium as gym
 import numpy as np
 
 from environments.shared.behavior_env import get_behavior_env_class
-from environments.shared.config import read_stage_toml
+from environments.shared.config import inherited_env_settings, read_stage_toml
 from environments.shared.direction_commands import DirectionCommandConfig
 from environments.shared.episode_start import mark_training_rollouts
 from environments.shared.file_io import atomic_write_json, sha256_file, sha256_hex
@@ -158,8 +158,8 @@ def read_recipe(
     # declared behavior settings. The resolved values enter the task identity.
     parent_stage = load_stage_manifest(model_id).by_id("locomote")
     baseline = model_id.path(REPO_ROOT / "configs") / parent_stage.config_file
-    defaults = read_stage_toml(baseline)
-    env_kwargs = {**defaults["env"], "max_episode_steps": 2500, **recipe.get("env", {})}
+    defaults = inherited_env_settings(read_stage_toml(baseline)["env"])
+    env_kwargs = {**defaults, "max_episode_steps": 2500, **recipe.get("env", {})}
     if sampler is not None:
         env_kwargs["terrain_sampler"] = sampler
     return recipe, commands, terrain, env_kwargs

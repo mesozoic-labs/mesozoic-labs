@@ -4,6 +4,7 @@ import tomllib
 from pathlib import Path
 
 from environments.shared.hold_timing import HOLD_CONTROL_HZ
+from environments.shared.mechanical_work import validate_work_weight
 from environments.shared.paths import REPOSITORY_ROOT
 
 _CONFIG = REPOSITORY_ROOT / "configs" / "swimmer_training.toml"
@@ -16,6 +17,15 @@ CHECKPOINT_EVERY = 16_384
 EVAL_SEEDS = (9001, 8006)
 EVAL_WORKERS = 2
 RECORD_FORCES = True
+
+
+def mechanical_work_weight(species: str, behavior: str) -> float:
+    """The selected training task alone may opt in, independently of the Hold budget."""
+    with _CONFIG.open("rb") as source:
+        table = tomllib.load(source).get(species, {}).get(behavior, {})
+    if not isinstance(table, dict):
+        raise ValueError(f"Expected a table for {species}.{behavior} in {_CONFIG}")
+    return validate_work_weight(table.get("mechanical_work_weight", 0.0))
 
 
 def hold_timesteps(species: str) -> int:

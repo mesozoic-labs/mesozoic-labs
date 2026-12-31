@@ -19,6 +19,7 @@ from typing import TypedDict
 from environments.shared import swimmer_config
 from environments.shared.episode_ledger import PanelLedger
 from environments.shared.file_io import atomic_write_json, read_json_object
+from environments.shared.mechanical_work import validate_work_weight
 from environments.shared.randomization_record import training_randomization
 from environments.shared.sb3_runtime import configure_tensorboard
 from examples.nanaimoteuthis_haggarti.evaluate_hold import evaluate_pair, summarize_pairs
@@ -93,7 +94,9 @@ class Task:
         return swim_report(root, cache=cache if intermediate else None)
 
 
-def check_checkpoint(archive: bytes, task: Task, *, training: bool, allow_plant_change: bool) -> Task:
+def check_checkpoint(
+    archive: bytes, task: Task, *, training: bool, allow_plant_change: bool, work_weight: float | None = None
+) -> Task:
     """Check the task and plant in SB3's JSON before loading any policy or launching a notebook job."""
     from environments.shared.policy_loading import PolicyLoadError
 
@@ -120,6 +123,13 @@ def check_checkpoint(archive: bytes, task: Task, *, training: bool, allow_plant_
     # SB3 restores the stored rollout and discount settings even after a plant override.
     if training and data.get("marine_decision_s") != DECISION_S:
         raise ValueError("Checkpoint has a different or unknown decision interval. Start fresh for training.")
+    if training and source.behavior == task.behavior:
+        # Earlier archives have no price. A Hold transfer starts a new objective.
+        if work_weight is None:
+            work_weight = swimmer_config.mechanical_work_weight(task.species, task.behavior)
+        previous = validate_work_weight(data.get("marine_mechanical_work_weight", 0.0))
+        if previous != work_weight:
+            raise ValueError("Checkpoint has a different mechanical_work_weight. Start fresh for this behavior.")
     return source
 
 
@@ -160,8 +170,11 @@ def train(
     """Log every completed training episode, including those without a saved failure trace."""
     # Reject an incompatible parent before Monitor creates episodes.monitor.csv.
     archive = checkpoint.read_bytes() if checkpoint is not None else None
+    work_weight = swimmer_config.mechanical_work_weight(task.species, task.behavior)
     if archive is not None:
-        source = check_checkpoint(archive, task, training=True, allow_plant_change=allow_plant_change)
+        source = check_checkpoint(
+            archive, task, training=True, allow_plant_change=allow_plant_change, work_weight=work_weight
+        )
     configure_tensorboard()
     import torch
     from stable_baselines3 import PPO
@@ -236,7 +249,9 @@ def train(
             "peak_vertical_error_m",
         )
     output.mkdir(parents=True, exist_ok=True)
-    swimmer = task.factory(on_episode=record)
+    # Leave the independent screen and its neutral controller on the original reward.
+    reward_settings = {"mechanical_work_weight": work_weight} if work_weight else {}
+    swimmer = task.factory(on_episode=record, **reward_settings)
     plant = plant_fingerprint(swimmer.model, task.species)
     with Monitor(swimmer, filename=str(output / "episodes"), info_keywords=keys) as env:
         if archive is not None:
@@ -252,6 +267,11 @@ def train(
         model.marine_decision_s = swimmer.decision_dt
         # Every checkpoint of this run, and its screens, carry the plant it trains on.
         model.marine_plant = plant
+        if work_weight:
+            model.marine_mechanical_work_weight = work_weight
+        else:
+            # A warm start from a priced Hold must not carry its price into the next task.
+            vars(model).pop("marine_mechanical_work_weight", None)
         if task.behavior == "follow_direction":
             model.marine_command_schema = FOLLOW_COMMAND_SCHEMA
         before = completed = model.num_timesteps
@@ -263,6 +283,7 @@ def train(
                 "species": task.species,
                 "behavior": task.behavior,
                 **task.command_metadata,
+                **reward_settings,
                 "action_names": task.actions,
                 "initial_decisions": before,
                 "requested_decisions": timesteps,

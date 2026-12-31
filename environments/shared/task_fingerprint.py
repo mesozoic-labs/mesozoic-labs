@@ -90,7 +90,7 @@ NON_TASK_ENV_PARAMS = frozenset({"render_mode"})
 
 
 def inert_opt_in_env_kwargs(env_class: Any, effective: Mapping[str, Any]) -> list[str]:
-    """The kwargs of *env_class*'s opt-in task options that *effective* leaves off (empty for most classes).
+    """The kwargs of *env_class*'s opt-in task options that *effective* leaves off.
 
     An env class may declare ``OPT_IN_TASK_KWARGS``, entries ``(switch, off
     value, kwargs)``: options that change no reward, info key, trajectory or
@@ -115,11 +115,14 @@ def inert_opt_in_env_kwargs(env_class: Any, effective: Mapping[str, Any]) -> lis
     ``command_mode = "none"`` there is no command config and nothing changes.
     """
     declared = getattr(env_class, "OPT_IN_TASK_KWARGS", ())
+    parameters = inspect.signature(env_class).parameters
+    if "mechanical_work_weight" in parameters:
+        # Shared by every land model, independently of its species-specific opt-ins.
+        declared = (*declared, ("mechanical_work_weight", 0.0, ("mechanical_work_weight",)))
     if not declared:
         return []
     from .direction_commands import DirectionCommandConfig, stand_weights_of
 
-    parameters = inspect.signature(env_class).parameters
     # A config of another type is refused where the command section is derived (stage_command_manifest).
     config = effective.get("command_config")
     stand = stand_weights_of(config) if isinstance(config, (DirectionCommandConfig, Mapping)) else {}
@@ -356,6 +359,9 @@ def compute_task_fingerprint(
     # this section names the gait. Stages without a guide keep their hash.
     if payload["env"].get("reference_drive"):
         payload["guide"] = {"implementation": getattr(env_class, "GUIDE_IMPLEMENTATION", None)}
+    # The key survives opt-in filtering for an active stand block as well as a nonzero stage weight.
+    if "mechanical_work_weight" in payload["env"]:
+        payload["mechanical_work"] = {"implementation": "absolute-actuator-work/live-body-weight-home-height/v1"}
     payload["task_sha256"] = _task_digest(payload)
     return payload
 
@@ -428,6 +434,7 @@ def _differing_sections(recorded: Mapping[str, Any], current: Mapping[str, Any])
         "observation_noise",
         "reward_implementation",
         "quiet_hold",
+        "mechanical_work",
         "guide",
     )
     return [name for name in sections if _canonical(recorded.get(name)) != _canonical(current.get(name))]

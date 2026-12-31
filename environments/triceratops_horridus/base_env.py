@@ -109,6 +109,7 @@ class TriceratopsHorridusEnv(BaseDinoEnv):
         observation_noise_eval: bool = False,
         build_reference: bool = False,
         reference_drive: float = 0.0,
+        mechanical_work_weight: float = 0.0,
     ):
         # Every weight the stand block may swap is a constructor parameter held under its own name and read in step().
         if (build_reference or reference_drive) and self.embodiment != "robot":
@@ -143,6 +144,7 @@ class TriceratopsHorridusEnv(BaseDinoEnv):
             forward_vel_weight=forward_vel_weight,
             alive_bonus=alive_bonus,
             energy_penalty_weight=energy_penalty_weight,
+            mechanical_work_weight=mechanical_work_weight,
             fall_penalty=fall_penalty,
             healthy_z_range=healthy_z_range,
             max_tilt_angle=max_tilt_angle,

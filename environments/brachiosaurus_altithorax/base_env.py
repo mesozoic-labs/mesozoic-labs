@@ -129,6 +129,7 @@ class BrachiosaurusAltithoraxEnv(QuadrupedLocomotionEnv):
         perturbation_direction: str = "uniform_horizontal",
         command_mode: str = "none",
         command_config: DirectionCommandConfig | None = None,
+        mechanical_work_weight: float = 0.0,
     ):
         model_path = str(self.MODEL_PATH)
 
@@ -181,6 +182,7 @@ class BrachiosaurusAltithoraxEnv(QuadrupedLocomotionEnv):
             forward_vel_weight=forward_vel_weight,
             alive_bonus=alive_bonus,
             energy_penalty_weight=energy_penalty_weight,
+            mechanical_work_weight=mechanical_work_weight,
             fall_penalty=fall_penalty,
             healthy_z_range=healthy_z_range,
             reset_noise_scale=reset_noise_scale,

@@ -179,6 +179,7 @@ class DiagnosticsCallback(_BaseCallback):
         "reward_alive",
         "reward_energy",
         "reward_hold_work",
+        "reward_mechanical_work",
         "reward_tail",
         "reward_posture",
         "reward_nosedive",
@@ -228,6 +229,7 @@ class DiagnosticsCallback(_BaseCallback):
     ]
     INFO_KEYS = [
         "hold_work_j",
+        "mechanical_work_j",
         "forward_vel",
         "backward_vel",
         "pelvis_height",
@@ -855,6 +857,11 @@ class DiagnosticsCallback(_BaseCallback):
             arr = self._history_rewards[key]
             if len(arr) == len(self._history_timesteps):
                 save_dict[key] = _np.array(arr)
+        # Keep archives from unpriced recipes unchanged. A resumed run may
+        # already have measurements even before the first charged step here.
+        if not _np.isfinite(save_dict.get("mechanical_work_j", ())).any():
+            save_dict.pop("mechanical_work_j", None)
+            save_dict.pop("reward_mechanical_work", None)
         if len(self._history_heading_std) == len(self._history_timesteps):
             save_dict["heading_alignment_std"] = _np.array(self._history_heading_std)
         if self._command_tracking_seen:

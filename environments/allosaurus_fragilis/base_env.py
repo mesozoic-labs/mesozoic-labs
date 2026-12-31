@@ -156,6 +156,7 @@ class AllosaurusFragilisEnv(BaseDinoEnv):
         perturbation_direction: str = "uniform_horizontal",
         hold_work_weight: float = 0.0,
         hold_command_scale: float = 1.0,
+        mechanical_work_weight: float = 0.0,
     ):
         # Gymnasium consumes max_episode_steps for its TimeLimit wrapper.
         # Keep the native walking horizon long enough to reach the course end:
@@ -218,6 +219,7 @@ class AllosaurusFragilisEnv(BaseDinoEnv):
             max_episode_steps=max_episode_steps,
             forward_vel_weight=forward_vel_weight,
             energy_penalty_weight=energy_penalty_weight,
+            mechanical_work_weight=mechanical_work_weight,
             hold_work_weight=hold_work_weight,
             hold_command_scale=hold_command_scale,
             alive_bonus=alive_bonus,

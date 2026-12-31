@@ -65,6 +65,7 @@ class TriceratopsHorridusAnatomicalEnv(TriceratopsHorridusEnv):
         perturbation_direction: str = "uniform_horizontal",
         command_mode: str = "none",
         command_config: DirectionCommandConfig | None = None,
+        mechanical_work_weight: float = 0.0,
     ) -> None:
         super().__init__(
             render_mode=render_mode,
@@ -76,6 +77,7 @@ class TriceratopsHorridusAnatomicalEnv(TriceratopsHorridusEnv):
             forward_vel_max=forward_vel_max,
             alive_bonus=alive_bonus,
             energy_penalty_weight=energy_penalty_weight,
+            mechanical_work_weight=mechanical_work_weight,
             fall_penalty=fall_penalty,
             posture_weight=posture_weight,
             height_weight=height_weight,

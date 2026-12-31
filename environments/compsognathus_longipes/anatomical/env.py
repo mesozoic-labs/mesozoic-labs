@@ -175,6 +175,7 @@ class CompsognathusLongipesAnatomicalEnv(CompsognathusLongipesEnv):
         command_config: DirectionCommandConfig | None = None,
         hold_work_weight: float = 0.0,
         hold_command_scale: float = 1.0,
+        mechanical_work_weight: float = 0.0,
     ):
         if support_force_aggregation not in self._SUPPORT_FORCE_AGGREGATIONS:
             raise ValueError(f"support_force_aggregation must be one of {self._SUPPORT_FORCE_AGGREGATIONS}")
@@ -248,6 +249,7 @@ class CompsognathusLongipesAnatomicalEnv(CompsognathusLongipesEnv):
             forward_vel_max=forward_vel_max,
             alive_bonus=alive_bonus,
             energy_penalty_weight=energy_penalty_weight,
+            mechanical_work_weight=mechanical_work_weight,
             fall_penalty=fall_penalty,
             posture_weight=posture_weight,
             height_weight=height_weight,

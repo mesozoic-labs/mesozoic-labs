@@ -403,6 +403,7 @@ class TyrannosaurusRexEnv(BaseDinoEnv):
         tracking_progress_fraction: float = 0.0,
         hold_work_weight: float = 0.0,
         hold_command_scale: float = 1.0,
+        mechanical_work_weight: float = 0.0,
     ):
         model_path = str(self.MODEL_PATH)
 
@@ -617,6 +618,7 @@ class TyrannosaurusRexEnv(BaseDinoEnv):
             forward_vel_weight=forward_vel_weight,
             alive_bonus=alive_bonus,
             energy_penalty_weight=energy_penalty_weight,
+            mechanical_work_weight=mechanical_work_weight,
             fall_penalty=fall_penalty,
             healthy_z_range=healthy_z_range,
             reset_noise_scale=reset_noise_scale,

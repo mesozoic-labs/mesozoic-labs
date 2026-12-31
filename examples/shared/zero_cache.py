@@ -51,6 +51,7 @@ ROLLOUT_SOURCES = (
     "environments/shared/file_io.py",
     "environments/shared/heading_observation.py",
     "environments/shared/hold_timing.py",
+    "environments/shared/mechanical_work.py",
     "environments/shared/model_id.py",
     "environments/shared/paths.py",
     "environments/shared/species_names.py",

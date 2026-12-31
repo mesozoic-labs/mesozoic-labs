@@ -11,6 +11,7 @@ import numpy as np
 from environments.shared.actuator_bounds import at_cap
 from environments.shared.direction_commands import DirectionCommandConfig, DirectionCommandController
 from environments.shared.hold_timing import SWIM_OPERATING_S
+from environments.shared.mechanical_work import absolute_work_j, validate_work_weight
 from environments.shared.swimmer_config import BEHAVIORS, FIN, SPECIES
 from examples.nanaimoteuthis_haggarti.hold import _start, fin_targets
 from examples.nanaimoteuthis_haggarti.motion import physics_fault
@@ -61,9 +62,11 @@ class SwimmingEnv(gym.Env):
         endurance: bool = False,
         on_episode: Callable[[dict], None] | None = None,
         record_forces: bool = False,
+        mechanical_work_weight: float = 0.0,
     ):
         if species not in SPECIES or behavior not in BEHAVIORS:
             raise ValueError(f"Unknown marine model or behavior: {species}/{behavior}")
+        self.mechanical_work_weight = validate_work_weight(mechanical_work_weight)
         self.substeps = decision_substeps(timestep_s)
         if record_forces and on_episode is None:
             raise ValueError("Force recording requires an episode recorder")
@@ -87,6 +90,7 @@ class SwimmingEnv(gym.Env):
             self._start = _jet_start
 
         self.model.opt.timestep = timestep_s
+        self._body_weight_n = mujoco.mj_getTotalmass(self.model) * abs(float(self.model.opt.gravity[2]))
         self.solver = AddedMass(self.model, record_forces=record_forces)
         self.data = mujoco.MjData(self.model)
         self.mantle = self.data.body("mantle")
@@ -246,6 +250,7 @@ class SwimmingEnv(gym.Env):
 
     def _advance(self, targets):
         dt = self.model.opt.timestep
+        self._work_j = 0.0
         water = np.zeros(3)
         work = 0.0
         # Report only (record_forces): the substeps each force-limited actuator spends at its forcerange cap.
@@ -259,6 +264,8 @@ class SwimmingEnv(gym.Env):
                 if targets is not None:
                     self.data.ctrl[:] = targets[i]
                 self.solver.step(self.data)
+                if self.mechanical_work_weight:
+                    self._work_j += absolute_work_j(self.data, dt)
                 t = (self.steps * self.substeps + i + 1) * dt
                 fault = physics_fault(self.data, t)
                 if fault:
@@ -321,7 +328,11 @@ class SwimmingEnv(gym.Env):
             if self.on_episode is not None:
                 self.samples.append({**info, **forces})
             terminated = self.hard_stop
-        terms = reward_terms(info, self.bounds, terminated)
+        if self.mechanical_work_weight:
+            info["mechanical_work_j"] = 0.0 if fault else self._work_j
+        terms = reward_terms(
+            info, self.bounds, terminated, work_weight=self.mechanical_work_weight, body_weight_n=self._body_weight_n
+        )
         info["reward_terms"] = terms
         truncated = not terminated and self.steps == self.max_steps
         self._active = not (terminated or truncated)

@@ -515,6 +515,44 @@ tree. Restore the original `RUN_KIND` when reopening a screen or pipeline
 check. Use the [run ID rules](DRIVE_LAYOUT.md#run-ids) to diagnose
 a collision.
 
+### Set a mechanical work penalty
+
+Each species and behavior can opt in independently. The default for
+`mechanical_work_weight` is zero. For a land model, edit the existing
+`[env]` table in its stage or behavior recipe. For example, to charge only
+anatomical Triceratops during Locomote, add this line to
+[`locomote.toml`](../configs/triceratops_horridus/anatomical/locomote.toml).
+
+```toml
+mechanical_work_weight = 1.0
+```
+
+Use a finite, nonnegative number. The example is illustrative. A child
+stage or behavior does not automatically inherit this weight. On a live
+command stage, `[commands.stand_weights]` can override it for a stop.
+Changing the weight changes the training task, so start a fresh run.
+
+At each physics substep, sum the absolute power of each actuator and multiply
+by the substep duration in seconds. Braking and driving both count. Each
+control step records the sum in joules as `mechanical_work_j`. The reward
+includes the following term, even if a foot lifts.
+
+```text
+reward_mechanical_work = -min(mechanical_work_weight × mechanical_work_j / (body_weight_N × home_height_m), 0.12)
+```
+
+Body weight uses the current animal mass, including randomized mass or payload.
+Home height is the root height in the home keyframe. This term leaves command
+authority, the squared-action cost and checkpoint selection rules unchanged.
+For a recipe using the [existing Hold penalty](TRAINING_ARTIFACT_PRESENTATION.md#hold-effort-and-command-authority),
+set `hold_work_weight = 0.0` before switching to the generic term. The
+environment rejects charging both on the same step.
+
+For [swimmer training](../examples/shared/SWIMMING.md), put the weight under
+the species and behavior in `configs/swimmer_training.toml`. Swimmers use
+their depth tolerance in place of standing height. Their evaluation screens
+retain the original scoring rules.
+
 ### Reuse or retrain a stage
 
 For registered models, the default stage budgets and gates come from the files named in

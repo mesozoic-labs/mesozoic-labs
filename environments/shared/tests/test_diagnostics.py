@@ -287,6 +287,19 @@ class TestOnRolloutEnd:
 
 
 class TestSaveDiagnostics:
+    @pytest.mark.parametrize("enabled", [False, True])
+    def test_optional_mechanical_work_columns(self, callback, tmp_path, enabled):
+        terms = {"mechanical_work_j": 5.0, "reward_mechanical_work": -0.01}
+        callback.locals = {"infos": [terms if enabled else {}, {}]}
+        callback._on_step()
+        callback._on_rollout_end()
+        with np.load(tmp_path / "diagnostics.npz") as archive:
+            if enabled:
+                assert archive["mechanical_work_j"].tolist() == [5.0]
+                assert archive["reward_mechanical_work"].tolist() == [-0.005]
+            else:
+                assert terms.keys().isdisjoint(archive.files)
+
     def test_saves_npz_file(self, callback, tmp_path):
         callback._step_infos["forward_vel"] = [1.0, 2.0]
         callback._on_rollout_end()
