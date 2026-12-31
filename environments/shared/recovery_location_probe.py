@@ -22,6 +22,7 @@ from .gait.stance_track import yaw_pitch_roll
 from .heading_observation import root_quaternion
 from .model_id import ModelId
 from .recovery_evaluation import RecoveryBinding, roll_recovery_panel
+from .rng_guard import GlobalRngGuard
 from .run_layout import (
     DEFAULT_PROVENANCE_NAME,
     GATE_RESOLUTION_FILENAME,
@@ -297,14 +298,14 @@ def _measure(stage: Path, model_id: ModelId, algorithm: str) -> None:
 def run_location_probe(stage: Path, model_id: ModelId, algorithm: str, *, measured: bool = True) -> None:
     """Best effort after judgement. Leave subsequent training's random streams untouched."""
     try:
-        from .policy_probe import GlobalRngGuard
-        from .reporting import location_report
-
         for name in (MANIFEST, REPORT, EPISODES, EVENTS):
             stage_file(stage, name).unlink(missing_ok=True)
         if not measured:
             return
+        # Loading Stable-Baselines3 for the first time can itself draw from random.
         with GlobalRngGuard():
+            from .reporting import location_report
+
             _measure(stage, model_id, algorithm)
             lines = location_report.summary_lines(stage)
             if lines:

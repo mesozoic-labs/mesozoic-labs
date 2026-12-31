@@ -178,6 +178,17 @@ def test_unmeasured_rejudgement_invalidates_the_old_comparison(tmp_path, monkeyp
 
 def test_probe_failure_cannot_leak_rng_state_or_a_stale_report(tmp_path, monkeypatch):
     torch = pytest.importorskip("torch")
+    from environments.shared import reporting
+
+    # In a fresh process, importing a diagnostic dependency can itself consume randomness.
+    def first_import(name):
+        if name != "location_report":
+            raise AttributeError(name)
+        random.random()
+        return location_report
+
+    monkeypatch.delattr(reporting, "location_report")
+    monkeypatch.setattr(reporting, "__getattr__", first_import, raising=False)
 
     def fail(*args):
         random.random()
