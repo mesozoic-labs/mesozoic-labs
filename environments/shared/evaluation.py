@@ -21,8 +21,15 @@ from .episode_outcome import TaskOutcome, course_summary
 from .model_id import ModelId
 from .plant_contract import PlantIdentity
 from .policy_loading import load_sb3_model
+from .replay_settings import REPLAY_FFMPEG_ARGS, replay_dashboard_enabled
 from .species_names import model_display_name
-from .stage_manifest import _RUN_TIMESTAMP_SUFFIX, stage_display_name, stage_label, unknown_stage_message
+from .stage_manifest import (
+    _RUN_TIMESTAMP_SUFFIX,
+    LEGACY_STAGE_IDS,
+    stage_display_name,
+    stage_label,
+    unknown_stage_message,
+)
 
 
 def replay_seed(seed: int, stage: "int | str") -> int:
@@ -262,7 +269,7 @@ def _replay_writers(mediapy, video: Path, fps: float, on_progress: Callable[[], 
                         dtype=frame.dtype,
                         fps=fps,
                         # Up to three simultaneous encoders share the replay worker.
-                        ffmpeg_args=["-threads", "1"],
+                        ffmpeg_args=REPLAY_FFMPEG_ARGS,
                     )
                     writers[view] = streams.enter_context(writer)
                 writers[view].add_image(frame)
@@ -295,6 +302,7 @@ def record_stage_video(
     camera_views: Mapping[str, Mapping[str, float]] | None = None,
     collect_stance_diagnostics: bool = False,
     collect_recovery_diagnostics: bool = True,
+    dashboard: bool | None = None,
     recovery_location: str | None = None,
     on_progress: Callable[[], None] | None = None,
 ):
@@ -329,8 +337,12 @@ def record_stage_video(
     the floor-truth recorder attached to the replay env. Playback
     follows the environment's control timestep, including 0.02 s species.
 
-    A Recover stage with stance diagnostics and a verified frozen judge also
-    writes an annotated view and per-frame table (``*_recovery.mp4`` and
+    For a land *model_id*, *dashboard* adds a second, annotated view and
+    its frame table (``*_dashboard.mp4`` and ``*_dashboard.csv``). The default
+    follows the session or MESOZOIC_REPLAY_DASHBOARD (on by default).
+    Set it to false to encode clean views only, keeping any requested stance CSV.
+    Recover preserves its original suffix. A verified frozen Recover judge
+    enables its annotated view and per-frame table (``*_recovery.mp4`` and
     ``*_recovery.csv``) unless *collect_recovery_diagnostics* is false.
     Only active force frames get a second MuJoCo draw with the 3D arrow.
     The default frame, returned frames and named views stay clean.
@@ -359,6 +371,19 @@ def record_stage_video(
 
     Requires the ``mediapy`` package (``pip install mediapy``).
     """
+    if dashboard is not None and not isinstance(dashboard, bool):
+        raise ValueError("dashboard must be True, False or None")
+    if dashboard is None:
+        dashboard = replay_dashboard_enabled()
+    stage_id = LEGACY_STAGE_IDS.get(stage) if isinstance(stage, int) else stage
+    annotate = dashboard and model_id is not None and stage_id in ("hold", "locomote", "follow_direction")
+    # A clean location clip still needs the verified judge before applying the offset.
+    verify_recovery = (
+        stage_id == "recover"
+        and collect_recovery_diagnostics
+        and model_id is not None
+        and (dashboard or recovery_location is not None)
+    )
     if recovery_location is not None:
         from .recovery_locations import LOCATIONS, LocationPush
 
@@ -434,7 +459,16 @@ def record_stage_video(
         episode_seed = replay_seed(seed, stage) if reset_seed is None else reset_seed
         obs, _ = render_env.reset(seed=episode_seed)
         recovery = None
-        if stage == "recover" and collect_stance_diagnostics and collect_recovery_diagnostics and model_id is not None:
+        origin = (math.nan, math.nan)
+        if annotate:
+            root = getattr(render_env, "_root_body_id", None)
+            if root is not None:
+                try:
+                    x, y = render_env.data.xpos[root][:2]
+                    origin = (float(x), float(y))
+                except (AttributeError, IndexError, TypeError, ValueError):
+                    logger.warning("Replay reset position unavailable. Skipping the overhead path.", exc_info=True)
+        if verify_recovery and model_id is not None:
             try:
                 from .recovery_replay import RecoveryReplay
 
@@ -453,6 +487,9 @@ def record_stage_video(
                 if recovery_location is not None:
                     raise
                 logger.warning("Skipping Recover annotations. Cannot verify the replay judge.", exc_info=True)
+        if not dashboard:
+            recovery = None
+        capture_pose = collect_stance_diagnostics or annotate or recovery is not None
         location_push = LocationPush(render_env, recovery_location) if recovery_location is not None else None
         step = location_push.step if location_push is not None else render_env.step
         control_dt = float(render_env.dt)
@@ -461,11 +498,8 @@ def record_stage_video(
         frames: list[Any] | None = [] if keep_frames else None
         stance_rows: list[dict[str, float]] = []
         episode_reward = 0.0
-        # The floor and pad columns of the stance CSV come from the floor-truth recorder, on
-        # this replay env only and only when the CSV is written.
-        pad_capture = (
-            _attach_pad_recorder(render_env, model_id) if collect_stance_diagnostics and model_id is not None else None
-        )
+        # The stance CSV and dashboard share one floor recorder on the replay env.
+        pad_capture = _attach_pad_recorder(render_env, model_id) if capture_pose and model_id is not None else None
         terminated = truncated = False
         # The command columns of the stance CSV: read-only, and the raw mean is a second forward pass of the
         # observation predict was given, which draws nothing, so the replay and its video are unchanged.
@@ -504,21 +538,28 @@ def record_stage_video(
             write_frame(frame)
             if frames is not None:
                 frames.append(frame)
-            if collect_stance_diagnostics:
+            if capture_pose:
                 from .stance_diagnostics import capture_stance_snapshot
 
-                row = capture_stance_snapshot(render_env, info, step_index + 1, model_id=model_id)
-                row.update(
-                    time_s=(step_index + 1) * control_dt,
-                    reward=float(reward),
-                    terminated=float(terminated),
-                    truncated=float(truncated),
-                )
-                if command_layout is not None:
-                    from .stance_diagnostics import policy_command_columns
+                try:
+                    row = capture_stance_snapshot(render_env, info, step_index + 1, model_id=model_id)
+                    row.update(
+                        time_s=(step_index + 1) * control_dt,
+                        reward=float(reward),
+                        terminated=float(terminated),
+                        truncated=float(truncated),
+                    )
+                    if command_layout is not None:
+                        from .stance_diagnostics import policy_command_columns
 
-                    row.update(policy_command_columns(command_layout, render_env.unwrapped.data, action, raw_mean))
-                stance_rows.append(row)
+                        row.update(policy_command_columns(command_layout, render_env.unwrapped.data, action, raw_mean))
+                    stance_rows.append(row)
+                except Exception:
+                    # Never publish a partial trace or lose a clean camera to a diagnostic.
+                    logger.warning("Replay pose capture failed. Keeping clean views only.", exc_info=True)
+                    stance_rows.clear()
+                    command_layout = recovery = None
+                    capture_pose = annotate = False
             if camera_views:
                 camera = getattr(render_env, "_camera", None)
                 if camera is None:
@@ -552,13 +593,38 @@ def record_stage_video(
         stance_path = video_path.with_name(f"{video_path.stem}_stance.csv")
         if write_stance_diagnostics_csv(stance_path, stance_rows) is not None:
             logger.info("  Saved stance diagnostics to: %s", stance_path)
-        if recovery is not None:
-            try:
-                recovery.publish(video_path, stance_rows, str(info.get("termination_reason") or ""), on_progress)
-            except Exception:
-                if location_push is not None:
-                    raise
-                logger.warning("Recover annotations failed. The clean views remain available.", exc_info=True)
+    if recovery is not None or annotate:
+        try:
+            reason = str(info.get("termination_reason") or "")
+            if recovery is not None:
+                recovery.publish(video_path, stance_rows, reason, on_progress)
+            elif model_id is not None and stage_id is not None:
+                from .file_io import sha256_file
+                from .replay_dashboard import publish_dashboard
+                from .replay_metrics import dashboard_rows
+
+                rows = dashboard_rows(stage_id, stance_rows, control_dt, origin)
+                identity = {
+                    **model_id.record(),
+                    "stage": stage_id,
+                    "algorithm": algorithm.lower(),
+                    "checkpoint_role": label or "default",
+                    "checkpoint_sha256": sha256_file(checkpoint_path) if checkpoint_path else "",
+                    "normalization_sha256": sha256_file(vecnorm_path)
+                    if vec_normalize is not None and vecnorm_path
+                    else "",
+                    "replay_seed": episode_seed,
+                }
+                for sample in rows:
+                    sample.update(identity, termination_reason="")
+                rows[-1]["termination_reason"] = reason
+                publish_dashboard(video_path, stage_id, rows, control_dt, on_progress)
+        except Exception:
+            if location_push is not None:
+                raise
+            logger.warning(
+                "%s dashboard failed. The clean views remain available.", stage_display_name(stage), exc_info=True
+            )
     logger.info(
         "%s / %s / %s replay: reward=%.2f | %d frames | %.1f fps",
         subject if model_id is None else model_display_name(model_id),

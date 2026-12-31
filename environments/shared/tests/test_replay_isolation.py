@@ -40,6 +40,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from environments.shared import replay_settings
 from environments.shared.model_id import ModelId
 from environments.shared.plant_contract import PlantCompatibilityError
 from environments.shared.reporting import (
@@ -118,7 +119,9 @@ FAKE_WORKER = textwrap.dedent(
                 "model_id", "env_class", "stage", "algorithm", "seed", "stage_dir", "model_dir",
                 "parent_pid", "timeout_s",
             )
-            _write(seen, {key: request[key] for key in keys})
+            record = {key: request[key] for key in keys}
+            record["dashboard"] = os.environ.get("MESOZOIC_REPLAY_DASHBOARD")
+            _write(seen, record)
         print("INFO fake.worker: recording the selected replay", flush=True)
         (out / "selected.mp4").write_bytes(b"selected")
         (out / "selected_stance.csv").write_text("t\\n0\\n")
@@ -216,6 +219,15 @@ def _alive(pid: int) -> bool:
 
 
 class TestModes:
+    def test_dashboard_is_optional_and_scoped_to_the_session(self, monkeypatch):
+        monkeypatch.delenv(replay_settings.REPLAY_DASHBOARD_ENV, raising=False)
+        assert replay_settings.replay_dashboard_enabled()
+        monkeypatch.setenv(replay_settings.REPLAY_DASHBOARD_ENV, "0")
+        assert not replay_settings.replay_dashboard_enabled()
+        with replay_settings.replay_dashboard(True):
+            assert replay_settings.replay_dashboard_enabled()
+        assert not replay_settings.replay_dashboard_enabled()
+
     def test_the_child_is_the_default_and_the_environment_or_the_caller_can_choose(self, monkeypatch):
         monkeypatch.delenv(media_runtime.REPLAY_ISOLATION_ENV, raising=False)
         assert resolve_replay_isolation() == "process"
@@ -272,6 +284,18 @@ class TestReplayWorker:
         # What the child guards itself with: its parent, to die with it, and the timeout, to end itself after it.
         assert (request["parent_pid"], request["timeout_s"]) == (os.getpid(), 60.0)
         assert not list((tmp_path / "scratch").iterdir()), "the private request directory is removed"
+
+    def test_clean_only_reaches_the_replay_process(self, tmp_path, fake_worker, monkeypatch):
+        seen = tmp_path / "seen.json"
+        monkeypatch.setenv("FAKE_REPLAY_WORKER_SEEN", str(seen))
+        monkeypatch.setenv(replay_settings.REPLAY_DASHBOARD_ENV, "1")
+        out = tmp_path / "replays"
+        out.mkdir()
+        with replay_settings.replay_dashboard(False):
+            outcome = run_replay_worker(_request(tmp_path / "stage"), replays_out=out, timeout_s=60)
+        assert outcome["status"] == "done"
+        assert json.loads(seen.read_text())["dashboard"] == "0"
+        assert os.environ[replay_settings.REPLAY_DASHBOARD_ENV] == "1"
 
     def test_a_child_whose_recorder_logged_warnings_finished_but_not_cleanly(self, tmp_path, fake_worker):
         fake_worker("warned")
@@ -688,11 +712,12 @@ class TestGenerateStageArtifacts:
     @pytest.mark.parametrize(
         ("variable", "value", "message"),
         [
+            (replay_settings.REPLAY_DASHBOARD_ENV, "2", "MESOZOIC_REPLAY_DASHBOARD must be 0 or 1"),
             (media_runtime.REPLAY_ISOLATION_ENV, "fork", "MESOZOIC_REPLAY_ISOLATION must be one of"),
             (media_runtime.REPLAY_TIMEOUT_ENV, "30m", "must be a number of seconds, not '30m'"),
             (media_runtime.REPLAY_TIMEOUT_ENV, "inf", "at most 604800 s"),
         ],
-        ids=["mode", "timeout", "infinite"],
+        ids=["dashboard", "mode", "timeout", "infinite"],
     )
     def test_a_mistyped_replay_setting_is_refused_before_anything_is_judged(
         self, tmp_path, monkeypatch, variable, value, message

@@ -19,6 +19,7 @@ from typing import TypedDict
 from environments.shared import swimmer_config
 from environments.shared.episode_ledger import PanelLedger
 from environments.shared.file_io import atomic_write_json, read_json_object
+from environments.shared.randomization_record import training_randomization
 from environments.shared.sb3_runtime import configure_tensorboard
 from examples.nanaimoteuthis_haggarti.evaluate_hold import evaluate_pair, summarize_pairs
 from examples.nanaimoteuthis_haggarti.hold import FinHoldEnv
@@ -283,6 +284,8 @@ def train(
                 "decision_s": swimmer.decision_dt,
                 "timestep_s": float(swimmer.model.opt.timestep),
                 "net_weight_fraction": task.net_weight_fraction,
+                # Swimmer training uses a fixed plant. The robustness suite perturbs a separate copy.
+                "domain_randomization": training_randomization({}),
                 "plant": plant,
             },
         )

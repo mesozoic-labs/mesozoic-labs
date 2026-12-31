@@ -10,6 +10,9 @@ per training episode to ``<stage_dir>/train_episodes.csv``:
 * the outcome: ``timesteps`` (the run's step count when the episode ended),
   ``env``, ``length`` and ``return`` (Monitor's), and ``cause``
   (``truncated``, the env's ``termination_reason``, or ``terminated``);
+* ``domain_randomization``, when sampled: JSON containing the applied
+  physics factors and actuation delay in seconds. A blank means no
+  measurement, including older rows kept on resume;
 * the posture over the post-settle window: ``com_fore_aft_mean_m`` (the
   whole animal's centre of mass ahead of the mean foot reference site along
   the heading, m) and ``root_pitch_mean_deg`` (the root's forward axis above
@@ -35,7 +38,8 @@ an env reports ``done`` it has already reset, so its data is the next
 episode's: the terminal state is never read, and the window is the
 post-step readings past ``settle_steps``, the terminal one excluded.  A
 SubprocVecEnv's envs live in other processes: their rows keep the outcome
-and read NaN elsewhere. The first nonterminal read snapshots the episode's
+and worker-reported randomization but read NaN for posture, touch and force.
+The first nonterminal read snapshots the episode's
 force limits, which may change on every reset of the same model.
 
 Report-only: the callback reads the env and writes nothing to it, draws no
@@ -50,6 +54,7 @@ steps (:meth:`TrainingEpisodeLedgerCallback.summary`).
 
 from __future__ import annotations
 
+import json
 import logging
 import math
 from collections.abc import Mapping, Sequence
@@ -57,6 +62,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+import gymnasium as gym
 import numpy as np
 
 from .curriculum import sb3_compat
@@ -64,6 +70,7 @@ from .curriculum.sb3_compat import BaseCallback
 from .episode_ledger import EpisodeLedger
 from .episode_outcome import is_fall_cause, termination_cause
 from .model_id import ModelId
+from .randomization_record import DRAW_COLUMN, episode_draws
 from .run_layout import TRAIN_EPISODES_FILENAME
 
 logger = logging.getLogger(__name__)
@@ -255,6 +262,25 @@ def _finite_mean(values: Sequence[float]) -> float:
     return float(np.mean(finite)) if finite else NAN
 
 
+class DomainRandomizationMonitor(gym.Wrapper):
+    """Freeze the worker's draws before VecEnv auto-reset, even for a one-step episode."""
+
+    _warned = False
+
+    def step(self, action: Any) -> tuple:
+        obs, reward, terminated, truncated, info = self.env.step(action)
+        if terminated or truncated:
+            try:
+                if draws := episode_draws(self.unwrapped):
+                    cell = json.dumps(draws, separators=(",", ":"), allow_nan=False)
+                    info = {**info, DRAW_COLUMN: cell}
+            except Exception:  # Missing telemetry must not lose the transition.
+                if not self._warned:
+                    logger.warning("Could not record the episode's randomization draws.", exc_info=True)
+                    self._warned = True
+        return obs, reward, terminated, truncated, info
+
+
 class TrainingEpisodeLedgerCallback(BaseCallback):  # type: ignore[misc]
     """Write ``train_episodes.csv``: one row per training episode (see the module docstring).
 
@@ -431,6 +457,8 @@ class TrainingEpisodeLedgerCallback(BaseCallback):  # type: ignore[misc]
                         exc_info=True,
                     )
         row.update(measured)
+        if DRAW_COLUMN in info:
+            row[DRAW_COLUMN] = info[DRAW_COLUMN]
         return row
 
     def _on_step(self) -> bool:

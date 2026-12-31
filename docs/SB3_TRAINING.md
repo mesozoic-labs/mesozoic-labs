@@ -42,6 +42,7 @@ Leave a flag out to use the same default as the form.
 
 | Notebook action | Arguments after `run` |
 | --- | --- |
+| Train with clean land videos only | `--behavior hold --no-replay-dashboard` |
 | Train a behavior | `--behavior hold --algorithm ppo --seed 42` |
 | Start land recovery from a certified Hold run | `--behavior recover --trunk-from HOLD_RUN_ID` |
 | Start Locomote from a certified Recover run | `--behavior locomote --trunk-from RECOVER_RUN_ID` |
@@ -257,6 +258,44 @@ Turning off `USE_GOOGLE_DRIVE` stores results in the checkout's `logs/`
 directory on the VM. Automatic disconnection stays disabled once a run uses
 that disk. Save those files elsewhere before ending the runtime.
 
+### Choose clean videos or dashboards
+
+Each land stage keeps the ordinary camera MP4 for the selected and final
+checkpoints. Hold and Recover also keep the side and front views. By default,
+the recorder adds a separate dashboard MP4 and a CSV with one row per frame.
+The dashboard uses the same rollout, seed and playback speed as the clean video.
+
+To save only clean videos, clear **REPLAY_DASHBOARD** in section 2 of the
+notebook or add `--no-replay-dashboard` after `run` on the command line.
+This example trains Hold and saves only clean videos.
+
+```sh
+python -m environments.shared.train --species velociraptor_mongoliensis --embodiment anatomical \
+    run --behavior hold --no-replay-dashboard
+```
+
+Use `--replay-dashboard` to turn the extra videos back on. When neither
+flag is given, the CLI reads `MESOZOIC_REPLAY_DASHBOARD` (1 by default, 0 for
+clean only). In Python, pass `dashboard=False` to `record_stage_video`.
+The setting applies when recording, including replays regenerated during repair.
+Changing it leaves existing files, training and certification unchanged.
+
+Open `reports/<stage_dir>/replays/` or use `REPLAY_FILTER` in the notebook.
+Look for `selected_dashboard` or, for Recover, `selected_recovery`.
+
+| Stage | What to watch |
+| --- | --- |
+| Hold | Watch the overhead path from reset and the drift trace. Compare pitch, roll and height with the load under each foot. |
+| Recover | Follow the force arrow, then watch the animal return to its posture limits and stay there. The dashboard requires the verified frozen judge. |
+| Locomote | Compare target speed and heading (blue) with the animal's response (green). Look for two landings of the same foot to measure a stride. |
+| Follow Direction | Amber ticks mark changes to the command. Compare the heading indicators, overhead path and time on target after each change. |
+
+The cursor marks the current frame. Pale strips show feet in contact with the
+floor. Missing measurements appear as a dash or question mark. The dashboard
+describes this episode. Use the stage evaluation report for certification.
+See the [replay layout](TRAINING_ARTIFACT_PRESENTATION.md#shared-replay-layout)
+for measurement definitions and filenames.
+
 ### Reading a Recover result
 
 Use the **Curriculum Gate** section of `stage_summary.txt` for the selected
@@ -318,7 +357,7 @@ shows delay to entry, confirmed dwell or a missed window. Crosses mark early
 endings and falls. The notebook's saved charts include this figure.
 
 With replays enabled, the ordinary, side and front views stay clean for
-selected and final checkpoints. The extra `*_recovery.mp4` and
+selected and final checkpoints. With dashboards enabled, `*_recovery.mp4` and
 `*_recovery.csv` share the same simulation, reset seed and control clock.
 During a push, MuJoCo renders the diagnostic frame again with a blue 3D
 arrow. A thin vertical line connects its tail to the point of application,

@@ -74,6 +74,12 @@ def campaign(seeds=(42,)):
     return ["--species", SPECIES, "--seeds", *map(str, seeds), "--submit"]
 
 
+def test_clean_only_campaign(ctx, capsys):
+    launch.main(["--species", SPECIES, "--seeds", "42", "--no-replay-dashboard"])
+    (job,) = json.loads(capsys.readouterr().out)["jobs"]
+    assert job["settings"]["REPLAY_DASHBOARD"] is False
+
+
 def test_offline_all_species(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(launch, "source", lambda: SOURCE)
     monkeypatch.setattr(Colab, "inventory", Mock(side_effect=AssertionError("Accessed Colab")))
@@ -92,6 +98,7 @@ def test_offline_all_species(tmp_path, monkeypatch, capsys):
         {"species": [SPECIES, SPECIES]},
         {"seeds": [0, False]},
         {"seeds": [42, 42]},
+        {"replay_dashboard": "False"},
         {"campaign": "../path"},
         {"total_timesteps": 42, "run_kind": "quick_test"},
         {"checkpoint_every": 0},

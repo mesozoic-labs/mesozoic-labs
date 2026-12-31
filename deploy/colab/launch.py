@@ -1,5 +1,6 @@
 """Preview or fill slots for one SB3 notebook campaign."""
 
+import argparse
 import json
 import time
 import tomllib
@@ -49,6 +50,7 @@ def main(argv=None):
     group.add_argument("--total-timesteps", type=int)
     group.add_argument("--checkpoint-every", type=int)
     group.add_argument("--eval-freq", type=int)
+    group.add_argument("--replay-dashboard", action=argparse.BooleanOptionalAction, help="Add annotated land videos")
     args = parser.parse_args(argv)
     options = {k: v for k, v in vars(args).items() if k in Campaign.__dataclass_fields__ and v is not None}
     if args.manifest:

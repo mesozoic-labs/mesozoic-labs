@@ -317,8 +317,18 @@ without terrain) and reports each family separately. Missing families are
 listed as unevaluated, with no invented survival or tracking result. The
 family counts and coverage flag make small evaluation budgets visible.
 
-Every reset is recorded in `training_episodes.jsonl`. Rebuild an episode from its
-saved terrain manifest:
+Check `domain_randomization` in the behavior's `run.json` for the physics
+ranges, actuation delays and observation noise inherited from the walker or
+specified in the recipe. Terrain and command sampling are tracked separately.
+
+`training_episodes.jsonl` records every reset, including automatic resets.
+Use rows with `training_rollouts` set to `true` to inspect training draws.
+When available, their `domain_randomization` object contains the applied
+physics factors and delay in seconds. An absent measurement leaves the
+draw unknown. The file counts resets, so the last row can describe an
+episode that never finished.
+
+To rebuild a surface, use the reset's `terrain` object as `saved_manifest`.
 
 ```python
 from environments.shared.terrain import TerrainConfig, generate_terrain

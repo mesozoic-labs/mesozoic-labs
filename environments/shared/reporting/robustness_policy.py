@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
 
 import numpy as np
 
@@ -16,7 +15,7 @@ from ..curriculum.gate_schema import gate_config_sha256, gate_config_view
 from ..curriculum.stance_heading_gate import FROZEN_VECNORMALIZE_MODE
 from ..file_io import read_json_object, sha256_file
 from ..model_id import ModelId
-from ..plant_contract import validate_recorded_identity
+from ..plant_contract import PlantIdentity, validate_recorded_identity
 from ..replication import _verify_replicate_chain
 from ..result_bundle import ANCESTORS_DIRNAME, read_gate_verdict
 from ..run_layout import DEFAULT_PROVENANCE_NAME, STAGE_CONFIG_FILENAME, RunLayout, StageLayout
@@ -91,7 +90,7 @@ def _lineage(stage_dir: Path, model_id: ModelId, stage: str, panel_seeds: set[in
 
 
 def load_policy(
-    stage_dir: Path, model_id: ModelId, stage: str, config: dict, identity: Any, panel_seeds: set[int]
+    stage_dir: Path, model_id: ModelId, stage: str, config: dict, identity: PlantIdentity, panel_seeds: set[int]
 ) -> tuple[Callable, dict]:
     """Load exactly the recorded pair. The caller supplies the unmodified evaluation config."""
     layout = StageLayout(stage_dir)
@@ -115,6 +114,9 @@ def load_policy(
     selection = plan_command_panel(thresholds, command, seed_start=start)
     if selection.as_dict() != choice.get("plan") or panel_seeds.intersection(selection.seeds):
         raise ValueError("Invalid or overlapping handoff selection panel")
+    certification = plan_command_panel(thresholds, command)
+    if panel_seeds.intersection(certification.seeds):
+        raise ValueError("Diagnostic seeds overlap the model's certification panel")
     task = stage_task_fingerprint(model_id, stage, stage_config=config, plant_identity=identity)
     problems = _handoff_choice_refusals(
         models,
@@ -123,7 +125,7 @@ def load_policy(
         gate=gate_config_sha256(gate_config_view(curriculum)),
         handoff_name=selected,
         handoff_digests=(choice["checkpoint_sha256"], choice["normalization_sha256"]),
-        certification_plan=plan_command_panel(thresholds, command).as_dict(),
+        certification_plan=certification.as_dict(),
         task=task["task_sha256"],
     )
     if problems:

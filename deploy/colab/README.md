@@ -66,6 +66,9 @@ python -m deploy.colab.status
 For land models, train `hold`, `recover`, `locomote` and `follow_direction` in
 successive campaigns. Confirm the preceding run passed and synced its artifacts
 before scheduling the next behavior. The notebook checks the full chain.
+Add `--no-replay-dashboard` or set `replay_dashboard = false` in a TOML
+manifest to save clean camera videos only. The default also saves a
+[dashboard](../../docs/SB3_TRAINING.md#choose-clean-videos-or-dashboards).
 
 The [sample manifest](hold.toml) requests full Hold budgets for all nine
 anatomical species and three seeds each. Review all 27 jobs before adding
