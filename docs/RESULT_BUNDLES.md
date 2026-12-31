@@ -388,6 +388,14 @@ The standalone CLI records `last_screen_mean_reward` and
 Older standalone files used `last_mean_*` for that screen. Published CSVs
 reserve `last_mean_*` for the final checkpoint.
 
+For Recover, `curriculum_results.csv` and `collected_results.csv` both include
+the number of evaluated and successful episodes, success fraction, one-sided
+95% lower bound and weakest paired lower bound. The CSVs include the judged
+thresholds and the entry and dwell windows in control steps. Success requires
+surviving the horizon and recovering from every scored push. A push too late
+for a complete dwell can still cause a fall. An interrupted CLI stage leaves
+`stage_passed` empty.
+
 The CLI, notebook and plots use `evaluation_history.recorded_training_screens`.
 The first complete panel with the highest mean return supplies the peak.
 Missing returns leave gaps, including at the last step. An invalid length

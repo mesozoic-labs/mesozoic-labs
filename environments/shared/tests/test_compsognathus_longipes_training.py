@@ -282,6 +282,13 @@ def test_profile_backed_recovery_freeze_rehearsal_cannot_certify(model_id, algor
     assert loaded["capability_spec"]["min_eval_episodes"] == 40
     assert loaded["null_provenance"]["brace"]["algorithm"] == algorithm
     assert evidence.successes_by_seed() == frozen.null_evidence["brace"].successes_by_seed()
+    with (tmp_path / "recovery_episodes_hold.csv").open(newline="") as stream:
+        (parent,) = csv.DictReader(stream)
+    assert parent["controller_id"] == "hold"
+    assert parent["resolution_sha256"] == loaded["resolution_sha256"]
+    assert parent["checkpoint_sha256"] == loaded["null_provenance"]["brace"]["checkpoint_sha256"]
+    assert parent["normalization_sha256"] == loaded["null_provenance"]["brace"]["vecnormalize_sha256"]
+    assert int(parent["panel_seed"]) == evidence.episodes[0].panel_seed
     # The real policy-panel path refuses before checkpoint loading: this is
     # plumbing evidence, never qualification from one lucky episode.
     with pytest.raises(GateResolutionError, match="rehearsal freeze"):

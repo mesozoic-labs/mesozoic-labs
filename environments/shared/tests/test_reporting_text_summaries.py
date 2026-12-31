@@ -125,7 +125,7 @@ class TestWriteTrainingSummary:
             stage="recover", name="recover", gate_kind="recover_quality/v1", recovery_successes=38, recovery_episodes=41
         )
         text = write_training_summary(tmp_path, [result], self.model, "PPO", 42, 1).read_text()
-        assert "Recovered from every push and survived in 38 of 41 episodes." in text and "Followed" not in text
+        assert "Recovered from every scored push and survived in 38 of 41 episodes." in text and "Followed" not in text
 
     def test_pilot_without_stage_text_links_to_its_verdict(self, tmp_path):
         stage = tmp_path / "02_recover"

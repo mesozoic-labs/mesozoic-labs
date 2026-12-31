@@ -2,7 +2,7 @@
   "schema": "mesozoic.recovery-calibration/v2",
   "species": "compsognathus_longipes",
   "embodiment": "anatomical",
-  "calibration_id": "compsognathus_longipes-anatomical-fixed-command-recovery-2026-12-v5",
+  "calibration_id": "compsognathus_longipes-anatomical-fixed-command-recovery-2026-12-v6",
   "status": "physical pilot calibration; learned-policy qualification outstanding",
   "control_dt_s": 0.01,
   "height_reference_m": 0.2444567147633407,
@@ -41,7 +41,7 @@
     "stance_width_weight": 0.1,
     "stance_width_tolerance_m": 0.03,
     "stance_width_reference": "settled",
-    "stance_width_settle_steps": 400,
+    "stance_width_settle_steps": 100,
     "leg_home_pose_weight": 0.5,
     "leg_home_pose_tolerance": 0.15,
     "support_geom_coverage_weight": 0.2,
@@ -87,7 +87,7 @@
     "observation_dim": 51,
     "action_dim": 14
   },
-  "task_sha256": "sha256:f579dc1e1dbc0b7b904a62e76b5b0055a5202ceb1760b8797f3892810ddff00d",
+  "task_sha256": "sha256:27a8b2dc7ef0f961e997e99b4025e6a9e8670a6e0d29be1d8064f83ddfe67a78",
   "derived_push_manifest": {
     "root_body_id": 1.0,
     "subtree_mass_kg": 0.9999999999999999,
@@ -104,7 +104,7 @@
     "direction": "uniform_horizontal"
   },
   "provenance": {
-    "measurement_artifact": "environments/compsognathus_longipes/data/recovery_calibration_anatomical_r4_100hz.json.gz",
+    "measurement_artifact": "environments/compsognathus_longipes/data/recovery_calibration_anatomical_r4_100hz_v6.json.gz",
     "method": "Fixed-command PD quiet reference; max(engineering floor, 1.5 * quiet p99.9). Force selection on 32 separate seeds; no trained-policy calibration.",
     "quiet_seed_range": [
       1042,
@@ -129,6 +129,6 @@
     "nominal_recovery_seconds": 0.8,
     "nominal_dwell_seconds": 0.4,
     "qualification_targets": "Pre-registered pilot engineering targets, not measured policy achievement.",
-    "measurement_uncompressed_sha256": "sha256:8bb52b4163da9726dad99d7e16aa96a3e06b14033226e7929ac107e484dcb330"
+    "measurement_uncompressed_sha256": "sha256:e0e3b85721987eba5b36116adc96e20b52d6511c581ec8f77e7f9923618a256d"
   }
 }

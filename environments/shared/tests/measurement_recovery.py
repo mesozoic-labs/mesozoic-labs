@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from scipy.stats import beta
@@ -28,7 +29,9 @@ from environments.shared.recovery_evaluation import (
 from environments.shared.recovery_evidence import read_policy_recovery_panel
 from environments.shared.recovery_hold import uses_fixed_command_calibration
 from environments.shared.reporting import save_results_csv, write_stage_summary
+from environments.shared.reporting.runs_summary import published_stage_columns
 from environments.shared.reporting.summaries import _canonical_stage_summary
+from environments.shared.result_bundle import compare_summary_to_csv
 from environments.shared.task_fingerprint import stage_task_fingerprint
 
 START = HANDOFF_SELECTION_SEED_START
@@ -111,6 +114,8 @@ def _roll(env, controller, modes, limits, safe, height):
 
 
 def check_recovery(model: ModelId, stage: str, tmp_path: Path) -> None:
+    from environments.shared.train_base import _record_stage_result
+
     config = load_stage_config(model, stage)
     curriculum = config["curriculum_kwargs"]
     limits = thresholds_from_resolution({"capability_spec": curriculum})
@@ -181,12 +186,37 @@ def check_recovery(model: ModelId, stage: str, tmp_path: Path) -> None:
     }
     summary = _canonical_stage_summary(row)
     path = save_results_csv([row], {stage: config}, model, "PPO", 42, tmp_path)
-    with path.open(newline="", encoding="utf-8") as source:
-        (export,) = csv.DictReader(source)
-    assert summary["stage_passed"] and export["stage_passed"] == "True"
-    for key, value in expected.items():
-        assert summary[key] == float(export[key]) == round(value, 4)
+    assert not compare_summary_to_csv({"stages": {stage: summary}}, path)
+    drive = published_stage_columns(summary)
+    _record_stage_result(
+        model,
+        "PPO",
+        "now",
+        tmp_path,
+        stage,
+        config,
+        curriculum,
+        SimpleNamespace(best_mean_reward=0.0),
+        tmp_path,
+        42,
+        1,
+        0,
+        None,
+        stage_passed=result.passed,
+        stance_result=row,
+    )
+    for output in (path, tmp_path / "curriculum_results.csv"):
+        with output.open(newline="", encoding="utf-8") as source:
+            (export,) = csv.DictReader(source)
+        assert summary["stage_passed"] and export["stage_passed"] == "True"
+        for key, value in expected.items():
+            assert drive[key] == summary[key] == float(export[key]) == round(value, 4)
+        assert float(export["recovery_success_lcb_threshold"]) == curriculum["min_recovery_success_lcb"]
+        assert float(export["recovery_paired_delta_lcb_threshold"]) == curriculum["min_paired_success_delta_lcb"]
+        assert int(export["recovery_required_episodes"]) == n
+        assert int(export["recovery_t_recover_steps"]) == limits.t_recover_steps
+        assert int(export["recovery_dwell_steps"]) == limits.dwell_steps
     text = write_stage_summary(tmp_path, row, model, "PPO").read_text(encoding="utf-8")
     assert "Verdict:      PASS" in text
-    assert f"Recovered every push and survived  32/40 episodes  ·  LCB95 {lower:.4f}" in text
+    assert f"Recovered from every scored push and survived  32/40 episodes  ·  LCB95 {lower:.4f}" in text
     assert f"Lowest paired success difference LCB95 across required controls  {paired:.4f}" in text

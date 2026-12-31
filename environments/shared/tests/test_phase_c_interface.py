@@ -841,8 +841,8 @@ MEASURED_PROFILES = {
     COMPSOGNATHUS_LONGIPES: (
         4,
         9,
-        "fixed-command-recovery-2026-12-v5",
-        "recovery_calibration_anatomical_r4_100hz.json.gz",
+        "fixed-command-recovery-2026-12-v6",
+        "recovery_calibration_anatomical_r4_100hz_v6.json.gz",
     ),
     COMPSOGNATHUS_LONGIPES_ROBOT: (2, 5, "fixed-command-recovery-2026-11-v2", "recovery_calibration_robot_r2.json.gz"),
 }

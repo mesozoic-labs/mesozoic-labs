@@ -108,6 +108,11 @@ def write_stage_summary(
     ]
     lines.extend(_evaluation_lines(results_dict, evaluation_episodes=evaluation_episodes))
     lines.extend(_gate_lines(results_dict))
+    if results_dict.get("gate_kind") == RECOVERY_GATE_KIND and results_dict.get("recovery_episodes"):
+        from . import location_report, recovery_report
+
+        lines.extend(recovery_report.summary_lines(Path(stage_dir)))
+        lines.extend(location_report.summary_lines(Path(stage_dir)))
     summary_text = "\n".join(lines) + "\n"
     atomic_write_text(summary_path, summary_text)
     return summary_path
@@ -234,7 +239,7 @@ def _gate_lines(results_dict: dict[str, Any]) -> list[str]:
     lines.append("  Pilot (no pass criteria)" if verdict == "Pilot" else f"  Verdict:      {verdict}")
     if results_dict.get("recovery_episodes"):
         lines.append(
-            f"  Recovered every push and survived  {results_dict['recovery_successes']}/{results_dict['recovery_episodes']} episodes"
+            f"  Recovered from every scored push and survived  {results_dict['recovery_successes']}/{results_dict['recovery_episodes']} episodes"
             f"  ·  LCB95 {format_metric('fraction', results_dict['recovery_success_lcb'])}"
         )
         lines.append(
@@ -257,7 +262,7 @@ def _panel_outcome(result: dict[str, Any]) -> list[str]:
         if clean not in (None, "") and total:
             return [f"  Held a clean stance at every heading for {clean} of {total} reset seeds."]
     outcomes = {
-        RECOVERY_GATE_KIND: [(*RECOVERY_COUNTS, "Recovered from every push and survived")],
+        RECOVERY_GATE_KIND: [(*RECOVERY_COUNTS, "Recovered from every scored push and survived")],
         COMMAND_TRACKING_GATE_KIND: [
             ("command_cruise_episodes", "command_cruise_successes", "Met the cruise criteria"),
             ("command_stand_episodes", "command_stand_successes", "Held still on command"),

@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking changes to training and reporting
 
+- Recover now checks whether a perfect policy can meet both frozen controls'
+  confidence bounds before training. Across all nine land models, the
+  [Recover reports and replays](docs/SB3_TRAINING.md#reading-a-recover-result)
+  distinguish scored pushes, stable returns, missed windows and early falls.
+  The new movement measurements and comparison with the moving Hold parent
+  are diagnostic. The gate and its two controls are unchanged.
+  For anatomical Compsognathus, start a fresh Recover stage from a compatible
+  Hold checkpoint. Calibration v6 captures stance width one second after
+  reset, before the first possible push. Its task fingerprint has changed.
+
 - Anatomical Allosaurus, Compsognathus, T. rex and Velociraptor now charge absolute actuator work
   during bilateral support in Hold. All four retain full command authority. Robotic Compsognathus
   keeps its existing reward and controls. Reduced authority is available for anatomical experiments through
@@ -209,6 +219,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [Batch progression](deploy/batch/README.md#advance-after-each-certified-behavior)
   for a single anatomical PPO seed on Cloud Storage. Preview with
   `--advance-through`, submit with `--submit` and reattach with `--watch`.
+
+- [Recover push location comparison](docs/SB3_TRAINING.md#compare-push-locations)
+  for land models. After the verdict, eight extra seeds compare the same pushes
+  at the center, forward torso and rear torso. Reports show episode outcomes,
+  rotation and torque. A matched replay trio shows one seed when all three
+  locations receive a push. Training and certification criteria are unchanged.
 
 - [Colab CLI launcher](deploy/colab/README.md) for multispecies SB3 notebook
   campaigns. Preview a queue offline, check live progress, and explicitly
