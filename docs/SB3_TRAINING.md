@@ -314,13 +314,24 @@ for a lane per seed. The upper strip shows the force pulse. The lower strip
 shows delay to entry, confirmed dwell or a missed window. Crosses mark early
 endings and falls. The notebook's saved charts include this figure.
 
-With replays enabled, keep the ordinary, side and front views for selected
-and final checkpoints. The extra `*_recovery.mp4` and `*_recovery.csv` use
-the same frames, reset seed and measured clock as their clean view.
-The blue arrow marks the push on the body when the camera can show its
-direction. The overhead inset always uses world axes. The white dot
-shows drift from reset. Read the distance since the most recent push
-beside it. In the timeline, pale strips track floor contact for each
+With replays enabled, the ordinary, side and front views stay clean for
+selected and final checkpoints. The extra `*_recovery.mp4` and
+`*_recovery.csv` share the same simulation, reset seed and control clock.
+During a push, MuJoCo renders the diagnostic frame again with a blue 3D
+arrow. A thin vertical line connects its tail to the pushed body's center
+of mass. The arrow points in the direction of the applied force. Its
+length is fixed per model and can appear shorter when seen end-on.
+Read the force in newtons beside the push number.
+
+The CSV records the physical force origin in world meters, the raised
+tail height (`arrow_start_z_m`) and the arrow tip. `force_arrow_rendered`
+records whether MuJoCo rendered the extra geometry. If the renderer
+cannot add it, the replay retains the clean frame and the force readings.
+The blue dot on the overhead compass shows force direction even if the
+body hides the arrow. The white dot shows drift from reset. Read the
+distance since the most recent push beside it.
+
+In the timeline, pale strips track floor contact for each
 limb and amber ticks mark paired touchdowns. Posture readings turn
 red outside their limits. The episode result covers the whole replay,
 including any fall after the last successful recovery.

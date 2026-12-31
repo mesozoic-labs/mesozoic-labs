@@ -331,6 +331,8 @@ def record_stage_video(
     A Recover stage with stance diagnostics and a verified frozen judge also
     writes an annotated view and per-frame table (``*_recovery.mp4`` and
     ``*_recovery.csv``) unless *collect_recovery_diagnostics* is false.
+    Only active force frames get a second MuJoCo draw with the 3D arrow.
+    The default frame, returned frames and named views stay clean.
     These describe this illustrative rollout, independent of the gate panel.
     *reset_seed* overrides the derived replay seed for a specific example.
     *checkpoint_path* identifies the loaded archive for the sidecar's hash.
@@ -475,7 +477,7 @@ def record_stage_video(
             frame = render_env.render()
             if recovery is not None:
                 # Capture this view before the side and front renders change the scene.
-                recovery.capture_projection(render_env, frame.shape)
+                recovery.capture_force_frame(render_env)
             write_frame(frame)
             if frames is not None:
                 frames.append(frame)

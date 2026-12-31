@@ -101,6 +101,14 @@ def test_annotation_streams_one_frame_per_stance_row_and_keeps_the_camera_clear(
     del stance[0]["l_floor_down"]
     frame = np.full((480, 640, 3), 127, dtype=np.uint8)
     seen = []
+    # Only frame 1 gets a native diagnostic render. The camera area must be
+    # copied verbatim, even on the next active frame with no renderer available.
+    native = np.full_like(frame, 79)
+    env = _arrow_env(lambda: native)
+    samples = replay.trace.samples
+    replay.trace.samples = samples[:2]
+    replay.capture_force_frame(env)
+    replay.trace.samples = samples
 
     @contextmanager
     def reader(path):
@@ -124,10 +132,12 @@ def test_annotation_streams_one_frame_per_stance_row_and_keeps_the_camera_clear(
     assert rows[1]["replay_seed"] == "2631"
     assert float(rows[1]["time_s"]) == pytest.approx(2 * dt)
     assert rows[1]["step"] == "2" and rows[1]["frame_index"] == "1"
-    np.testing.assert_array_equal(seen[1][:480, :640], frame)
-    # The top-down +Y arrow points up, only while the physical force acts.
-    assert not np.array_equal(seen[1][113, 884], seen[0][113, 884])
-    assert np.array_equal(seen[3][113, 884], seen[0][113, 884])
+    assert rows[1]["force_arrow_rendered"] == "True" and rows[2]["force_arrow_rendered"] == "False"
+    for i, rendered in enumerate(seen):
+        np.testing.assert_array_equal(rendered[:480, :640], native if i == 1 else frame)
+    # The world +Y direction marker appears at the top of the compass.
+    assert not np.array_equal(seen[1][104, 884], seen[0][104, 884])
+    assert np.array_equal(seen[3][104, 884], seen[0][104, 884])
 
 
 @pytest.mark.parametrize("reset_seed", [None, 3042])
@@ -251,33 +261,78 @@ def test_missed_entry_and_interrupted_dwell_are_distinct():
     assert replay.rows(_stance(), "")[5]["phase"] == "Dwell broken"
 
 
-def test_camera_force_arrow_tracks_push_body_and_falls_back_to_world_inset():
+def _arrow_env(render, capacity=3):
     import mujoco
 
-    from environments.shared.recovery_replay import _annotate, _timeline
-
-    replay = _replay()
-    replay.trace.samples = replay.trace.samples[:2]
-    frame = np.zeros((480, 640, 3), dtype=np.uint8)
-    camera = mujoco.MjvGLCamera()
-    camera.forward[:] = [1, 0, 0]
-    camera.up[:] = [0, 0, 1]
-    camera.frustum_near, camera.frustum_far = 1, 10
-    camera.frustum_top, camera.frustum_bottom = 1, -1
-    env = SimpleNamespace(
-        _renderer=SimpleNamespace(scene=SimpleNamespace(camera=(camera, camera))),
-        data=SimpleNamespace(xipos=np.array([[0, 0, 0], [2.0, 0.0, 0.25]])),
+    scene = mujoco.MjvScene(mujoco.MjModel.from_xml_string("<mujoco/>"), maxgeom=capacity)
+    scene.ngeom = 1
+    scene.geoms[0].pos[:] = [1, 2, 3]
+    return SimpleNamespace(
+        _renderer=SimpleNamespace(scene=scene, render=render),
+        data=SimpleNamespace(xipos=np.array([[0, 0, 0], [2.0, -0.5, 0.25]])),
+        _camera_distance=2.0,
         _push_root_body=1,
     )
-    replay.capture_projection(env, frame.shape)
-    # Looking down +X, the +Y shove runs left from 30 px above the centre.
-    assert replay.projections[1] == pytest.approx((320, 210, 248, 210))
-    rows = replay.rows(_stance()[:2], "")
-    rendered = _annotate(frame, rows[1], _timeline(rows), replay)
-    assert rendered[210, 290, 2] == 255 and not frame.any()
-    replay.projections.clear()
-    camera.forward[:] = [0, 1, 0]
-    env.data.xipos[1] = [0, 2, 0]
-    replay.capture_projection(env, frame.shape)
-    replay.capture_projection(SimpleNamespace(), frame.shape)
-    assert not replay.projections
+
+
+def test_native_force_geometry_is_temporary_and_tracks_the_pushed_body():
+    pytest.importorskip("PIL")
+    import mujoco
+
+    replay = _replay()
+    samples = replay.trace.samples
+    renders = []
+
+    def render():
+        scene = env._renderer.scene
+        assert scene.ngeom == 3
+        stem, arrow = scene.geoms[1], scene.geoms[2]
+        assert stem.type == mujoco.mjtGeom.mjGEOM_CYLINDER
+        assert arrow.type == mujoco.mjtGeom.mjGEOM_ARROW
+        assert stem.category == arrow.category == mujoco.mjtCatBit.mjCAT_DECOR
+        np.testing.assert_allclose(stem.pos - stem.size[2] * stem.mat[:, 2], env.data.xipos[1], atol=1e-6)
+        np.testing.assert_allclose(stem.pos + stem.size[2] * stem.mat[:, 2], arrow.pos, atol=1e-6)
+        np.testing.assert_allclose(arrow.mat[:, 2], [0, 1, 0], atol=1e-6)
+        renders.append(arrow.pos.copy())
+        return np.zeros((480, 640, 3), dtype=np.uint8)
+
+    env = _arrow_env(render)
+    for i in range(4):
+        replay.trace.samples = samples[: i + 1]
+        env.data.xipos[1, 0] = 2.0 + i
+        before = env.data.xipos.copy()
+        replay.capture_force_frame(env)
+        assert env._renderer.scene.ngeom == 1
+        np.testing.assert_array_equal(env._renderer.scene.geoms[0].pos, [1, 2, 3])
+        np.testing.assert_array_equal(env.data.xipos, before)
+    assert len(renders) == 2 and list(replay.force_arrows) == [1, 2]
+    rows = replay.rows(_stance()[:4], "")
+    assert rows[0]["force_origin_x_m"] is None and rows[3]["force_tip_y_m"] is None
+    for i, pos in enumerate(renders, start=1):
+        row = rows[i]
+        assert row["force_origin_z_m"] == 0.25 < row["arrow_start_z_m"]
+        assert row["force_origin_x_m"] == pytest.approx(pos[0])
+        assert row["arrow_start_z_m"] == pytest.approx(pos[2])
+        assert row["force_tip_z_m"] == row["arrow_start_z_m"]
+        assert row["force_tip_y_m"] > row["force_origin_y_m"]
+
+
+@pytest.mark.parametrize("capacity", [2, 3])
+def test_native_force_render_failure_preserves_scene_and_telemetry(capacity, caplog):
+    pytest.importorskip("PIL")
+    replay = _replay()
+    replay.trace.samples = replay.trace.samples[:2]
+    attempts = []
+
+    def fail_render():
+        attempts.append(True)
+        raise RuntimeError("No render context")
+
+    env = _arrow_env(fail_render, capacity)
+    replay.capture_force_frame(env)
+    replay.capture_force_frame(env)
+    assert len(attempts) == (1 if capacity == 3 else 0)
+    assert env._renderer.scene.ngeom == 1 and not replay.force_arrows
+    row = replay.rows(_stance()[:2], "")[1]
+    assert row["force_y_n"] == 2 and not row["force_arrow_rendered"]
+    assert caplog.text.count("MuJoCo force arrow unavailable") == 1

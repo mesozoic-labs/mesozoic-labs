@@ -7,9 +7,11 @@ a second simulation or keeping a whole episode of RGB frames in memory.
 
 from __future__ import annotations
 
+import logging
 import math
 from dataclasses import asdict, dataclass, field
 from functools import lru_cache
+from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any, Callable, Mapping, Sequence
@@ -27,7 +29,16 @@ from .recovery_evaluation import RecoveryBinding
 from .recovery_telemetry import RecoveryTrace
 from .task_fingerprint import stage_task_fingerprint
 
-_ARROW_PX = 72
+logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class _ForceFrame:
+    """One native diagnostic view, compressed while the rest of the episode runs."""
+
+    origin: tuple[float, float, float]
+    tip: tuple[float, float, float]
+    png: bytes = field(repr=False)
 
 
 @dataclass
@@ -36,7 +47,8 @@ class RecoveryReplay:
     seed: int
     role: str
     identity: Mapping[str, str] = field(default_factory=dict)
-    projections: dict[int, tuple[float, float, float, float]] = field(default_factory=dict)
+    force_arrows: dict[int, _ForceFrame] = field(default_factory=dict)
+    _arrow_unavailable: bool = False
 
     @classmethod
     def from_reset(
@@ -73,44 +85,64 @@ class RecoveryReplay:
         role = (label or "default").removesuffix(f"_seed_{seed}")
         return cls(trace, seed, role, {**model_id.record(), **asdict(binding)})
 
-    def capture_projection(self, env: Any, shape: tuple[int, ...]) -> None:
-        """Locate the push at the body's inertial centre in the just-rendered scene.
+    def capture_force_frame(self, env: Any) -> None:
+        """Render a temporary world-space arrow in the current clean camera scene.
 
-        The inset always shows world XY. Omit the camera arrow if the view is
-        unavailable or nearly parallel to the force. Its length is illustrative.
+        No simulation step, model edit, or camera update. MuJoCo handles lighting,
+        perspective and occlusion. Use a fixed physical length per model, sized
+        from its default framing, so turning the camera cannot change the vector.
+        Force magnitude is reported in newtons.
         """
         sample = self.trace.samples[-1]
         force = math.hypot(sample.force_x_n, sample.force_y_n)
-        if not force:
+        if self._arrow_unavailable or not math.isfinite(force) or force <= 0:
             return
         try:
             import mujoco
+            from PIL import Image
 
-            camera = mujoco.mjv_averageCamera(*env._renderer.scene.camera)
-            point = env.data.xipos[env._push_root_body] - camera.pos
-            direction = np.array([sample.force_x_n, sample.force_y_n, 0.0]) / force
-            depth = float(point @ camera.forward)
-            if not camera.frustum_near < depth < camera.frustum_far or abs(direction @ camera.forward) > 0.995:
+            renderer = env._renderer
+            scene = renderer.scene
+            count = scene.ngeom
+            if count + 2 > scene.maxgeom:
+                raise RuntimeError("Insufficient geometry slots in the MuJoCo scene")
+            origin = np.asarray(env.data.xipos[env._push_root_body], dtype=np.float64)
+            scale = float(env._camera_distance)
+            length = 0.27 * scale
+            # An arrow starting inside the torso can be completely hidden. The
+            # thin vertical stem ties its raised tail to the actual force origin.
+            start = origin + np.array([0.0, 0.0, 0.16 * scale])
+            tip = start + (length / force) * np.array([sample.force_x_n, sample.force_y_n, 0.0])
+            if not np.isfinite(tip).all() or length <= 0:
                 return
-            height, width = shape[:2]
-            scale = height / (camera.frustum_top - camera.frustum_bottom)
-            basis = np.array([np.cross(camera.forward, camera.up), -camera.up])
-            offset = np.array([-camera.frustum_center, (camera.frustum_top + camera.frustum_bottom) / 2])
-            factor = 1.0 if camera.orthographic else camera.frustum_near / depth
-            x, y = [width / 2, height / 2] + scale * (offset + factor * (basis @ point))
-            # Perspective changes the apparent direction away from the view centre.
-            if not camera.orthographic:
-                direction -= point * (direction @ camera.forward) / depth
-            u, v = basis @ direction
-            length = math.hypot(u, v)
-            if length < 0.1:
-                return
-            tip_x, tip_y = x + _ARROW_PX * u / length, y + _ARROW_PX * v / length
-            if all(12 < a < width - 12 and 12 < b < height - 12 for a, b in ((x, y), (tip_x, tip_y))):
-                self.projections[len(self.trace.samples) - 1] = (x, y, tip_x, tip_y)
-        except (AttributeError, IndexError, TypeError, ValueError, ArithmeticError):
-            # Alternative renderers can lack a compatible MuJoCo camera.
-            return
+            for slot, kind, a, b, radius, rgb in (
+                (count, mujoco.mjtGeom.mjGEOM_CYLINDER, origin, start, 0.008, (0.36, 0.65, 0.85)),
+                (count + 1, mujoco.mjtGeom.mjGEOM_ARROW, start, tip, 0.031, (0.03, 0.43, 1.0)),
+            ):
+                geom = scene.geoms[slot]
+                mujoco.mjv_initGeom(
+                    geom, kind, np.zeros(3), a, np.eye(3).ravel(), np.array([*rgb, 1.0], dtype=np.float32)
+                )
+                mujoco.mjv_connector(geom, kind, radius * length, a, b)
+                geom.category = mujoco.mjtCatBit.mjCAT_DECOR
+                geom.emission = 0.25
+            try:
+                scene.ngeom = count + 2
+                frame = renderer.render()
+            finally:
+                scene.ngeom = count
+            # Only keep the short force intervals. Reuse the clean video for all
+            # other frames when the complete timeline becomes available.
+            with BytesIO() as buffer:
+                Image.fromarray(frame).save(buffer, format="PNG", compress_level=1)
+                self.force_arrows[len(self.trace.samples) - 1] = _ForceFrame(
+                    (float(origin[0]), float(origin[1]), float(origin[2])),
+                    (float(tip[0]), float(tip[1]), float(tip[2])),
+                    buffer.getvalue(),
+                )
+        except Exception:
+            self._arrow_unavailable = True
+            logger.warning("MuJoCo force arrow unavailable. Keeping clean frames and telemetry.", exc_info=True)
 
     def rows(self, stance: Sequence[Mapping[str, float]], termination_reason: str) -> list[dict[str, Any]]:
         """Display the latest push, counting all confirmations even when windows overlap.
@@ -166,7 +198,7 @@ class RecoveryReplay:
                 phase = "Interrupted"
             else:
                 phase = "Holding" if streak else "Returning"
-            x, y, tip_x, tip_y = self.projections.get(i, (None, None, None, None))
+            arrow = self.force_arrows.get(i)
             row = {
                 "replay_seed": self.seed,
                 "checkpoint_role": self.role,
@@ -181,10 +213,14 @@ class RecoveryReplay:
                 "scored": event.scored if event else None,
                 "force_x_n": sample.force_x_n,
                 "force_y_n": sample.force_y_n,
-                "force_origin_x_px": x,
-                "force_origin_y_px": y,
-                "force_tip_x_px": tip_x,
-                "force_tip_y_px": tip_y,
+                "force_arrow_rendered": arrow is not None,
+                "force_origin_x_m": arrow.origin[0] if arrow else None,
+                "force_origin_y_m": arrow.origin[1] if arrow else None,
+                "force_origin_z_m": arrow.origin[2] if arrow else None,
+                "arrow_start_z_m": arrow.tip[2] if arrow else None,
+                "force_tip_x_m": arrow.tip[0] if arrow else None,
+                "force_tip_y_m": arrow.tip[1] if arrow else None,
+                "force_tip_z_m": arrow.tip[2] if arrow else None,
                 "drift_x_m": sample.x - origin[0],
                 "drift_y_m": sample.y - origin[1],
                 "drift_radius_m": radius,
@@ -229,6 +265,7 @@ class RecoveryReplay:
         on_progress: Callable[[], None] | None,
     ) -> None:
         import mediapy
+        from PIL import Image
 
         rows = self.rows(stance, termination_reason)
         output = video.with_name(video.stem + "_recovery.mp4")
@@ -243,6 +280,9 @@ class RecoveryReplay:
                 ) as writer,
             ):
                 for image, row in zip(source, rows, strict=True):
+                    if arrow := self.force_arrows.get(row["frame_index"]):
+                        with Image.open(BytesIO(arrow.png)) as native:
+                            image = np.asarray(native)
                     writer.add_image(_annotate(image, row, timeline, self))
                     if on_progress is not None:
                         on_progress()
@@ -377,7 +417,7 @@ def _annotate(frame: np.ndarray, row: Mapping[str, Any], timeline, replay: Recov
         _FORCE if force else _SUBTLE,
     )
     # Ground plane, +Y up. White dot is displacement from the reset cross;
-    # keep its scale fixed over the episode. Arrow shows the force direction.
+    # keep its scale fixed over the episode. A blue point marks force direction even when the body hides the arrow.
     cx, cy = 884, 136
     draw.ellipse((cx - 34, cy - 34, cx + 34, cy + 34), outline=_TRACK, width=2)
     draw.line((cx - 33, cy, cx + 33, cy), fill=_TRACK)
@@ -395,20 +435,8 @@ def _annotate(frame: np.ndarray, row: Mapping[str, Any], timeline, replay: Recov
     if row["pre_push_displacement_m"] is not None:
         _text(draw, 660, 167, f"Since push  {100 * row['pre_push_displacement_m']:.2f} cm", size=15)
     if force > 0:
-        u, v = fx / force, -fy / force
-        tip = cx + 33 * u, cy + 33 * v
-        draw.line((cx, cy, *tip), fill=_FORCE, width=4)
-        wings = [(cx + 20 * u + sign * v, cy + 20 * v - sign * u) for sign in (-8, 8)]
-        draw.polygon([tip, *wings], fill=_FORCE)
-        if row["force_origin_x_px"] is not None:
-            x, y = row["force_origin_x_px"], row["force_origin_y_px"]
-            tx, ty = row["force_tip_x_px"], row["force_tip_y_px"]
-            u, v = (tx - x) / _ARROW_PX, (ty - y) / _ARROW_PX
-            for pad, shade in ((2, _BACKGROUND), (0, _FORCE)):
-                draw.line((x, y, tx - 10 * u, ty - 10 * v), fill=shade, width=5 + 2 * pad)
-                wings = [(tx - (18 + pad) * u + s * v, ty - (18 + pad) * v - s * u) for s in (-9 - pad, 9 + pad)]
-                draw.polygon([(tx + pad * u, ty + pad * v), *wings], fill=shade)
-            draw.ellipse((x - 5, y - 5, x + 5, y + 5), fill=_TEXT, outline=_BACKGROUND, width=2)
+        x, y = cx + 32 * fx / force, cy - 32 * fy / force
+        draw.ellipse((x - 5, y - 5, x + 5, y + 5), fill=_FORCE, outline=_BACKGROUND)
     progress = row["dwell_progress_steps"]
     _text(draw, 660, 201, "Safe dwell", _SUBTLE)
     _text(draw, 940, 201, f"{progress * dt:.2f} / {replay.trace.dwell_steps * dt:.2f} s", right=True)
