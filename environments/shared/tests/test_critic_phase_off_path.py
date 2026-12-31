@@ -49,14 +49,20 @@ STOCK = {
 #: scenarios evaluate nothing, so the final pair is the only candidate and is chosen without a selection grid).
 #: The T. rex Hold gate now records its post-settle airborne limit on both a fresh run (S1) and a resume (S3).
 #: Every stage now records its checkpoint cadence as ``run.save_freq`` for interrupted-stage recovery.
+#: All stages record domain randomization settings separately from the PPO configuration.
 ADDED_SINCE_GOLDEN: dict[str, dict[str, list[str]]] = {
     "S1": {
+        "stage_config_keys": ["domain_randomization"],
         "run_keys": ["eval_freq", "evaluation_seed", "save_freq"],
         "model_files": ["handoff_choice.json"],
         "curriculum_keys": ["max_window_airborne_substeps"],
     },
-    "S2": {"run_keys": ["eval_freq", "evaluation_seed", "save_freq"]},
+    "S2": {
+        "stage_config_keys": ["domain_randomization"],
+        "run_keys": ["eval_freq", "evaluation_seed", "save_freq"],
+    },
     "S3": {
+        "stage_config_keys": ["domain_randomization"],
         "run_keys": ["eval_freq", "evaluation_seed", "save_freq", "resume_sessions"],
         "model_files": ["handoff_choice.json"],
         "curriculum_keys": ["max_window_airborne_substeps"],
