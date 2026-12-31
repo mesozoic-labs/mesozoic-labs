@@ -14,6 +14,7 @@ from typing import Any
 from .ancestors import CertifiedAncestor
 from .hub_bundle import validate_replicates, validate_run_id, verify_release
 from .model_id import ModelId
+from .record_fields import is_sha256_digest
 from .result_bundle import load_provenance, refuse_output_inside_run, sha256_file, verify_artifact_manifest
 from .result_bundle.naming import sb3_output_identity
 from .run_archive import unpack_run, write_run_archive
@@ -265,7 +266,7 @@ def download_model(
         tree = model.path(base) / algorithm.lower()
         runs = []
         for entry in archives:
-            if not isinstance(entry, dict) or not re.fullmatch("sha256:[0-9a-f]{64}", str(entry.get("sha256"))):
+            if not isinstance(entry, dict) or not is_sha256_digest(entry.get("sha256")):
                 raise ValueError("Invalid Hub archive digest")
             run = tree / validate_run_id(entry.get("run_id"))
             run.mkdir(parents=True)
