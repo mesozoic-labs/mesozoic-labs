@@ -85,6 +85,15 @@ def test_diagnostic_seeds_move_clear_of_a_custom_certification_panel(tmp_path):
     assert set(probe._seeds(tmp_path, resolution, selection_start=14042)).isdisjoint(range(14042, 14082))
 
 
+@pytest.mark.parametrize("contents", [b"{", b"[]", b"\xff"])
+def test_missing_manifest_is_optional_but_invalid_manifest_warns(tmp_path, caplog, contents):
+    assert probe.load_probe(tmp_path) is None
+    assert not caplog.records
+    (tmp_path / probe.MANIFEST).write_bytes(contents)
+    assert probe.load_probe(tmp_path) is None
+    assert "Skipping incomplete push location diagnostics" in caplog.text
+
+
 def test_probe_writes_only_optional_files_and_rejects_stale_inputs(tmp_path, monkeypatch):
     checkpoint, stats = handoff_pair(tmp_path)
     resolution = {

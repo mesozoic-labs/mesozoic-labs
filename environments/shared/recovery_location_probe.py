@@ -7,7 +7,6 @@ measured policy. The additional resets and their outputs are diagnostic only.
 from __future__ import annotations
 
 import csv
-import json
 import logging
 from collections.abc import Callable, Sequence
 from dataclasses import asdict
@@ -17,7 +16,7 @@ from typing import Any
 import numpy as np
 
 from .constants import HANDOFF_SELECTION_SEED_START
-from .file_io import atomic_write_csv, atomic_write_json, atomic_write_text, sha256_file
+from .file_io import atomic_write_csv, atomic_write_json, atomic_write_text, read_json_object, sha256_file
 from .gait.stance_track import yaw_pitch_roll
 from .heading_observation import root_quaternion
 from .model_id import ModelId
@@ -216,7 +215,9 @@ def load_probe(stage: Path) -> tuple[list[dict[str, str]], list[dict[str, str]]]
         path = stage_file(stage, MANIFEST)
         if not path.is_file():
             return None
-        meta = json.loads(path.read_text(encoding="utf-8"))
+        meta = read_json_object(path)
+        if meta is None:
+            raise ValueError(f"Unreadable or invalid location manifest ({path})")
         for name in (RECOVERY_PANEL_CSV, GATE_RESOLUTION_FILENAME, EPISODES, EVENTS):
             if meta["sha256"][name] != sha256_file(stage_file(stage, name)):
                 raise ValueError(f"Stale or incomplete location comparison ({name})")
