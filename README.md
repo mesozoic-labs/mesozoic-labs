@@ -118,6 +118,13 @@ thresholds for locomotion and direction following are **provisional**. See
 checkpoint reuse and training a single stage. The [direction guide](docs/TRAIN_DIRECTION_AND_TERRAIN.md)
 describes the commands and how to read the results.
 
+### Share a trained policy
+
+[Publish and load certified models on Hugging Face](docs/MODEL_HUB.md) with a
+pinned revision and a choice of training seed. On Google Cloud, use
+[automatic Batch progression](deploy/batch/README.md#advance-after-each-certified-behavior)
+to start each subsequent behavior after its prerequisite passes.
+
 ## Species
 
 A registered land model pairs a species with an embodiment. The `anatomical` models use

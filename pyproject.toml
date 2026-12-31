@@ -35,6 +35,7 @@ Documentation = "https://mesozoiclabs.com"
 Issues = "https://github.com/mesozoic-labs/mesozoic-labs/issues"
 
 [project.optional-dependencies]
+hub = ["huggingface-hub>=0.34,<2"]
 train = [
     # Match SB3 2.9's supported range, allowing Colab's CUDA and CI's CPU builds.
     "torch>=2.8,<3.0",
@@ -73,7 +74,7 @@ dev = [
     "pre-commit>=3.0",
 ]
 all = [
-    "mesozoic-labs[train,viz,dev]",
+    "mesozoic-labs[train,viz,dev,hub]",
 ]
 
 [tool.setuptools]
