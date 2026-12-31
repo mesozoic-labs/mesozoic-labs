@@ -56,6 +56,18 @@ def test_controls_cover_the_shared_config_without_overriding_defaults():
     assert controls == {field.name for field in fields(TrainingConfig)} - runtime
 
 
+def test_cli_dashboard_setting_overrides_the_environment_for_one_run(monkeypatch):
+    from environments.shared.replay_settings import REPLAY_DASHBOARD_ENV
+
+    monkeypatch.setenv(REPLAY_DASHBOARD_ENV, "0")
+    choices = []
+    monkeypatch.setattr(TrainingSession, "run", lambda self: choices.append(self.config.replay_dashboard))
+    monkeypatch.setattr(TrainingSession, "report", lambda self, **kwargs: None)
+    _launch(monkeypatch, LAND, "anatomical", "--replay-dashboard")
+    _launch(monkeypatch, LAND, "anatomical")
+    assert choices == [True, False]
+
+
 @pytest.mark.parametrize("species,embodiment", MODELS)
 def test_every_model_uses_the_form_defaults(tmp_path, monkeypatch, species, embodiment):
     form = _select(
@@ -187,6 +199,7 @@ def test_missing_recovery_recipe_blocks_later_stages_before_opening_storage(tmp_
             {"MODE": "manual", "CHECKPOINT_PATH": "parent.zip", "ADVANCED": {"manual_vecnorm_path": "stats.pkl"}},
             ["--mode", "manual", "--checkpoint-path", "parent.zip", "--manual-vecnorm-path", "stats.pkl"],
         ),
+        ({"REPLAY_DASHBOARD": False}, ["--no-replay-dashboard"]),
         ({"MODE": "repair", "RUN_ID": "done"}, ["--mode", "repair", "--run-id", "done"]),
         ({"MODE": "publish", "RUN_ID": "done"}, ["--mode", "publish", "--run-id", "done"]),
         ({"MODE": "view", "REPORT_DIR": "/tmp/report"}, ["--mode", "view", "--report-dir", "/tmp/report"]),

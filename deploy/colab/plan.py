@@ -99,6 +99,7 @@ class Campaign:
     total_timesteps: int | None = None
     checkpoint_every: int | None = None
     eval_freq: int | None = None
+    replay_dashboard: bool | None = None
 
     def jobs(self, revision: str) -> list[Job]:
         if not isinstance(self.species, list) or not self.species or not all(isinstance(s, str) for s in self.species):
@@ -119,6 +120,8 @@ class Campaign:
             type(self.total_timesteps) is not int or self.total_timesteps < 1 or self.run_kind == "quick_test"
         ):
             raise ValueError("Specify a positive timestep budget or omit it for quick_test")
+        if self.replay_dashboard is not None and type(self.replay_dashboard) is not bool:
+            raise ValueError("replay_dashboard must be a boolean")
         for interval in (self.checkpoint_every, self.eval_freq):
             if interval is not None and type(interval) is not int:
                 raise ValueError("Use integer save and evaluation intervals")

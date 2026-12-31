@@ -27,6 +27,7 @@ _FORM = {
     "CRITIC_PHASE",
     "EVAL_WORKERS",
     "EVAL_SEEDS",
+    "REPLAY_DASHBOARD",
     "RECORD_FORCES",
     "VERBOSE",
 }

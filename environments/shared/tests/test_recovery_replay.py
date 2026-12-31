@@ -412,7 +412,8 @@ def test_location_clip_cannot_be_mislabeled_or_default_to_the_normal_push(tmp_pa
         )
 
 
-def test_location_replay_uses_matching_controller_only_after_verified_reset(tmp_path, monkeypatch):
+@pytest.mark.parametrize("dashboard", [True, False])
+def test_location_replay_uses_matching_controller_only_after_verified_reset(tmp_path, monkeypatch, dashboard):
     from environments.shared import (
         evaluation,
         plant_contract,
@@ -476,6 +477,7 @@ def test_location_replay_uses_matching_controller_only_after_verified_reset(tmp_
             plant_identity=object(),
             collect_stance_diagnostics=True,
             recovery_location="rear_torso",
+            dashboard=dashboard,
             reset_seed=14042,
             label="selected_location_rear_torso_seed_14042",
         )
@@ -516,6 +518,4 @@ def test_location_replay_uses_matching_controller_only_after_verified_reset(tmp_
         ("reset", 14042),
         ("probe", "rear_torso"),
         ("step", 7),
-        ("capture", "rear_torso"),
-        ("publish", "selected", "rear_torso", 14042),
-    ]
+    ] + ([("capture", "rear_torso"), ("publish", "selected", "rear_torso", 14042)] if dashboard else [])
