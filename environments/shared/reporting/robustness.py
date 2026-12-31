@@ -15,8 +15,7 @@ from typing import Any
 from ..config import get_git_commit, get_library_version, load_stage_config
 from ..file_io import atomic_write_csv, atomic_write_json, atomic_write_text, sha256_file
 from ..plant_contract import current_plant_identity
-from ..result_bundle import refuse_output_inside_run
-from ..result_bundle.hashing import canonical_json_sha256
+from ..result_bundle import canonical_json_sha256, refuse_output_inside_run
 from ..robot_hardware import resolve_hardware
 from ..run_layout import RunLayout
 from ..task_fingerprint import stage_task_fingerprint

@@ -20,7 +20,7 @@ from ..curriculum.command_tracking_gate import (
 )
 from ..episode_physics import animal_bodies, payload_body
 from ..plant_contract import PlantIdentity
-from ..result_bundle.hashing import canonical_json_sha256
+from ..result_bundle import canonical_json_sha256
 from ..robot_eval import robot_load_report
 from ..species_registry import env_class
 from .robot_load_replay import add_replay_payload
