@@ -57,6 +57,11 @@ def _parser(species: str, embodiment: str) -> argparse.ArgumentParser:
     parser.add_argument("--report-dir", help="Absolute path of the saved run for view mode")
 
     land = parser.add_argument_group("staged runs")
+    land.add_argument(
+        "--replay-dashboard",
+        action=argparse.BooleanOptionalAction,
+        help="Also save annotated stage replays (default on). Use --no-replay-dashboard for clean videos only.",
+    )
     land.add_argument("--run-kind", choices=RUN_KINDS, help=f"Run tree (default {TrainingConfig.run_kind})")
     land.add_argument("--run-id", help="Name this run or reopen an existing one")
     land.add_argument("--run-label", help="Label for a new run")

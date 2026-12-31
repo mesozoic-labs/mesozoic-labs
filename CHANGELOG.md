@@ -213,6 +213,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- [Replay dashboards](docs/SB3_TRAINING.md#choose-clean-videos-or-dashboards)
+  for Hold, Recover, Locomote and Follow Direction. Each dashboard pairs
+  the clean recording with measurements from the same episode. For clean
+  videos only, use `run --no-replay-dashboard` or clear `REPLAY_DASHBOARD`
+  in the SB3 notebook.
+
 - [Hugging Face releases](docs/MODEL_HUB.md) for certified PPO and SAC runs.
   Publish one or more training seeds, load a pinned policy with its normalization
   statistics, or restore its required parents for the next behavior.

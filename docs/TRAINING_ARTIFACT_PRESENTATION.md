@@ -116,14 +116,45 @@ to a stage's media folder. For a run with `"report_layout": "run/v1"` in
 [Drive layout](DRIVE_LAYOUT.md#the-reports-tree) shows where to find the
 run page, inventory and stage records in either layout.
 
-Hold and recover stages use the same replay outputs for every model.
-When both checkpoint pairs are present and rendering dependencies are
-available, each stage writes eight files under `replays/`:
+Every land stage writes a clean MP4 for each available checkpoint pair.
+Hold and Recover also write clean side and front views and a stance CSV.
+The table lists the base files for those two stages.
 
 | Checkpoint role | Files |
 |---|---|
 | Selected | `<species>_<embodiment>_<algorithm>_<stage>_selected.mp4`, `_selected_side.mp4`, `_selected_front.mp4`, `_selected_stance.csv` |
 | Final | `<species>_<embodiment>_<algorithm>_<stage>_final.mp4`, `_final_side.mp4`, `_final_front.mp4`, `_final_stance.csv` |
+
+By default each ordinary video also has two companion files. Hold, Locomote
+and Follow Direction append `_dashboard.mp4` and `_dashboard.csv` to the stem.
+Recover retains `_recovery.mp4` and `_recovery.csv` and needs its frozen judge.
+See [dashboard controls](SB3_TRAINING.md#choose-clean-videos-or-dashboards)
+to skip these files while keeping the clean views and stance CSVs.
+
+Both clean and dashboard MP4s put the video index at the start of the file
+for progressive playback. For a website, publish the matching pair under a
+versioned path and serve each as `video/mp4` with byte-range support. Keep
+the original videos and CSVs together when making lower-frame-rate web copies.
+
+The dashboard recorder streams the finished clean video against its own
+measurements, with one row per post-step frame. Frame index 0 is step 1 at
+`time_s = env.dt`. The dashboard CSV includes the replay seed, checkpoint
+role and available model and normalization hashes. Blank readings are unknown.
+
+- Hold shows root clearance above terrain, pitch and Euler roll, horizontal
+  displacement from reset and mean normal force per foot in newtons.
+  The bars share one peak force scale for the entire replay.
+- Locomote and Follow Direction use the command executed in the frame,
+  even when the next observation already contains a new one. Speed is in m/s.
+  Heading error is the signed target minus actual yaw, wrapped at 180 degrees.
+  A stop has no target heading. Time on target is continuous tracking dwell.
+  The last stride uses horizontal root displacement between two debounced
+  touchdowns of the same foot during one moving command. Stride rate is
+  the reciprocal of the interval in seconds.
+- Overhead paths use a fixed scale per clip, with +X right and +Y up.
+  The trail starts at reset and breaks across missing measurements.
+- [Recover](SB3_TRAINING.md#reading-a-recover-result) includes the applied
+  push, safe dwell and the outcome of this illustrative episode.
 
 `<species>` and `<embodiment>` are the model's two IDs
 ([SPECIES_NAMING.md](SPECIES_NAMING.md)) and `<stage>` is the existing artifact label,

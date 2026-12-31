@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass, fields, replace
+from dataclasses import dataclass, field, fields, replace
 from functools import partial
 from math import isfinite
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from environments.shared import swimmer_config
+from environments.shared.replay_settings import replay_dashboard, replay_dashboard_enabled
 from notebook_support.sb3 import marine_training, saved_reports
 
 if TYPE_CHECKING:
@@ -42,6 +43,7 @@ class TrainingConfig:
     run_id: str = ""
     run_kind: str = "certify"
     critic_phase: bool = False
+    replay_dashboard: bool = field(default_factory=replay_dashboard_enabled)
     stage_override: str | int | None = None
     manual_vecnorm_path: str | None = None
     manual_load_mode: str = "initialize_next_stage"
@@ -241,6 +243,8 @@ class TrainingSession:
             )
         if config.algorithm.lower() not in ("ppo", "sac"):
             raise ValueError("Choose ppo or sac.")
+        if type(config.replay_dashboard) is not bool:
+            raise ValueError("REPLAY_DASHBOARD must be True or False.")
         if config.critic_phase and config.algorithm.lower() != "ppo":
             raise ValueError(
                 f"CRITIC_PHASE is a PPO option; ALGORITHM is {config.algorithm!r}: set CRITIC_PHASE = False"
@@ -483,7 +487,8 @@ class TrainingSession:
         self._phase = "training"
         driver = self._curriculum
         if driver is not None:
-            driver.train_chain((driver.chain[self._next_stage],))
+            with replay_dashboard(config.replay_dashboard):
+                driver.train_chain((driver.chain[self._next_stage],))
             handoff = driver.node_handoff[stage.id]
             decision = handoff["decision"]
             if decision == "judge" and driver.resume_info and driver.resume_info["stage"] == stage.id:
@@ -550,7 +555,8 @@ class TrainingSession:
         if self.action == "repair":
             self._require("ready")
             assert self._curriculum is not None
-            self._curriculum.repair()
+            with replay_dashboard(self._settings().replay_dashboard):
+                self._curriculum.repair()
             self.run_dir = self._curriculum.run_dir
             self._phase = "complete"
 
@@ -581,7 +587,8 @@ class TrainingSession:
         selected.check_manual_inputs()
         self._curriculum.config = selected
         self._phase = "training"
-        self._curriculum.manual()
+        with replay_dashboard(selected.replay_dashboard):
+            self._curriculum.manual()
         self.run_dir = self._curriculum.run_dir
         self._phase = "complete"
 

@@ -274,6 +274,7 @@ def test_current_advanced_budget_reaches_staged_training(notebook):
         ({"SPECIES": SPECIES[0], "EVAL_WORKERS": 0}, "EVAL_WORKERS"),
         ({"SPECIES": SPECIES[0], "RUN_KIND": "quick_test"}, "RUN_KIND"),
         ({"RUN_KIND": "misspelled"}, "RUN_KIND"),
+        ({"REPLAY_DASHBOARD": "False"}, "REPLAY_DASHBOARD"),
         ({"ADVANCED": {"allow_plant_change": True}}, "ALLOW_PLANT_CHANGE"),
     ],
 )
@@ -709,13 +710,17 @@ def test_run_all_orders_the_curriculum_and_only_disconnects_after_bundle_verific
 )
 def test_all_sections_respect_selected_mode(notebook, monkeypatch, mode, expected):
     """Run all action cells in order with the form values an operator would select."""
+    from environments.shared.replay_settings import REPLAY_DASHBOARD_ENV, replay_dashboard_enabled
     from notebook_support.sb3.curriculum import Curriculum
 
+    monkeypatch.setenv(REPLAY_DASHBOARD_ENV, "1")
     ns, calls = notebook
     captured = {}
 
     def record(name):
         def step(driver, *args):
+            if name in ("train_chain", "repair", "manual"):
+                assert not replay_dashboard_enabled()
             if name == "resolve":
                 _resolved(driver)
             if name == "train_chain":
@@ -749,6 +754,7 @@ def test_all_sections_respect_selected_mode(notebook, monkeypatch, mode, expecte
     _select(
         ns,
         MODE=mode,
+        REPLAY_DASHBOARD=False,
         RUN_ID="selected",
         BEHAVIOR="locomote",
         N_ENVS=2,
@@ -765,6 +771,7 @@ def test_all_sections_respect_selected_mode(notebook, monkeypatch, mode, expecte
         MANUAL_VECNORM_PATH="norm.pkl",
         MANUAL_LOAD_MODE="resume_same_stage",
     )
+    assert replay_dashboard_enabled(), "a session override must not leak into the next run"
     assert calls == expected
     assert captured["resolve"].n_envs == 2 and captured["resolve"].run_kind == "screen"
     if mode == "resume":

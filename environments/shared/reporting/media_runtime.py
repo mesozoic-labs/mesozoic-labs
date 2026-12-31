@@ -40,6 +40,7 @@ This module keeps that from costing anything but the replays:
 as before, which the test suite sets (``conftest.py``) because its tests patch
 ``record_stage_video`` in the calling process.  ``MESOZOIC_REPLAY_TIMEOUT_S``
 overrides the child's timeout without progress (:data:`DEFAULT_REPLAY_TIMEOUT_S`).
+``MESOZOIC_REPLAY_DASHBOARD=0`` requests only clean camera views for each replay.
 """
 
 from __future__ import annotations
@@ -62,6 +63,7 @@ from pathlib import Path
 from typing import Any, Iterator, Mapping
 
 from ..file_io import atomic_copy, atomic_write_json, read_json_object
+from ..replay_settings import REPLAY_DASHBOARD_ENV, replay_dashboard_enabled
 from ..run_layout import MEDIA_STATUS_FILENAME as MEDIA_STATUS_FILENAME
 from . import stage_layout
 
@@ -176,9 +178,9 @@ def resolve_replay_settings(mode: str | None = None, timeout_s: float | None = N
     :func:`resolve_replay_timeout`, the timeout only for :data:`ISOLATION_PROCESS` (``None`` inline).
 
     Callers resolve these before anything is judged or written, so a mistyped
-    ``MESOZOIC_REPLAY_ISOLATION`` or ``MESOZOIC_REPLAY_TIMEOUT_S`` is refused
-    up front rather than after a verdict.
+    ``MESOZOIC_REPLAY_*`` setting is refused up front.
     """
+    replay_dashboard_enabled()
     chosen = resolve_replay_isolation(mode)
     return chosen, (resolve_replay_timeout(timeout_s) if chosen == ISOLATION_PROCESS else None)
 
@@ -573,6 +575,8 @@ def run_replay_worker(request: Mapping[str, Any], *, replays_out: "str | Path", 
         request_path.write_bytes(pickle.dumps(payload, protocol=pickle.HIGHEST_PROTOCOL))
 
         env = os.environ.copy()
+        # Context variables do not cross the worker process boundary.
+        env[REPLAY_DASHBOARD_ENV] = "1" if replay_dashboard_enabled() else "0"
         # The checkout this process imports, first on the child's path, so the child imports the same code.
         from ..paths import REPOSITORY_ROOT
 
