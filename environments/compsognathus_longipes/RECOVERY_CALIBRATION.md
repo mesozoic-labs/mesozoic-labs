@@ -1,32 +1,40 @@
 # Compsognathus push-recovery calibration
 
-This extension makes the anatomical and robot models runnable through the
-SB3 notebook's opt-in recover stage. It calibrates finite horizontal pushes
-and a physical recovery judge separately for the two plants. It does not
-establish that a trained policy has learned recovery, and it makes no hardware
-claim. The robot's head and tail remain fixed and unpowered.
+Both models train **Hold → Recover → Locomote → Follow Direction**. Recover
+compares each policy with two fixed controls on identical pushes. A pass is
+required to start Locomote. The measurements here calibrate the simulated
+tasks. Qualification of learned policies and physical robot testing remain
+separate experiments. The robot's head and tail remain fixed and unpowered.
 
 ## Anatomical model at 100 Hz
 
-The anatomical controller now acts every 10 ms. Recovery retains its 20-second
-push trial and four-second stance-width reference with 2,000 and 400 decisions
-respectively. Calibration reads the resolved Recover environment, including
-its timing overrides. All eight quiet starts survived. The 15,200 samples
-after the first second gave a reference height of 0.244456715 m and the same
-physical limits as before.
+The anatomical controller acts every 10 ms for 2,000 steps (20 seconds).
+Recover records the stance-width reward target after one quiet second
+(step 100). The first push can start at 1.75 s. The earlier four-second
+capture could record a stance disturbed by the second push. This change
+affects the reward and task identity. Use a new freeze and a fresh Recover
+run with a compatible certified Hold parent.
+
+All eight quiet starts survived. The 15,200 samples after the first second
+gave a reference height of 0.244456715 m and the same physical limits as
+before. Repeating the calibration changed the reward totals in all 512
+pushed episodes. The per-step safety masks, episode outcomes and all 2,142
+judged shove records matched the previous measurement. Compare physical
+outcomes across these versions and keep their reward curves separate.
 
 The first qualifying force among 11 levels was still 1.2 times capture
 velocity (1.187 N for 0.20 seconds). At this force the zero-command controller
 survived 13 of 32 selection trials and recovered from every judged shove in
 five of them.
 
-On 40 fresh starts, the zero-command controller survived 12 and succeeded
+On 40 held-out starts, the zero-command controller survived 12 and succeeded
 on 4. The fixed brace survived 11 and succeeded on 4. Neither survived
 a full trial at the stress setting of 1.5 times capture velocity and a
 1.9-second interval. These results characterize the physical challenge.
 Training a policy to recover remains a separate experiment.
 
-[100 Hz measurement](data/recovery_calibration_anatomical_r4_100hz.json.gz) ·
+[100 Hz measurement](data/recovery_calibration_anatomical_r4_100hz_v6.json.gz) ·
+[Previous four-second capture](data/recovery_calibration_anatomical_r4_100hz.json.gz) ·
 [Current anatomical profile](../../configs/compsognathus_longipes/anatomical/recovery_calibration.json)
 
 ## Previous anatomical profile at 50 Hz and current robot profile
@@ -46,6 +54,22 @@ Both 50 Hz profiles kept the original quiet safe sets and selected 1.2 times cap
 | Held-out zero-command successes / full horizon (of 40) | 4 / 12 (6 / 17) | 14 / 22 (7 / 20) |
 | Held-out fixed-brace successes / full horizon (of 40) | 4 / 12 (6 / 18) | 21 / 39 (15 / 40) |
 | Stress (1.25 x, 1.9 s) zero-command / fixed-brace successes (of 40) | 0 / 0 (0 / 0) | 3 / 4 (1 / 1) |
+
+### Where the robot missed
+
+The robot's fixed brace recovered 332 of 360 judged pushes but succeeded
+on only 21 of 40 episodes. All 28 missed pushes pointed within 45° of
+world +X. The brace recovered 59 of 87 pushes in that sector and all 273
+elsewhere. The zero-command controller missed 28 of 58 in the same sector
+and recovered all 198 elsewhere. These counts describe the pushes each
+controller reached on the nominal diagnostic panel, seeds 7042–7081.
+
+Seed 7043 illustrates the difference. Both controls reached 20 seconds.
+The ninth push ran from 17.82 to 18.02 s. The brace re-entered the
+safe set 0.68 s after the pulse ended and held for the required 0.40 s.
+Zero command recovered the first eight pushes and missed the ninth.
+
+### Profile history
 
 The re-measured profiles carried no `restamp_history` until the D-D82 restamp (below): the robot's Phase C
 restamp and D-D33 identity migration (below) describe its earlier profile. Their `calibration_id`s end in `-2026-11-v4`
@@ -76,8 +100,8 @@ The historical calibration records below refer to the earlier anatomy and the Re
 
 - Both environments expose the shared deterministic push scheduler. Pushes
   remain disabled in the hold and locomote stages.
-- Each manifest inserts semantic `recover` after `hold`; legacy stages 1,
-  2, and 3 retain their meanings. The recover stage remains a non-advancing pilot.
+- Each manifest requires `recover` between `hold` and `locomote`.
+  Legacy stages 1, 2, and 3 retain their meanings.
 - Recovery inherits Hold and adds five disturbance settings. The anatomical
   model also overrides the episode and width-reference durations. PPO uses
   the revised small-update recipe, a 3M-step experimental
@@ -303,7 +327,7 @@ Seed blocks are disjoint: quiet 1042–1049, selection 2042–2073, nominal
 holdout 7042–7081, and stress 8042–8081. The future learned-stance brace uses
 6042–6045; publication seeds 3042–3081 were not used in physical calibration.
 
-## Pre-registered pilot targets
+## Registered qualification targets
 
 An episode succeeds only if it reaches the full horizon and every judged
 shove recovers. The animal must re-enter the safe set within 0.8 seconds
@@ -313,7 +337,7 @@ without any judged shove cannot qualify. The safe set checks root height relativ
 reference, tilt, and planar speed. Per-step bilateral force is not required;
 foot support is still measured and body-floor contact terminates an episode.
 
-The initial targets are explicit engineering choices for a pilot:
+These targets are engineering choices that still need trained-policy validation.
 
 | Criterion | Target |
 |---|---:|
@@ -321,16 +345,16 @@ The initial targets are explicit engineering choices for a pilot:
 | One-sided 95% lower bound on episode success | At least 0.50 |
 | One-sided 95% lower bound on paired success improvement over each required null | At least 0.10 |
 
-The first condition requires at least 26 successes out of 40; the paired
-condition can demand more, depending on which episodes the null succeeds on.
-These targets have not been demonstrated by a trained Compsognathus policy.
-They are not copied from Tyrannosaurus rex's measured 0.30/0.20 thresholds.
-Both zero command and the frozen hold-derived brace are required paired
-comparisons for Compsognathus. A fixed pose that merely beats zero command
-cannot pass by matching the brace; the policy must improve on both.
-The historical Tyrannosaurus rex gate retains its original single-null rule.
+The success bound requires at least 26 successes out of 40. The paired
+comparison can demand more, depending on which seeds each controller wins.
+All land models must beat both zero command and a brace derived from the
+certified Hold checkpoint. Before training, the launcher tests whether
+success on every frozen seed could pass. For example, if either control
+succeeds 27 times in 40 trials, the strongest possible lower bound on
+paired improvement is 0.0976. That falls short of the Compsognathus
+target of 0.10. Training stops and the original evidence remains available.
 
-## Running the pilot
+## Running Recover
 
 1. Use this revision in a fresh SB3 notebook runtime and set
    `SPECIES = "compsognathus_longipes"` and `EMBODIMENT` to `anatomical` or
@@ -344,31 +368,24 @@ The historical Tyrannosaurus rex gate retains its original single-null rule.
    quiet reference rollout and occupy the safe set for at least 95% of
    samples after the one-second settling period. A mismatch stops before
    the recover stage trains and requires revisiting the reference calibration.
-3. Set `BEHAVIOR = "recover"` in the SB3 notebook's configuration cell
-   (`"stand"` before decision D-D35 of 2026-10-16, which gave the recover stage
-   its own label; `"hold"` trains the hold alone, and `"stance"`, its label
-   until decision D-D82, and `"stand"`, until decision D-D38 of 2026-10-18, are
-   refused naming `"hold"`). The chain loop trains hold → recover (a certified
-   hold in `RUN_DIR` or `TRUNK_FROM` is reused rather than retrained), freezes
-   the same-task null panels before the recover stage trains, trains from the
-   hold handoff, rolls the selected recover checkpoint over that frozen panel,
-   and enforces the recover verdict (decision D-A11).
+3. Set `BEHAVIOR = "recover"` in the SB3 notebook's configuration cell.
+   The notebook reuses the certified Hold pair, freezes the two comparison
+   panels and checks that a pass is attainable. After training, it evaluates
+   the selected Recover checkpoint on that frozen panel.
 4. Inspect the gate verdict, episode/shove CSVs, and video together. A short
    smoke run may fail; it is not a qualification experiment. Repeat full runs
    with additional training seeds and evaluate different shove magnitudes
    and timing before claiming robustness outside the declared schedule.
 
-The recover stage's results join the run bundle. The locomote stage still
-starts from the hold; this pilot does not automatically replace its starting
-checkpoint. If the hold policy cannot occupy the measured reference posture,
-revisit the calibration before training the recover stage, and freeze a new
-experiment rather than changing the judge after seeing the recover stage's
-results.
+The run bundle includes the Recover results. Locomote starts from the
+certified Recover checkpoint and its matching normalization statistics.
+If the Hold policy cannot occupy the measured reference posture, revisit
+the calibration and freeze a new experiment before training Recover.
 
 ## Reproduction and validation
 
 The calibration script lives in `environments/shared/scripts/calibrate_recovery.py`.
-Current measurements are `data/recovery_calibration_anatomical_r4_100hz.json.gz`
+Current measurements are `data/recovery_calibration_anatomical_r4_100hz_v6.json.gz`
 and `data/recovery_calibration_robot_r2.json.gz`. The earlier measurements remain archived.
 The runtime profiles are in `configs/compsognathus_longipes/anatomical/recovery_calibration.json`
 and `configs/compsognathus_longipes/robot/recovery_calibration.json`.
@@ -409,8 +426,8 @@ moves, update the multiple in `recover.toml` before assembling the profile.
 python -m environments.shared.scripts.assemble_recovery_profile \
   --species compsognathus_longipes --embodiment anatomical \
   --measurement /tmp/recovery_calibration_anatomical.json \
-  --artifact recovery_calibration_anatomical_r4_100hz_v6.json.gz \
-  --calibration-id compsognathus_longipes-anatomical-fixed-command-recovery-2026-12-v6
+  --artifact recovery_calibration_anatomical_r4_100hz_v7.json.gz \
+  --calibration-id compsognathus_longipes-anatomical-fixed-command-recovery-2026-12-v7
 python -m environments.shared.scripts.assemble_recovery_profile --check
 ```
 

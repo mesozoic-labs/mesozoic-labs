@@ -360,6 +360,20 @@ def evaluate_recovery_gate_from_resolution(
     return _evaluate_recovery_comparisons(resolution, policy_successes_by_seed, nulls, frozen=True)
 
 
+def recovery_gate_ceiling(resolution: Mapping[str, Any]) -> RecoveryGateResult:
+    """Compute the best possible verdict for a fixed panel without evaluating a policy.
+
+    Turning a failure into a success either gains a win or removes a loss in
+    each paired comparison. An all-success panel therefore maximizes both
+    the marginal and paired lower bounds under the registered procedure.
+    """
+    nulls = {
+        name: _frozen_outcomes(resolution, name) for name in required_paired_nulls(resolution.get("evaluation_spec"))
+    }
+    perfect = dict.fromkeys(nulls["zero_action"], True)
+    return _evaluate_recovery_comparisons(resolution, perfect, nulls, frozen=True)
+
+
 def evaluate_recovery_selection(
     resolution: Mapping[str, Any],
     policy_successes_by_seed: Mapping[int, bool],

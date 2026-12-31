@@ -15,6 +15,7 @@ from environments.shared.curriculum.gate_resolver import (
     evaluate_recovery_gate_from_resolution,
     evaluate_recovery_selection,
     paired_differences_from_resolution,
+    recovery_gate_ceiling,
     require_gate_resolution,
     write_gate_resolution,
 )
@@ -349,7 +350,7 @@ def _outcome_panel(controller_id, outcomes, safe_set):
         EpisodeRecord(controller_id, index + 1, 3042 + index, HORIZON, True, 1, int(outcome), outcome, 0.0)
         for index, outcome in enumerate(outcomes)
     )
-    pushes = registered_pushes(COMPSOGNATHUS_LONGIPES, DWELL, horizon=HORIZON)
+    pushes = registered_pushes(COMPSOGNATHUS_LONGIPES, DWELL, episodes=len(episodes), horizon=HORIZON)
     schedules = {episode.panel_seed: pushes[episode.panel_seed] for episode in episodes}
     return RecoveryPanelEvidence(controller_id, episodes, (), safe_set, schedules)
 
@@ -384,6 +385,43 @@ def test_recovery_must_beat_both_statue_and_brace(profile_task, tmp_path, brace_
     assert result.paired_delta_lcb == paired_difference_lcb([0.0 if brace_success else 1.0] * 40)
     if brace_success:
         assert any(failure.startswith("brace: paired_success_delta_lcb") for failure in result.failures)
+
+
+@pytest.mark.parametrize("controller", ["brace", "zero_action"])
+@pytest.mark.parametrize(
+    "episodes,successes,best_gain", [(40, 26, 0.11818519), (40, 27, 0.09763166), (41, 27, 0.11479028)]
+)
+def test_preflight_checks_the_best_possible_paired_gain(
+    profile_task, tmp_path, monkeypatch, controller, episodes, successes, best_gain
+):
+    loaded = calibration.load_recovery_calibration(COMPSOGNATHUS_LONGIPES)
+    attainable = best_gain >= loaded.thresholds.min_paired_success_delta_lcb
+    nulls = {
+        name: _outcome_panel(name, [name == controller and i < successes for i in range(episodes)], loaded.safe_set)
+        for name in ("zero_action", "brace")
+    }
+    fingerprint = {"task_sha256": "sha256:measured-task", **COMPSOGNATHUS_LONGIPES.record()}
+    resolution = build_gate_resolution(
+        task_fingerprint=fingerprint,
+        thresholds=loaded.thresholds,
+        null_evidence=nulls,
+        panel_seed_start=3042,
+        evaluation_spec=loaded.evaluation_spec(),
+    )
+    path = write_gate_resolution(tmp_path, resolution)
+    monkeypatch.setattr(producer, "stage_task_fingerprint", lambda *_: fingerprint)
+    report = producer.summarize(producer.FrozenGateResolution(path, resolution, fingerprint, nulls))
+    ceiling = recovery_gate_ceiling(resolution)
+    assert ceiling.passed is attainable
+    assert ceiling.paired_delta_lcb == pytest.approx(best_gain)
+    assert ("UNATTAINABLE GATE" in report) == (not attainable)
+    if attainable:
+        assert producer.validate_recovery_resolution(tmp_path, model_id=COMPSOGNATHUS_LONGIPES) == resolution
+    else:
+        with pytest.raises(GateResolutionError, match=rf"{controller}: paired_success_delta_lcb 0.0976 < 0.1000"):
+            producer.validate_recovery_resolution(tmp_path, model_id=COMPSOGNATHUS_LONGIPES)
+        # A failed gate can still be audited on its original measurements.
+        assert require_gate_resolution(tmp_path, current_task_sha256=fingerprint["task_sha256"]) == resolution
 
 
 def test_missing_brace_blocks_direct_gate_and_pretraining_check(profile_task, tmp_path, monkeypatch):

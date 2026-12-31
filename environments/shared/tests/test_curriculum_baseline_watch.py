@@ -64,12 +64,19 @@ class TestReadZeroActionBaseline:
         (tmp_path / "zero_action_baseline.json").write_text("{not json", encoding="utf-8")
         assert read_zero_action_baseline(tmp_path, TYRANNOSAURUS_REX) is None
 
-    @pytest.mark.parametrize("value", [None, "abc", float("nan"), float("inf")])
+    @pytest.mark.parametrize("value", [None, True, "abc", float("nan"), float("inf")])
     def test_unusable_reward_is_none(self, tmp_path, value):
         (tmp_path / "zero_action_baseline.json").write_text(
             json.dumps({"results": {"tyrannosaurus_rex": {"anatomical": {"reward_mean": value}}}}), encoding="utf-8"
         )
         assert read_zero_action_baseline(tmp_path, TYRANNOSAURUS_REX) is None
+
+    def test_refuses_another_stage_or_a_malformed_record(self, tmp_path):
+        path = _write_baseline(tmp_path)
+        baseline = json.loads(path.read_text())
+        for record in ({**baseline, "stage": "recover"}, [], {"results": "invalid"}):
+            path.write_text(json.dumps(record))
+            assert read_zero_action_baseline(tmp_path, TYRANNOSAURUS_REX) is None
 
 
 class TestBaselineProgressCallback:
@@ -177,7 +184,7 @@ class TestBuilder:
         )
         assert live is None
 
-    def test_the_live_command_stages_skip_the_watch_and_the_stances_keep_it(self, tmp_path, monkeypatch):
+    def test_only_quiet_hold_uses_the_baseline_watch(self, tmp_path, monkeypatch):
         from environments.shared.config import load_all_stages
         from environments.shared.species_names import model_ids
         from environments.shared.stage_manifest import resolve_stage_key
@@ -189,8 +196,8 @@ class TestBuilder:
                 built = build_baseline_progress_callback(
                     MagicMock(), run_dir=tmp_path, model_id=model_id, stage_config=config
                 )
-                live = resolve_stage_key(model_id, stage).id in {"locomote", "follow_direction"}
-                assert (built is None) == live, (model_id, stage)
+                hold = resolve_stage_key(model_id, stage).id == "hold"
+                assert (built is not None) == hold, (model_id, stage)
 
     def test_progress_json_reports_no_zero_action_reward_on_a_live_command_stage(self, tmp_path):
         """progress.json's ``zero_action_reward`` reads the same hold statue the watch skips on a live stage."""
@@ -208,7 +215,9 @@ class TestBuilder:
         pytest.importorskip("stable_baselines3")
         from environments.shared.curriculum.progress_report import build_training_progress_callback
 
-        def built(env_kwargs: dict) -> bool:
+        _write_baseline(tmp_path)
+
+        def built(env_kwargs: dict):
             callback = build_training_progress_callback(
                 MagicMock(),
                 MagicMock(),
@@ -221,10 +230,13 @@ class TestBuilder:
                 stage_config={"env_kwargs": env_kwargs, "curriculum_kwargs": {}},
             )
             assert callback is not None
-            return callback.live_command
+            return callback
 
-        assert built({"command_mode": "heading_and_speed"}) is True
-        assert built({"command_mode": "none"}) is False and built({}) is False
+        assert built({"command_mode": "heading_and_speed"}).live_command is True
+        assert built({"command_mode": "none"}).live_command is False and built({}).live_command is False
+        assert built({})._zero_action_reward() == pytest.approx(STATUE)
+        pushed = built({"command_mode": "none", "perturbation_capture_velocity_multiple": 1.2})
+        assert not pushed.live_command and pushed._zero_action_reward() is None
 
     def test_the_gate_progress_figure_draws_no_stance_statue_on_a_live_command_stage(self, tmp_path):
         pytest.importorskip("matplotlib")
@@ -255,6 +267,10 @@ class TestBuilder:
         assert not statue_drawn()
         record.write_text(json.dumps({"task_fingerprint": {"command": None}}))
         assert statue_drawn()
+        assert not statue_drawn(curriculum_kwargs={"gate_kind": "recover_quality/v1"})
+        record.write_text(json.dumps({"task_fingerprint": {"command": None, "perturbation": {"force_n": 12}}}))
+        assert not statue_drawn()
+        assert not statue_drawn(live_command=False)
 
     def test_forwards_the_stage_budget_ceiling_and_override(self, tmp_path, monkeypatch):
         captured = {}

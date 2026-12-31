@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
@@ -37,6 +38,7 @@ import numpy as np
 
 from ..model_id import ModelId
 from . import sb3_compat
+from .recovery_gate import RECOVERY_GATE_KIND
 from .sb3_compat import BaseCallback
 
 logger = logging.getLogger(__name__)
@@ -49,6 +51,18 @@ logger = logging.getLogger(__name__)
 #: its reward trend had flattened, so a policy still short of the statue there
 #: is not merely early.
 DEFAULT_WARN_AFTER_BUDGET_FRACTION = 0.35
+
+
+def has_scheduled_pushes(config: Mapping[str, Any]) -> bool:
+    """Recognize pushed tasks in a live stage config or a recorded stage_config.json."""
+    fingerprint = config.get("task_fingerprint")
+    if isinstance(fingerprint, Mapping) and fingerprint.get("perturbation") is not None:
+        return True
+    env = config.get("env_kwargs", config.get("reward_weights"))
+    if isinstance(env, Mapping) and env.get("perturbation_capture_velocity_multiple"):
+        return True
+    curriculum = config.get("curriculum_kwargs", config.get("curriculum"))
+    return isinstance(curriculum, Mapping) and curriculum.get("gate_kind") == RECOVERY_GATE_KIND
 
 
 def read_zero_action_baseline(run_dir: "str | Path", model_id: ModelId) -> float | None:
@@ -65,17 +79,23 @@ def read_zero_action_baseline(run_dir: "str | Path", model_id: ModelId) -> float
         return None
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+    except (OSError, ValueError):
         logger.warning("Zero-action baseline at %s could not be read; skipping the comparison.", path)
         return None
-    by_embodiment = (payload.get("results") or {}).get(model_id.species)
+    # Older Hold preflights did not label the stage. Refuse an explicit mismatch.
+    if not isinstance(payload, dict) or payload.get("stage", 1) not in (1, "1", "hold"):
+        return None
+    results = payload.get("results")
+    by_embodiment = results.get(model_id.species) if isinstance(results, dict) else None
     entry = by_embodiment.get(model_id.embodiment) if isinstance(by_embodiment, dict) else None
     if not isinstance(entry, dict):
         return None
     value: Any = entry.get("reward_mean")
+    if isinstance(value, bool):
+        return None
     try:
         number = float(value)
-    except (TypeError, ValueError):
+    except (OverflowError, TypeError, ValueError):
         return None
     return number if np.isfinite(number) else None
 
@@ -202,6 +222,9 @@ def build_baseline_progress_callback(
     predate the parameter.
     """
     if run_dir is None:
+        return None
+    if has_scheduled_pushes(stage_config):
+        logger.info("%s trains with pushes. Skipping the quiet Hold reward comparison.", model_id)
         return None
     command_mode = (stage_config.get("env_kwargs") or {}).get("command_mode", "none")
     if command_mode != "none":

@@ -15,10 +15,17 @@ from typing import Any, Mapping, Sequence
 
 from ..curriculum.command_tracking_evidence import FOLLOW_METRICS, WALK_METRICS
 from ..curriculum.command_tracking_gate import COMMAND_TRACKING_GATE_KIND, WALK_PROFILE
+from ..curriculum.recovery_gate import RECOVERY_GATE_KIND
 from ..model_id import ModelId
 from ..record_fields import is_sha256_digest
 from ..run_layout import RunLayout, evaluation_filename, stage_file
-from .formatting import command_panel_metrics, hold_panel_columns, parse_optional_bool, stage_metric_values
+from .formatting import (
+    command_panel_metrics,
+    hold_panel_columns,
+    parse_optional_bool,
+    recovery_panel_metrics,
+    stage_metric_values,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -36,7 +43,16 @@ def gate_columns(curriculum: Mapping[str, Any], results: Mapping[str, Any]) -> d
         "unsupported_duty_ucb_ceiling": curriculum.get("max_unsupported_duty_ucb", ""),
         **hold_panel_columns(kind, results, curriculum),
     }
-    if kind == COMMAND_TRACKING_GATE_KIND:
+    if kind == RECOVERY_GATE_KIND:
+        row.update(
+            recovery_success_lcb_threshold=curriculum.get("min_recovery_success_lcb"),
+            recovery_paired_delta_lcb_threshold=curriculum.get("min_paired_success_delta_lcb"),
+            recovery_required_episodes=curriculum.get("min_eval_episodes"),
+            recovery_t_recover_steps=curriculum.get("recovery_t_recover_steps"),
+            recovery_dwell_steps=curriculum.get("recovery_dwell_steps"),
+            **recovery_panel_metrics(results),
+        )
+    elif kind == COMMAND_TRACKING_GATE_KIND:
         profile = curriculum.get("profile")
         selected = results.get("command_handoff_selected")
         row["command_profile"] = profile if isinstance(profile, str) else ""

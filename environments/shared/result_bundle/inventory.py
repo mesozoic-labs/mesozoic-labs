@@ -90,7 +90,7 @@ ROLES = {
     "training_history": "the stage-end training-history report",
     "replay": "a replay video or its per-frame stance CSV",
     "trace": "the step trace a report-only figure is drawn from",
-    "probe": "a report-only hold probe",
+    "probe": "a report-only Hold or Recover probe",
     "media_status": "the record of a stage's figure and replay steps: each one's start, host and outcome",
     "summary_text": "a human-readable summary",
     "ancestor_record": "the record of a node reused from another run",
@@ -163,6 +163,10 @@ ARTIFACT_ROLES: tuple[tuple[str, str, str], ...] = (
     ("stage", STANCE_HEADING_PANEL_CSV, "evidence"),
     ("stage", COMMAND_TRACKING_PANEL_CSV, "evidence"),
     *(("stage", name, "evidence") for name in EVALUATION_CSVS),
+    # Keep the post-verdict location probes out of the frozen policy and control evidence.
+    ("stage", "recovery_location_*.csv", "probe"),
+    ("stage", "recovery_location_probe.json", "probe"),
+    ("stage", "recovery_location_report.txt", "probe"),
     ("stage", "recovery_*.csv", "evidence"),
     # The command-tracking chart episodes' step trace (command_tracking_trace.write_command_tracking_trace, after the
     # verdict), which visualization.plot_command_tracking reads by its fixed path; nothing judges or publishes it.

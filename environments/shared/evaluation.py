@@ -284,6 +284,8 @@ def record_stage_video(
     model_id: ModelId | None = None,
     algorithm: str = "ppo",
     seed: int = 42,
+    reset_seed: int | None = None,
+    checkpoint_path: str | None = None,
     vecnorm_path: str | None = None,
     max_steps: int | None = None,
     keep_frames: bool = True,
@@ -292,6 +294,8 @@ def record_stage_video(
     plant_identity: PlantIdentity | None = None,
     camera_views: Mapping[str, Mapping[str, float]] | None = None,
     collect_stance_diagnostics: bool = False,
+    collect_recovery_diagnostics: bool = True,
+    recovery_location: str | None = None,
     on_progress: Callable[[], None] | None = None,
 ):
     """Record and save a video of the trained policy for a given stage.
@@ -325,6 +329,18 @@ def record_stage_video(
     the floor-truth recorder attached to the replay env. Playback
     follows the environment's control timestep, including 0.02 s species.
 
+    A Recover stage with stance diagnostics and a verified frozen judge also
+    writes an annotated view and per-frame table (``*_recovery.mp4`` and
+    ``*_recovery.csv``) unless *collect_recovery_diagnostics* is false.
+    Only active force frames get a second MuJoCo draw with the 3D arrow.
+    The default frame, returned frames and named views stay clean.
+    These describe this illustrative rollout, independent of the gate panel.
+    *reset_seed* overrides the derived replay seed for a specific example.
+    *checkpoint_path* identifies the loaded archive for the sidecar's hash.
+    *recovery_location* requests a matched, diagnostic-only push location.
+    These clips need a matching label, explicit seed and verified Recover judge.
+    They never fall back to the standard push when a diagnostic fails.
+
     *model_id* names the model the replay shows (decision D-D33): it checks
     the plant against the model's current identity and names the files
     ``<species>_<embodiment>_<algorithm>_<stage>[_<label>].mp4``.  ``None``
@@ -343,6 +359,18 @@ def record_stage_video(
 
     Requires the ``mediapy`` package (``pip install mediapy``).
     """
+    if recovery_location is not None:
+        from .recovery_locations import LOCATIONS, LocationPush
+
+        if recovery_location not in LOCATIONS:
+            raise ValueError(f"Unknown recovery location: {recovery_location!r}")
+        if stage != "recover" or model_id is None or not collect_stance_diagnostics or not collect_recovery_diagnostics:
+            raise ValueError("Location replays require a Recover model with stance and recovery diagnostics")
+        if reset_seed is None or label != f"selected_location_{recovery_location}_seed_{reset_seed}":
+            raise ValueError("Location replay label must match the location and explicit reset seed")
+    elif label and label.startswith("selected_location_"):
+        raise ValueError("A location replay label requires an explicit recovery_location")
+
     try:
         import mediapy
     except ImportError:
@@ -403,7 +431,30 @@ def record_stage_video(
             vec_normalize.training = False
             vec_normalize.norm_reward = False
 
-        obs, _ = render_env.reset(seed=replay_seed(seed, stage))
+        episode_seed = replay_seed(seed, stage) if reset_seed is None else reset_seed
+        obs, _ = render_env.reset(seed=episode_seed)
+        recovery = None
+        if stage == "recover" and collect_stance_diagnostics and collect_recovery_diagnostics and model_id is not None:
+            try:
+                from .recovery_replay import RecoveryReplay
+
+                recovery = RecoveryReplay.from_reset(
+                    render_env,
+                    Path(stage_dir),
+                    model_id,
+                    env_kwargs,
+                    episode_seed,
+                    label,
+                    checkpoint_path=checkpoint_path,
+                    vecnorm_path=vecnorm_path,
+                    recovery_location=recovery_location,
+                )
+            except Exception:
+                if recovery_location is not None:
+                    raise
+                logger.warning("Skipping Recover annotations. Cannot verify the replay judge.", exc_info=True)
+        location_push = LocationPush(render_env, recovery_location) if recovery_location is not None else None
+        step = location_push.step if location_push is not None else render_env.step
         control_dt = float(render_env.dt)
         fps = 1.0 / control_dt
         write_frame = resources.enter_context(_replay_writers(mediapy, video_path, fps, on_progress))
@@ -435,10 +486,21 @@ def record_stage_video(
                 from .stance_diagnostics import policy_raw_mean
 
                 raw_mean = policy_raw_mean(model, obs_input)
-            obs, reward, terminated, truncated, info = render_env.step(action)
+            obs, reward, terminated, truncated, info = step(action)
+            if recovery is not None:
+                try:
+                    recovery.capture(render_env, location_push)
+                except Exception:
+                    if location_push is not None:
+                        raise
+                    logger.warning("Skipping Recover annotations. Telemetry capture failed.", exc_info=True)
+                    recovery = None
             if pad_capture is not None:
                 pad_capture = _close_pad_step(pad_capture, action, reward)
             frame = render_env.render()
+            if recovery is not None:
+                # Capture this view before the side and front renders change the scene.
+                recovery.capture_force_frame(render_env)
             write_frame(frame)
             if frames is not None:
                 frames.append(frame)
@@ -490,6 +552,13 @@ def record_stage_video(
         stance_path = video_path.with_name(f"{video_path.stem}_stance.csv")
         if write_stance_diagnostics_csv(stance_path, stance_rows) is not None:
             logger.info("  Saved stance diagnostics to: %s", stance_path)
+        if recovery is not None:
+            try:
+                recovery.publish(video_path, stance_rows, str(info.get("termination_reason") or ""), on_progress)
+            except Exception:
+                if location_push is not None:
+                    raise
+                logger.warning("Recover annotations failed. The clean views remain available.", exc_info=True)
     logger.info(
         "%s / %s / %s replay: reward=%.2f | %d frames | %.1f fps",
         subject if model_id is None else model_display_name(model_id),

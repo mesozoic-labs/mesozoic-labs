@@ -52,6 +52,7 @@ from ..evaluation_history import pooled_selection_score, scored_evaluations
 from ..model_id import ModelId
 from ..run_layout import RunLayout, stage_file
 from . import sb3_compat
+from .baseline_watch import has_scheduled_pushes
 from .command_tracking_gate import CRUISE_FAMILY, STAND_FAMILY
 from .sb3_compat import BaseCallback
 
@@ -310,6 +311,7 @@ class TrainingProgressCallback(BaseCallback):  # type: ignore[misc]
         verbose: int = 0,
         live_command: bool = False,
         env_kwargs: Mapping[str, Any] | None = None,
+        scheduled_pushes: bool = False,
     ):
         if not sb3_compat._SB3_AVAILABLE:
             raise ImportError("stable-baselines3 is required for TrainingProgressCallback.")
@@ -317,9 +319,9 @@ class TrainingProgressCallback(BaseCallback):  # type: ignore[misc]
 
         super().__init__(verbose)
         self.domain_randomization = training_randomization(env_kwargs) if env_kwargs is not None else None
-        # A live-command stage reports no zero-action reward: the run's zero_action_baseline.json is the hold's
-        # statue, another task's reference (decision D-D62).
+        # The run's zero_action_baseline.json measures quiet Hold.
         self.live_command = bool(live_command)
+        self.scheduled_pushes = scheduled_pushes
         self.eval_callback = eval_callback
         self.plateau_callback = plateau_callback
         self.stage_dir = Path(stage_dir)
@@ -475,8 +477,8 @@ class TrainingProgressCallback(BaseCallback):  # type: ignore[misc]
         }
 
     def _zero_action_reward(self) -> float | None:
-        """The run's zero-action (statue) reward for the model; ``None`` without one, or on a live-command stage."""
-        if self.model_id is None or self.__dict__.get("live_command", False):
+        """Return the quiet Hold reference only on a comparable task."""
+        if self.model_id is None or getattr(self, "live_command", False) or getattr(self, "scheduled_pushes", False):
             return None
         cached = self.__dict__.get("_zero_action_cache")
         if cached is None:
@@ -696,4 +698,5 @@ def build_training_progress_callback(
         verbose=verbose,
         env_kwargs=stage_config.get("env_kwargs"),
         live_command=str((stage_config.get("env_kwargs", {}) or {}).get("command_mode", "none")) != "none",
+        scheduled_pushes=has_scheduled_pushes(stage_config),
     )

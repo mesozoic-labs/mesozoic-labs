@@ -78,6 +78,15 @@ def _optional_metric(value: Any, *, digits: int | None = None) -> int | float | 
     return round(numeric, digits) if digits is not None else numeric
 
 
+def recovery_panel_metrics(result: Mapping[str, Any]) -> dict[str, int | float | None]:
+    """Keep missing observations absent and round confidence bounds identically in every export."""
+    return {
+        key: _optional_metric(result[key], digits=None if key in RECOVERY_COUNTS else DECIMAL_PLACES["fraction"])
+        for key in RECOVERY_SUMMARY_KEYS
+        if key in result
+    }
+
+
 def stage_metric_values(
     result: Mapping[str, Any], *, target: Literal["summary", "csv"]
 ) -> dict[str, int | float | None]:
@@ -98,9 +107,7 @@ def stage_metric_values(
         value = result.get(metric.source, defaults.get(metric.source))
         output[key] = _optional_metric(value, digits=metric.digits)
     if result.get("gate_kind") == RECOVERY_GATE_KIND:
-        for key in RECOVERY_SUMMARY_KEYS:
-            if key in result:
-                output[key] = _optional_metric(result[key], digits=None if key in RECOVERY_COUNTS else 4)
+        output.update(recovery_panel_metrics(result))
     return output
 
 

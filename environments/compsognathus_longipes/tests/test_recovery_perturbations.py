@@ -10,6 +10,7 @@ from environments.compsognathus_longipes import MODEL_PATHS
 from environments.compsognathus_longipes.anatomical.env import CompsognathusLongipesAnatomicalEnv
 from environments.compsognathus_longipes.model import pelvis_subtree_body_ids
 from environments.compsognathus_longipes.robot.env import CompsognathusLongipesRobotEnv
+from environments.shared.config import build_env
 from environments.shared.model_id import ModelId
 from environments.shared.perturbation import derive_push_parameters
 from environments.shared.task_fingerprint import compute_task_fingerprint, derive_stage_task_fingerprint
@@ -68,6 +69,24 @@ def test_enabled_push_preserves_reset_and_dynamics_until_its_first_window(env_cl
         off.step(action)
         pushed.step(action)
         assert not np.array_equal(off.data.qvel, pushed.data.qvel)
+
+
+def test_anatomical_recover_captures_width_before_any_possible_push():
+    with build_env(ModelId("compsognathus_longipes", "anatomical"), "recover") as env:
+        env.reset(seed=7042)
+        settle = env.stance_width_settle_steps
+        assert settle * env.dt == pytest.approx(1.0)
+        assert settle < env._push_interval_steps - env._push_jitter_steps
+        action = np.zeros(env.action_space.shape)
+        for _ in range(settle):
+            _, _, terminated, _, info = env.step(action)
+            assert not terminated and not env.data.xfrc_applied.any()
+        target = info["stance_width"]
+        assert info["stance_width_target"] == target
+        # Continue through two pulses, including the old capture at step 400.
+        for _ in range(settle, int(env._push_schedule_starts[1]) + env._push_duration_steps):
+            _, _, terminated, _, info = env.step(action)
+            assert not terminated and info["stance_width_target"] == target
 
 
 def test_pulse_is_applied_during_physics_with_calibrated_impulse_and_clears(env_class):

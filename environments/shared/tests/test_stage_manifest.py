@@ -1281,7 +1281,7 @@ RECOVERY_ENV_OVERRIDES = {
         "stance_width_reference": "settled",
         "stance_width_settle_steps": 140,
     },
-    COMPSOGNATHUS_LONGIPES: {"max_episode_steps": 2000, "stance_width_settle_steps": 400},
+    COMPSOGNATHUS_LONGIPES: {"max_episode_steps": 2000, "stance_width_settle_steps": 100},
 }
 
 

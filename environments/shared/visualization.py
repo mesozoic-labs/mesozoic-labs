@@ -908,7 +908,7 @@ def plot_gate_progress(
     """One figure of a stage's ``gate_progress.npz``: a panel per group it holds, against millions of steps.
 
     1. ``mean_reward`` and ``full_horizon_fraction`` on twin axes. Show the
-       model's zero-action reward only for a known command-free task.
+       model's quiet Hold reward only for a known command-free task without pushes.
        Without *live_command*, use the recorded task.
     2. the signed per-foot pad and whole-foot centres of pressure
        (``<label>_sole_cop_fore_aft``, ``<label>_foot_cop_fore_aft``), with
@@ -956,12 +956,14 @@ def plot_gate_progress(
             if name == "reward":
                 axis.plot(steps, rows["mean_reward"], ".-", label="mean reward", color="C0")
                 statue = None
+                record = read_recorded_stage_config(stage_dir) or {}
                 if live_command is None:
-                    live_command = command_reference(read_recorded_stage_config(stage_dir) or {}, {})
+                    live_command = command_reference(record, {})
                 if model_id is not None and live_command is False:
-                    from .curriculum.baseline_watch import read_zero_action_baseline
+                    from .curriculum.baseline_watch import has_scheduled_pushes, read_zero_action_baseline
 
-                    statue = read_zero_action_baseline(RunLayout.for_stage(stage_dir).run_dir, model_id)
+                    if not has_scheduled_pushes(record) and not has_scheduled_pushes({"curriculum": curriculum}):
+                        statue = read_zero_action_baseline(RunLayout.for_stage(stage_dir).run_dir, model_id)
                 if statue is not None:
                     axis.axhline(statue, color="0.4", linestyle=":", label=f"zero action {statue:.0f}")
                 axis.set_ylabel("reward")

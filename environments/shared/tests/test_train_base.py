@@ -1290,7 +1290,7 @@ class TestFollowDirectionCurriculum(_MockCurriculum):
     @pytest.fixture
     def panels(self, monkeypatch):
         """Keep the real training loop and Recover integration, substituting the expensive panels."""
-        from environments.shared import recovery_evaluation, train_base
+        from environments.shared import recovery_evaluation, recovery_location_probe, train_base
         from environments.shared.harnesses import freeze_recovery_gate as freeze
         from environments.shared.reporting import stage_artifacts
 
@@ -1311,7 +1311,11 @@ class TestFollowDirectionCurriculum(_MockCurriculum):
             events.append(("judge", (stage_dir,), recovery_successes_by_seed))
             assert stage == "recover" and curriculum["gate_kind"] == "recover_quality/v1"
             passed = recovery_successes_by_seed[3042]
-            return passed, [] if passed else ["failed push"], {"stage": stage, "gate_passed": passed}
+            return (
+                passed,
+                [] if passed else ["failed push"],
+                {"stage": stage, "gate_passed": passed, "recovery_episodes": len(recovery_successes_by_seed)},
+            )
 
         def command_verdict(model_id, stage, config, **kwargs):
             profile = config["curriculum_kwargs"]["profile"]
@@ -1325,6 +1329,7 @@ class TestFollowDirectionCurriculum(_MockCurriculum):
         monkeypatch.setattr(freeze, "validate_recovery_resolution", record("validate"))
         monkeypatch.setattr(freeze, "roll_policy_panel", roll)
         monkeypatch.setattr(recovery_evaluation, "write_recovery_evidence", record("write"))
+        monkeypatch.setattr(recovery_location_probe, "run_location_probe", record("locations"))
         monkeypatch.setattr(stage_artifacts, "judge_stage", judge)
         monkeypatch.setattr(stage_artifacts, "ensure_handoff_choice", record("choose"))
         monkeypatch.setattr(train_base, "_cruise_ramp_callback", lambda *args, **kwargs: None)
@@ -1362,6 +1367,7 @@ class TestFollowDirectionCurriculum(_MockCurriculum):
             "roll",
             "write",
             "judge",
+            "locations",
             "choose",
             "choose",
         ]
@@ -1371,6 +1377,7 @@ class TestFollowDirectionCurriculum(_MockCurriculum):
             assert kwargs["vecnorm"] == record["loads"][1] + "_vecnorm.pkl"
             assert kwargs["algorithm"] == "ppo"
         assert events[3][2]["stage"] == "recover"
+        assert events[7] == ("locations", (tmp_path / "02_recover", model_id, "ppo"), {"measured": True})
         assert events[4][1] == (
             tmp_path / "02_recover",
             record["loads"][2] + ".zip",
@@ -1409,6 +1416,24 @@ class TestFollowDirectionCurriculum(_MockCurriculum):
         if failed:
             assert f"Stopping curriculum at {last}. Gate failed:" in caplog.text
 
+    def test_interrupted_recover_is_unjudged_in_the_cli_csv(self, tmp_path, monkeypatch, caplog, panels):
+        import csv
+
+        record = self._run(
+            VELOCIRAPTOR_MONGOLIENSIS,
+            tmp_path,
+            monkeypatch,
+            caplog,
+            learn_side_effect=[None, KeyboardInterrupt],
+            write_csv=True,
+        )
+        assert [v["stage_id"] for v in record["verdicts"]] == ["hold"]
+        with (tmp_path / "curriculum_results.csv").open(newline="", encoding="utf-8") as stream:
+            hold, recover = csv.DictReader(stream)
+        assert hold["stage_passed"] == "True"
+        assert recover["stage"] == "recover" and recover["stage_passed"] == ""
+        assert not recover.get("recovery_success_lcb")
+
     def test_recover_verdict_write_failure_stops_before_locomote(self, tmp_path, monkeypatch, caplog, panels):
         attempts = []
 
@@ -1421,6 +1446,7 @@ class TestFollowDirectionCurriculum(_MockCurriculum):
         with pytest.raises(OSError, match="could not persist Recover verdict"):
             self._run(TYRANNOSAURUS_REX, tmp_path, monkeypatch, caplog, verdict_writer=write)
         assert attempts == [("hold", True), ("recover", True)]
+        assert all(name != "locations" for name, _, _ in panels[0])
         assert not (tmp_path / "03_locomote").exists()
         assert not (tmp_path / "04_follow_direction").exists()
         assert "Auto-advanced to stage 2" not in caplog.text
