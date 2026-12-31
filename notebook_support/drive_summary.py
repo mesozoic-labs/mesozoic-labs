@@ -15,6 +15,7 @@ from typing import Any
 from environments.shared.config import read_recorded_stage_config
 from environments.shared.model_id import ModelId
 from environments.shared.reporting import parse_optional_bool
+from environments.shared.reporting.domain_randomization import randomization_columns, stage_randomization
 from environments.shared.reporting.run_index import discover_runs
 from environments.shared.reporting.runs_summary import published_stage_columns
 from environments.shared.result_bundle import (
@@ -151,7 +152,7 @@ def _training_rows(model: ModelId, layout: RunLayout, relative: str, report: Row
         "bundle_recorded_primary_deliverable": report.get("primary_deliverable") or "",
     }
     csv_rows = _csv_rows(layout.results_csv)
-    # A failed or unfinished bundle reports only its recorded CSV fields.
+    # A failed or unfinished bundle gets its verdict and metrics from the CSV.
     summary: Row = {}
     if report["status"] in PUBLISHABLE_BUNDLE_STATUSES:
         summary = json.loads(layout.summary_json.read_text(encoding="utf-8"))
@@ -185,13 +186,11 @@ def _training_rows(model: ModelId, layout: RunLayout, relative: str, report: Row
     else:
         for row in csv_rows:
             key = _stage_key(row["stage"])
-            config = read_recorded_stage_config(find_stage_dir(run, key)) or {}
             rows.append(
                 {
                     **row,
                     **common,
                     "stage": key,
-                    "stage_name": config.get("name", ""),
                     "stage_passed": parse_optional_bool(row.get("stage_passed")),
                 }
             )
@@ -209,6 +208,11 @@ def _training_rows(model: ModelId, layout: RunLayout, relative: str, report: Row
     certified = {}
     for row in rows:
         stage_key = manifest.resolve(row["stage"]).key
+        stage_dir = find_stage_dir(run, row["stage"])
+        config = read_recorded_stage_config(stage_dir) or {}
+        if not summary:
+            row["stage_name"] = config.get("name", "")
+        row.update(randomization_columns(stage_randomization(stage_dir, record=config)))
         selected = checkpoints.get(stage_key) or {}
         row.update(
             certification_fields(

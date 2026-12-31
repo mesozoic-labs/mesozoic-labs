@@ -418,6 +418,7 @@ class RunHistory:
     #: The gait ledger's block (:func:`gait_ledger`), filled by :func:`load_run_history` (:func:`ledger_of` reads it).
     gait_ledger: dict[str, Any] = field(default_factory=dict, repr=False)
     robot_health: list[dict[str, Any]] = field(default_factory=list, repr=False)
+    domain_randomization: dict[str, Any] = field(default_factory=dict)
 
     @property
     def band_active(self) -> bool:

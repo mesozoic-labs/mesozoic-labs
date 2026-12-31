@@ -24,6 +24,7 @@ import os
 import re
 from collections.abc import Set
 from functools import lru_cache
+from html import escape
 from pathlib import Path, PurePosixPath
 from typing import Any, Mapping, Sequence
 
@@ -89,6 +90,7 @@ from ..stage_manifest import (
 )
 from ..stage_manifest import stage_ref_from_dirname as _stage_ref_from_dirname
 from . import stage_layout
+from .domain_randomization import parameter_label, recorded_randomization, setting_text
 from .hold_endurance import ENDURANCE_STEM
 from .media_runtime import (
     MEDIA_STATUS_FILENAME,
@@ -826,6 +828,8 @@ def _own_node(
                 )
     if not detail:
         return node
+    # Keep the index cheap on Drive. Only the full history and training summaries scan episode rows.
+    node["domain_randomization"] = recorded_randomization(_cached(cache, stage_file(stage_dir, STAGE_CONFIG_FILENAME)))
     renamed = _renamed_names_warning(stage_dir, curriculum)
     if renamed is not None:
         warnings.append(renamed)
@@ -1982,6 +1986,25 @@ def render_run_report(
                 lines.append(f"- and {len(failures) - _FAILURES} more ({node['dir']}/{GATE_VERDICT_FILENAME})")
     else:
         lines.append("No stage directory and no `ancestors/` record.")
+    recorded = [node for node in summary["nodes"] if "domain_randomization" in node]
+    if recorded:
+        lines += [
+            "",
+            "## Domain randomization",
+            "",
+            "These settings describe stages trained in this run. Unknown means the stage config is inconclusive. "
+            "Training history shows measured draws when available.",
+            "",
+            "| Stage | Status | Recorded settings |",
+            "|---|---|---|",
+        ]
+        for node in recorded:
+            info = node["domain_randomization"]
+            settings = [
+                f"{parameter_label(key)} {escape(setting_text(key, value))}"
+                for key, value in info["configured"].items()
+            ]
+            lines.append(f"| {_cell(node['id'])} | {_cell(info['status'])} | {_cell(settings)} |")
     reports = [
         (node["id"], "certificate", node["certificate"]) for node in summary["nodes"] if node["certificate"] is not None
     ] + [(node["id"], f"{probe['label']} probe", probe) for node in summary["nodes"] for probe in node["probes"]]

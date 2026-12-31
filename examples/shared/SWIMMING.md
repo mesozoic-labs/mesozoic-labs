@@ -328,6 +328,10 @@ time in completed decisions.
 
 ### Buoyancy and drag sensitivity
 
+For Follow Direction, use the [paired robustness suite](../../docs/DOMAIN_RANDOMIZATION_PLAN.md#run-the-expanded-suite)
+to compare a zero-action control or trusted policy under matched 3D commands,
+net weight and drag changes. The report counts each start once across both timesteps.
+
 Run `python -m examples.shared.swim_sensitivity > sensitivity.csv` from a full
 checkout. Each row uses the Hold environment for five seconds from reset 9001.
 The probe pairs zero action with the same scripted actions as the saturation

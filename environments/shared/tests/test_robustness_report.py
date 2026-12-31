@@ -73,7 +73,7 @@ def test_isolated_stresses_and_report_files(sample, tmp_path: Path):
     manifest = report.run_suite(DEFAULT_SUITE, controller="guide", panel="development", dry_run=True)
     manifest.update(seeds=seeds, episodes=len(rows), runtime_s=1.0)
     summary = report.summarize(rows, seeds, list(suite.conditions))
-    report._write_report(out, manifest, rows, draws, summary)
+    report.write_report(out, manifest, rows, draws, summary)
     assert not (out / "gate_verdict.json").exists()
     recorded = json.loads((out / "manifest.json").read_text())
     assert recorded["diagnostic_only"] and recorded["episodes"] == 8

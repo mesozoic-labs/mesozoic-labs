@@ -1512,6 +1512,8 @@ def prepare_stage_config(
             if name not in stage_config.get("env_kwargs", {}):
                 env_kwargs.pop(name, None)
 
+    from .randomization_record import training_randomization
+
     data: dict[str, Any] = {
         **model_id.record(),
         "stage": stage,
@@ -1521,6 +1523,7 @@ def prepare_stage_config(
         "library_version": get_library_version(),
         "git_commit": get_git_commit(),
         "reward_weights": env_kwargs,
+        "domain_randomization": training_randomization(env_kwargs),
         "hyperparameters": stage_config.get(algo_key, {}),
         "curriculum": stage_config.get("curriculum_kwargs", {}),
     }

@@ -366,6 +366,10 @@ any selected Follow checkpoint. Preview the 80 episodes from the repository root
 python -m environments.shared.scripts.robustness_report --controller guide --dry-run
 ```
 
+The [expanded suite](../../docs/DOMAIN_RANDOMIZATION_PLAN.md#choose-what-to-vary)
+also tests persistent joint-zero errors on the robot and friction and mass
+changes on the anatomical model. The original command above keeps its four conditions.
+
 The diagnostic reports tracking failures, gait, slip and provisional drive loads
 separately from certification. It leaves checkpoints and training recipes unchanged.
 

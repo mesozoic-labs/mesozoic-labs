@@ -232,6 +232,7 @@ from ._history.schema import SATURATION_ALARM_IN_A_ROW as SATURATION_ALARM_IN_A_
 from ._history.schema import SATURATION_COLUMNS as SATURATION_COLUMNS
 from ._history.schema import SATURATION_FLAG_EPISODES as SATURATION_FLAG_EPISODES
 from ._history.schema import SETTLED_PREFIX as SETTLED_PREFIX
+from .domain_randomization import stage_randomization
 
 logger = logging.getLogger(__name__)
 
@@ -385,6 +386,7 @@ def load_run_history(
         run.saturation = {"computed": False, "why": f"no screen_v2_reasons or {SETTLED_FRACTION_COLUMN} column"}
 
     table = _read_csv(layout.file(TRAIN_EPISODES_FILENAME))
+    run.domain_randomization = stage_randomization(stage, record=record, rows=table[1] if table else [])
     if table is not None:
         run.training = reduce_training(*table, window=training_window)
         if run.training is None:
@@ -538,6 +540,7 @@ def run_record(run: RunHistory, marks: Sequence[int]) -> dict[str, Any]:
             "label": run.label,
             "group": run.group,
             "stage_dir": str(run.stage_dir),
+            "stage_name": run.stage_name,
             "files": run.files,
             "model": ({**run.model_id.record(), "display": run.model_display} if run.model_id is not None else None),
             "seed": run.seed,
@@ -560,6 +563,7 @@ def run_record(run: RunHistory, marks: Sequence[int]) -> dict[str, Any]:
             "left_minus_right_columns": run.lr,
             "evaluations": evaluations,
             "training": run.training,
+            "domain_randomization": run.domain_randomization,
             "saturation": run.saturation,
             "checkpoint_steps": run.checkpoint_steps,
             "saved_checkpoints": run.saved_checkpoints,
@@ -628,6 +632,9 @@ def summary(runs: Sequence[RunHistory], *, title: str, marks: Sequence["int | st
             "tie), with the sign most of its episodes carry (+/- on a tie)",
             "training_falls": f"train_episodes.csv falls, excluding timeouts, successes and terrain exits, per window of "
             f"{TRAINING_WINDOW_TIMESTEPS:,} steps (k w, (k + 1) w]; the last window ends at its last episode",
+            "domain_randomization": "Configured settings come from the saved stage records. Observed distributions "
+            "use completed training episodes with logged draws, including falls. Each body or actuator contributes "
+            "one value per draw. Per-step observation noise is shown by its configured standard deviations only.",
             "rollout_shares": f"from {POLICY_PROBE_FILENAME}, per training rollout (the buffer the next PPO update "
             "trains on, read before it) and per actuator: action_clip_high_share and action_clip_low_share, the "
             "sampled actions above the action space's high bound and below its low one (env.step clips them; the "

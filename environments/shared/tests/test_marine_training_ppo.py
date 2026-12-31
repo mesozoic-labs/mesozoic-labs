@@ -88,7 +88,13 @@ def test_marine_training_and_paired_evaluation(tmp_path, monkeypatch, capsys, sp
     assert (tmp_path / f"{behavior}.zip").is_file()
     assert (tmp_path / "checkpoints" / f"{behavior}-4.zip").is_file()
     assert (tmp_path / "reports" / "summary.md").is_file()
-    assert json.loads((tmp_path / "reports/summary.json").read_text())["selected"] is None
+    report = json.loads((tmp_path / "reports/summary.json").read_text())
+    assert report["selected"] is None
+    assert report["domain_randomization"]["status"] == "disabled"
+    assert (
+        report["domain_randomization"] == json.loads((tmp_path / "settings.json").read_text())["domain_randomization"]
+    )
+    assert "Training physics · disabled" in (tmp_path / "reports/summary.md").read_text()
     assert all(f"{name}_std" in (tmp_path / "learning.csv").read_text() for name in task.actions)
     with (tmp_path / "training.csv").open() as f:
         first = next(csv.DictReader(f))

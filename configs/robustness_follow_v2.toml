@@ -1,0 +1,30 @@
+# Simulation diagnostics only. Turning stresses off keeps the model's normal evaluation settings.
+schema = "mesozoic.robustness-suite/v2"
+enabled = true
+
+[panels]
+development = { start = 91000, count = 20 }
+confirmation = { start = 92000, count = 100 }
+
+# Each row defines one independent stress. Baseline is always included.
+[profiles.anatomical]
+low_friction = { friction = 0.40 }
+heavier = { mass_scale = 1.10 }
+
+[profiles.robot]
+low_friction = { friction = 0.40 }
+heavier = { mass_scale = 1.10 }
+slow_servo = { delay_ms = 30.0 }
+
+[profiles.marine]
+net_weight = { weight = 2.0 }
+hull_drag = { hull = 1.20 }
+
+# Model overrides replace the profile's stresses. The payload is specific to this build.
+[overrides.triceratops_horridus.robot]
+low_friction = { friction = 0.40 }
+slow_servo = { delay_ms = 30.0 }
+payload = { payload_kg = 1.0 }
+joint_zero_small = { joint_zero_deg = 0.25 }
+joint_zero_medium = { joint_zero_deg = 0.50 }
+joint_zero_large = { joint_zero_deg = 1.0 }

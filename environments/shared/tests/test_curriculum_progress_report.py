@@ -724,7 +724,19 @@ def test_a_real_tyrannosaurus_rex_stance_run_writes_its_progress(trained):
     }
     for key, kind in types_626.items():
         assert isinstance(record[key], kind), key
-    assert set(record) - set(types_626) == {"zero_action_reward", "balance", "forces", "policy", "training_rollouts"}
+    assert set(record) - set(types_626) == {
+        "zero_action_reward",
+        "balance",
+        "forces",
+        "policy",
+        "training_rollouts",
+        "domain_randomization",
+    }
+    assert record["domain_randomization"] == {
+        "status": "disabled",
+        "schema": "mesozoic.training-randomization/v1",
+        "configured": {},
+    }
     # The training side: the probe's update at the end of the run, and the run's training episodes.
     assert record["policy"]["update_timesteps"] == STEPS and record["policy"]["std_min"] > 0
     assert set(record["policy"]) >= {"value_statue", "ankle_gain_per_m", "statue_ankle_action_mean"}

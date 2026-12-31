@@ -1,6 +1,8 @@
 # Domain randomization in Mesozoic Labs
 
-**Phase 1 implemented · Phases 2–5 proposed · Simulation only**
+**Phases 1 and 2 support Follow Direction · Training experiments proposed · Simulation only**
+
+[Run the expanded suite](#run-the-expanded-suite) · [Choose what to vary](#choose-what-to-vary) · [Replay a trained controller](#replay-a-trained-controller)
 
 Start with a question the team can answer without retraining. **Which plausible changes
 make a working controller fail, and how often?** Replay the same commands with one
@@ -10,7 +12,7 @@ current recipes and certification criteria in place through that experiment.
 | Phase | Deliverable | Decision before moving on |
 |---|---|---|
 | 1. Build the robustness suite | A repeatable Follow Direction report for the 60 cm Triceratops robot | Can we reproduce the normal evaluation and isolate a single physical change? |
-| 2. Measure sensitivity | Paired results for the guide and learned policies, with failure examples | Does a realistic stress cause a repeatable loss on a capable policy? |
+| 2. Measure sensitivity | Follow Direction diagnostics across all land models and swimmers, with matched controls and checkpoint replay | Does a realistic stress cause a repeatable loss on a capable policy? |
 | 3. Test targeted training | Matched PPO runs with and without one extra source of variation | Does training recover the loss without sacrificing ordinary performance? |
 | 4. Test a gradual increase | A fixed range versus the same range introduced in steps | Does scheduling improve the trade-off enough to justify the complexity? |
 | 5. Roll out by model | Reviewed defaults, reporting and a rollback procedure | Which model and stage earned a change? |
@@ -173,22 +175,155 @@ a zero-width interval on a small panel.
 
 ## 2. Measure sensitivity before changing training
 
-### Start with the 60 cm robot
+### Run the expanded suite
 
-Run the four conditions for a current Follow policy and the fixed guide. Then add
-**persistent joint-zero errors** as the first new diagnostic. In the
+**Follow Direction** is the common task for the nine registered land models and
+the two open-water examples. Run from a checkout with the
+[base dependencies](../README.md#getting-started). The first two commands
+list the models and validate the development panel without writing results.
+The last runs 880 simulations, including both physics timesteps for swimmers.
+Use a fresh output directory for each run.
+
+```bash
+python -m examples.shared.robustness_report --list
+python -m examples.shared.robustness_report --all --controller zero --dry-run
+python -m examples.shared.robustness_report --all --controller zero --workers 4 \
+  --out-dir scratch/robustness/controls
+```
+
+A **zero-action control** holds the neutral input. Use it to verify the simulator,
+compare passive motion and check failure reporting. A model that stands still may
+survive every reset and fail every moving command. Such results tell us little
+about a learned walk or swim. Run each capable policy with the same conditions
+before drawing conclusions about training.
+
+Use `--all-land` for the land registry alone. Repeat `--model-id SPECIES EMBODIMENT`
+to compare a subset with zero action. For a batch, `--workers` runs models
+concurrently. For one fixed land controller it runs conditions concurrently.
+Checkpoints and individual swimmers use one worker. The installed
+`environments.shared.scripts.robustness_report` entry point also supports land
+models. The combined entry point lives in `examples` because swimmers and their
+assets ship in the source checkout.
+
+### Choose what to vary
+
+The [v2 profiles](../configs/robustness_follow_v2.toml) define one change per
+condition. They apply only when you invoke the evaluator. To keep only ordinary
+evaluation, pass **`--baseline-only`** (alias `--no-stress`) or set the top-level
+`enabled = false` in your own copy and pass `--profiles PATH`. This preserves the
+model's existing sensor noise, physics draws and delay. Training, checkpoint
+selection and certification never read the diagnostic switch.
+
+| Model | Default stresses in addition to baseline | Interpretation |
+|---|---|---|
+| Seven anatomical land models, bipedal and quadrupedal | `low_friction`, `heavier` | Set floor and animal contact friction to 0.40, or scale body mass and inertia by 1.10 together, preserving relative mass distribution |
+| Compsognathus robot | `low_friction`, `heavier`, `slow_servo` | The delay trial uses 30 ms total. Read raw one-second RMS torque. This build has no continuous rating at the installed voltage |
+| Triceratops robot | `low_friction`, `slow_servo`, `payload`, `joint_zero_small`, `joint_zero_medium`, `joint_zero_large` | Uses the original 1 kg payload and adds calibration errors bounded by 0.25°, 0.5° and 1°. Ratios use provisional continuous drive ratings |
+| Nanaimoteuthis and Keuppia | `net_weight`, `hull_drag` | Double net weight in water by changing buoyancy, or multiply hull translational drag by 1.20. Keep added mass, lift and angular drag fixed |
+
+These are exploratory sensitivity settings. The same mass multiplier across
+species tests a common perturbation. It does not establish anatomical uncertainty.
+To test one stress, pass `--condition NAME`. Repeat for a subset. The baseline
+is automatic. Unavailable conditions fail before replay.
+
+```bash
+python -m examples.shared.robustness_report --controller guide \
+  --model-id triceratops_horridus robot --condition joint_zero_medium \
+  --out-dir scratch/robustness/guide-half-degree
+
+python -m examples.shared.robustness_report --controller zero \
+  --model-id compsognathus_longipes anatomical \
+  --model-id compsognathus_longipes robot --baseline-only \
+  --out-dir scratch/robustness/comp-controls
+```
+
+Edit a copy of the TOML to change a level or add a model override. For example,
+appending this table replaces only the Velociraptor stresses with one friction
+test. Use the exact names listed in the profiles. Marine overrides can also
+select `arm_drag = { arms = 0.8 }` or, on the fin swimmer, `fin_drag = { fins = 1.2 }`.
+The [swimmer sensitivity study](../examples/shared/SWIMMING.md#buoyancy-and-drag-sensitivity)
+defines the available multipliers.
+
+```toml
+[overrides.velociraptor_mongoliensis.anatomical]
+low_friction = { friction = 0.55 }
+```
+
+### Check an older run
+
+The [training history report](TRAINING_ARTIFACT_PRESENTATION.md#domain-randomization)
+shows whether the controller trained with randomization, what ranges were
+configured, and how often each level occurred in the recorded episodes.
+A legacy run may have settings without measurements. Rebuilding the report
+leaves the archived run intact.
+
+For the evaluation itself, check `suite.enabled` and `suite.conditions` in
+each model's v2 `manifest.json`. A baseline-only run keeps ordinary variability.
+Phase 1 records the conditions without an enabled flag. Match `draws.jsonl`
+to `episodes.csv` by condition and seed, plus timestep for swimmers.
+
+### Replay a trained controller
+
+Install the [training dependencies](../README.md#train-locally). Evaluate one
+trusted checkpoint at a time. Keep the complete land run with its recorded
+handoff, normalization and ancestor files. For a swimmer use the trained Follow
+archive for that species and the original simulation plant. Both formats can
+execute code during loading. Set the paths in the shell before running.
+
+```bash
+python -m examples.shared.robustness_report --controller checkpoint \
+  --model-id velociraptor_mongoliensis anatomical --stage-dir "$FOLLOW_STAGE" \
+  --out-dir scratch/robustness/velociraptor
+
+python -m examples.shared.robustness_report --controller checkpoint \
+  --model-id keuppia_levante anatomical --checkpoint "$SWIM_PPO_ZIP" \
+  --out-dir scratch/robustness/keuppia
+```
+
+Read `summary.md` for each model. A multi-model run links to each report and
+writes its top-level `manifest.json` only after all reports finish. Keep the
+per-model success rates separate. On land, each seed gets the model's own
+control period, command schedule, gait criteria and tracking thresholds.
+In water, a start counts once and passes only if both the 2 ms and 1 ms
+integrations pass. Match marine rows by condition, seed and timestep.
+Development uses seeds 91000–91019. Keep the 100 confirmation seeds for the
+locked comparison. The same controller and panel should reproduce the same
+measurements with the same dependencies. The report records the resolved
+conditions and a protocol hash so a change of settings is visible.
+
+### Investigate the 60 cm robot
+
+Run the expanded conditions for a current Follow policy and the fixed guide.
+The three new trials test **persistent joint-zero errors**. In the
 [robot pilot](../environments/triceratops_horridus/ROBOT_PILOT.md#what-the-walk-tolerates)
 the earlier gait was sensitive to miscalibration. On the current gait, the guide
 passed 22 of 24 episodes with errors up to 0.25° and 19 of 24 at 1°. Repeat this on
 learned controllers before choosing a training range.
 
-Draw one signed offset per joint per reset. Scale the same vector to limits of
-0.25°, 0.5° and 1°. Hold it constant for the episode. Define the encoder convention
-explicitly, for example indicated angle = physical angle − offset, so a commanded
-angle maps to a physical target plus the offset. Test signs, clipping, reset
-observations and limits with a known pose. Keep physical contact measurements
-independent of the indicated angles. Compare all joints, then isolate knees and
+The diagnostic draws one signed offset per actuated joint on its own reset stream.
+It scales the same vector to each bound and holds it for the episode. Indicated
+angle = physical angle − offset. The diagnostic adds the same signed offset
+to the reset target and later commands before clipping. Passive joints and
+contact measurements still use physical angles. Compare all joints, then isolate knees and
 hip roll if needed. White sensor noise and reversal play are separate experiments.
+
+**Guide measurements at `195f74fe`.** On MuJoCo 3.10.0 and Gymnasium 1.3.0,
+the fixed guide survived all 220 simulations across two development panels.
+The original four conditions reproduced all 80 Phase 1 episode records on
+their common fields. To repeat the second panel in a copy of the profiles, set
+the development start to 93000 and request only the three joint-zero conditions.
+Keep both blocks out of future confirmation studies.
+
+| Development seeds | Baseline | ±0.25° | ±0.5° | ±1° |
+|---|---:|---:|---:|---:|
+| 91000–91019 | 19/20 | 19/20 | 18/20 | 15/20 |
+| 93000–93019 | 20/20 | 20/20 | 20/20 | 19/20 |
+
+At ±1° the guide lost four successes on the first panel and one on the second.
+The maximum one-second torque exceeded a provisional continuous rating on
+three and one starts respectively, compared with zero at baseline. The size
+of the tracking and gait effect varied by panel. Check the drives separately
+and repeat with trained policies before changing any training range.
 
 For promising effects, repeat on a second independent development panel and at least
 two independently trained policies. Check video or traces for representative losses.
@@ -196,7 +331,7 @@ If both the guide and PPO miss the same restarts at normal settings, investigate
 command settling and controller limits first. If the load increases without falls,
 review the drive margin before calling the walk robust.
 
-### Add the remaining stage reports
+### Future work on other stages
 
 Use the existing criteria for each stage and the model's own control rate. Keep
 reward as supporting information. Report absolute performance and paired changes.
@@ -208,11 +343,11 @@ reward as supporting information. Report absolute performance and paired changes
 | Locomote | Command panel with its planned cruise and stand families | Cruise success, speed error, gait and slip. Report stands, displacement and falls separately |
 | Follow Direction | Command panel with the stage's live schedule | Success, tracking, turns, stops, restarts, gait and slip. For robots add peak one-second RMS drive load against its provisional rating |
 
-The first anatomical candidate is Velociraptor. Require a compatible baseline on its
+The first candidate for an anatomical training study is Velociraptor. Require a compatible baseline on its
 current body and reward, with the [required stage sequence](../README.md#train-locally).
 Keep Hold unchanged. Use the [warm-start scan](../environments/shared/scripts/warm_start_noise_scan.py)
 if walking fails immediately after Recover. Check exploration and the parent policy
-before attributing failure to physics. Add friction support to the species constructor
+before attributing failure to physics. Add training-time friction support to the species constructor
 only after checking the contact pairs, target geoms and
 [opt-in contract](PLANT_CONTRACT.md). Test that the disabled path is unchanged.
 
@@ -291,7 +426,7 @@ works as well, keep the simpler recipe.
 |---|---|---|
 | Triceratops and Compsognathus robots | Calibration, delay or torque limits, one at a time | Build-specific sensitivity, available sensor inputs and acceptable load margins. Add joint damping, rotor inertia or IMU bias only where measurements or failure traces justify them |
 | Velociraptor, then other anatomical models | Start with friction in Locomote. Evaluate correlated mass and inertia alternatives separately | Stable current baselines and defensible anatomical ranges. Preserve mass and balance constraints for each reconstruction |
-| Experimental swimmers | Extend the [buoyancy and drag study](../examples/shared/SWIMMING.md#buoyancy-and-drag-sensitivity) to learned policies | Separate aquatic measurements for depth, drift, tracking and saturation. Keep marine results outside land certification |
+| Experimental swimmers | Evaluate learned policies with the [paired buoyancy and drag trials](#replay-a-trained-controller) | Separate aquatic measurements for depth, drift, tracking and saturation. Keep marine results outside land certification |
 
 After single-factor evidence, reserve a few plausible combinations for a separate
 interaction test. Do not train on every extreme simultaneously. Report the worst
