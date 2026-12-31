@@ -75,17 +75,25 @@ def _download(drive, folder, local, *, root, records_only=False):
                 raise ValueError("Prerequisite transfer failed checksum verification")
 
 
-def _sources(run, root):
+def _sources(run, root=None):
     # A Locomote run can reuse both Hold and Recover. The shared reader follows
     # the recorded path first, then looks for its basename beside this run.
+    sources = set()
     for path in (run / ANCESTORS_DIRNAME).glob(f"*/{ANCESTOR_RECORD_NAME}"):
-        source = (read_json_object(path) or {}).get("source_run_dir")
-        if not isinstance(source, str) or not valid_run_name(Path(source).name):
+        record = read_json_object(path) or {}
+        source = record.get("source_run_dir")
+        if (
+            not isinstance(source, str)
+            or ".." in Path(source).parts
+            or not valid_run_name(Path(source).name)
+            or Path(source).name != record.get("parent_run_id")
+        ):
             raise ValueError("Missing or invalid ancestor source")
         recorded = Path(source)
-        if recorded.is_dir() and recorded.resolve() != (root / recorded.name).resolve():
+        if root is not None and recorded.is_dir() and recorded.resolve() != (root / recorded.name).resolve():
             raise ValueError("Ancestor points outside the authorized run tree")
-        yield recorded.name
+        sources.add(recorded.name)
+    return sources
 
 
 def _archives(drive, parent_id):
@@ -155,6 +163,30 @@ def _stage(client, source, run, target, *, records_only=False):
         if DEFAULT_PROVENANCE_NAME not in declared or names != declared | {seal}:
             raise ValueError("Colab export must contain only the manifest and its declared evidence")
 
+    return manifest
+
+
+def stage_batch_records(bucket, tree, run):
+    """Check one Batch inventory and download its certification records, never an imported ZIP."""
+    prefix = f"{gcs.ROOT}/logs/{tree}/{run.name}/"
+    source = {item["name"].removeprefix(prefix): item for item in bucket.list(prefix)}
+    if gcs.MANIFEST not in source:
+        raise ValueError(f"{run.name} has no published Batch manifest")
+    imported = f"{gcs.ROOT}/imports/{tree}/{run.name}.zip"
+    if any(item["name"] == imported for item in bucket.list(imported)):
+        raise ValueError(f"Ambiguous prerequisite {run.name} also exists as a Colab export")
+    run.mkdir(parents=True)
+    manifest = _stage(bucket, source, run, run, records_only=True)
+    # Publication is create-only. Compare the worker's transfer receipts with its
+    # seal here. The child rehashes the actual bytes before loading a checkpoint.
+    for item in manifest["files"]:
+        entry = source.get(item["path"], {})
+        digest = entry.get("metadata", {}).get("sha256")
+        if not digest or item["sha256"] != f"sha256:{digest}" or entry.get("size") != str(item["size_bytes"]):
+            raise ValueError(f"Missing or conflicting GCS evidence: {item['path']}")
+    _sources(run)  # Check the IDs without following recorded paths on the operator.
+    return manifest, source
+
 
 def stage_replicates(drive, parent_id, root, *, run_ids=None, cohort=None):
     """Provide the shared seed counter with sibling records without loading unrelated policies."""
@@ -183,12 +215,12 @@ def stage_replicates(drive, parent_id, root, *, run_ids=None, cohort=None):
             run.rename(root / name)
 
 
-def stage_parents(drive, parent_id, root, trunk_from):
-    """Copy the pinned lineage or all auto candidates. The trainer alone decides eligibility."""
+def stage_parents(drive, parent_id, root, trunk_from, *, replicates=()):
+    """Stage each pinned run and its ancestors once, or all auto candidates for training."""
     archives = _archives(drive, parent_id)
     root.mkdir(parents=True, exist_ok=True)
     auto = trunk_from == "auto"
-    pending = set(archives) if auto else {trunk_from}
+    pending = set(archives) if auto else {trunk_from, *replicates}
     copied = set()
     while pending:
         name = pending.pop()
@@ -205,7 +237,7 @@ def stage_parents(drive, parent_id, root, trunk_from):
             run.mkdir()
             try:
                 _stage(drive, archives[name][0], run, target)
-                sources = set(_sources(run, root))
+                sources = _sources(run, root)
             except ValueError as exc:
                 if not auto:
                     raise

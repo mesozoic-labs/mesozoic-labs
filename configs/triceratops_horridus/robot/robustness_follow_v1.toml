@@ -1,0 +1,30 @@
+schema = "mesozoic.robustness-suite/v1"
+species = "triceratops_horridus"
+embodiment = "robot"
+stage = "follow_direction"
+controllers = ["guide", "checkpoint"]
+
+[scoring]
+gate_kind = "command_tracking/v1"
+protocol = "command_panel/v3"
+gait_measurement = "floor-truth/v2+locomotion-gait/v3"
+min_stop_episodes = 5
+min_turn_episodes = 5
+
+[panels]
+# Each contiguous block is shared across conditions and controllers.
+development = { start = 91000, count = 20 }
+# Reserved for a locked comparison after development.
+confirmation = { start = 92000, count = 100 }
+
+[units]
+friction = "absolute sliding coefficient"
+delay_ms = "ms"
+payload_kg = "kg"
+
+[conditions]
+# Every intervention replaces one setting on the same seeded evaluation.
+baseline = {}
+low_friction = { friction = 0.40 }
+slow_servo = { delay_ms = 30.0 }
+payload = { payload_kg = 1.0 }

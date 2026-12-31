@@ -213,6 +213,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- [Hugging Face releases](docs/MODEL_HUB.md) for certified PPO and SAC runs.
+  Publish one or more training seeds, load a pinned policy with its normalization
+  statistics, or restore its required parents for the next behavior.
+- [Batch progression](deploy/batch/README.md#advance-after-each-certified-behavior)
+  for a single anatomical PPO seed on Cloud Storage. Preview with
+  `--advance-through`, submit with `--submit` and reattach with `--watch`.
+
 - [Recover push location comparison](docs/SB3_TRAINING.md#compare-push-locations)
   for land models. After the verdict, eight extra seeds compare the same pushes
   at the center, forward torso and rear torso. Reports show episode outcomes,

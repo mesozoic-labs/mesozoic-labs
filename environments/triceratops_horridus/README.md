@@ -355,6 +355,20 @@ locomote stage, the command tracking. An episode ends when the torso height leav
 degrees, or anything but a sole touches the floor. The weights are the `TriceratopsHorridusEnv` constructor defaults
 in [`base_env.py`](base_env.py), overridden by each stage TOML's `[env]`.
 
+## Test the robot under changing conditions
+
+The [Follow Direction robustness suite](../../docs/DOMAIN_RANDOMIZATION_PLAN.md#run-the-suite)
+compares standard evaluation with lower friction, extra delay and a payload, one
+change per trial. Use the same 20 development seeds for the fixed guide and
+any selected Follow checkpoint. Preview the 80 episodes from the repository root.
+
+```bash
+python -m environments.shared.scripts.robustness_report --controller guide --dry-run
+```
+
+The diagnostic reports tracking failures, gait, slip and provisional drive loads
+separately from certification. It leaves checkpoints and training recipes unchanged.
+
 ## Behaviour recipes
 
 The model ships all 11 behaviour recipes of every model (D42), each one of main's own command tasks, ported as

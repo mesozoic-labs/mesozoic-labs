@@ -25,6 +25,8 @@ past a couple of files get their own subdirectory (`investigations/`,
   physics, visual, and source identities for MuJoCo models and checkpoints.
 - [SB3_TRAINING.md](SB3_TRAINING.md) — choose a model and behavior, train or view a run,
   resume an interrupted stage and publish results from the SB3 notebook.
+- [MODEL_HUB.md](MODEL_HUB.md) covers publishing multiple certified training seeds
+  to Hugging Face, running inference and loading a parent for further training.
 - [RESULT_BUNDLES.md](RESULT_BUNDLES.md) — canonical Colab/Google Drive result
   artifacts, per-deliverable publication (result schema v5: bundle status,
   `gate_verdict.json`, `ancestors/` records), provenance capture, and
@@ -57,6 +59,7 @@ past a couple of files get their own subdirectory (`investigations/`,
 | Document | Date | Status |
 |---|---|---|
 | [ROADMAP.md](ROADMAP.md) | 2026-12-13 | Phases, milestones and the current land curriculum |
+| [DOMAIN_RANDOMIZATION_PLAN.md](DOMAIN_RANDOMIZATION_PLAN.md) | — | Triceratops robot robustness suite and proposed training experiments by model |
 | [RECOMMENDATIONS.md](RECOMMENDATIONS.md) | 2026-03-25 | March backlog. See [known issues](KNOWN_ISSUES.md) for open findings. |
 | [RL_TRAINING_PLAN.md](RL_TRAINING_PLAN.md) | 2026-03-26 | Historical SAC and PPO trials, including the retired sweeps and hunt |
 | [TREX_LEG_FLEXING_PLAN.md](TREX_LEG_FLEXING_PLAN.md) | 2026-07-27 | Option 1 (stance correction) implemented; options 2–4 open, step 5 (port to the raptor) withdrawn — see the raptor review |

@@ -125,7 +125,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          # The pull_request checkout is the test merge. Fetch both parents.
+          # The test merge usually has the pull request's base as its first parent.
           fetch-depth: 2
 
       - name: Setup Python
@@ -149,6 +149,9 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
+          # The base branch can advance between the event and the test merge.
+          git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null ||
+            git fetch --no-tags --depth=1 origin "$BASE_SHA"
           git show "${BASE_SHA}:configs/plant_manifest.generated.json" > "$RUNNER_TEMP/base-plant-manifest.json"
           python -m environments.shared.plant_contract --check --baseline "$RUNNER_TEMP/base-plant-manifest.json"
 
@@ -505,6 +508,7 @@ jobs:
             environments/shared/tests/test_gait_vec_path.py \
             environments/shared/tests/test_gate_progress_resume.py \
             environments/shared/tests/test_heading_free_checkpoints.py \
+            environments/shared/tests/test_hub_inference.py \
             environments/shared/tests/test_kinematic_measurements.py \
             environments/shared/tests/test_marine_training_ppo.py \
             environments/shared/tests/test_mirror_kl_ppo.py \
@@ -516,6 +520,7 @@ jobs:
             environments/shared/tests/test_report_script_vecnorm.py \
             environments/shared/tests/test_resume_load_path.py \
             environments/shared/tests/test_resume_record_integrity.py \
+            environments/shared/tests/test_robustness_policy.py \
             environments/shared/tests/test_run_diagnostics_comparison.py \
             environments/shared/tests/test_run_exclusions.py \
             environments/shared/tests/test_stance_gate_report.py \
