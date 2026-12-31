@@ -81,7 +81,8 @@ def _panels(value: Any) -> dict[str, list[int]]:
         range(80000, 86000),
     )
     # A custom suite may move its panels, but cannot swap their historical roles.
-    excluded = {"development": range(92000, 92100), "confirmation": range(91000, 91020)}
+    # The second guide calibration panel also used development seeds (93000–93019).
+    excluded = {"development": range(92000, 92100), "confirmation": (*range(91000, 91020), *range(93000, 93020))}
     for name, seeds in panels.items():
         for seed in seeds:
             if seed in excluded[name] or any(seed in block for block in reserved):

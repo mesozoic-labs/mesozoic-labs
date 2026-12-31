@@ -125,6 +125,14 @@ pinned revision and a choice of training seed. On Google Cloud, use
 [automatic Batch progression](deploy/batch/README.md#advance-after-each-certified-behavior)
 to start each subsequent behavior after its prerequisite passes.
 
+### Test robustness
+
+The [Follow Direction evaluation suite](docs/DOMAIN_RANDOMIZATION_PLAN.md#run-the-expanded-suite)
+replays matched commands for every land model and both swimmers. Run
+`python -m examples.shared.robustness_report --list` from the checkout to see
+the controllers and stresses for each model. Use `--baseline-only` to turn
+off added stresses. The evaluator leaves training and certification unchanged.
+
 ## Species
 
 A registered land model pairs a species with an embodiment. The `anatomical` models use
