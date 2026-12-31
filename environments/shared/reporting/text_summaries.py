@@ -109,9 +109,10 @@ def write_stage_summary(
     lines.extend(_evaluation_lines(results_dict, evaluation_episodes=evaluation_episodes))
     lines.extend(_gate_lines(results_dict))
     if results_dict.get("gate_kind") == RECOVERY_GATE_KIND and results_dict.get("recovery_episodes"):
-        from . import recovery_report
+        from . import location_report, recovery_report
 
         lines.extend(recovery_report.summary_lines(Path(stage_dir)))
+        lines.extend(location_report.summary_lines(Path(stage_dir)))
     summary_text = "\n".join(lines) + "\n"
     atomic_write_text(summary_path, summary_text)
     return summary_path

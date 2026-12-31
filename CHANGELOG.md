@@ -213,6 +213,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- [Recover push location comparison](docs/SB3_TRAINING.md#compare-push-locations)
+  for land models. After the verdict, eight extra seeds compare the same pushes
+  at the center, forward torso and rear torso. Reports show episode outcomes,
+  rotation and torque. A matched replay trio shows one seed when all three
+  locations receive a push. Training and certification criteria are unchanged.
+
 - [Colab CLI launcher](deploy/colab/README.md) for multispecies SB3 notebook
   campaigns. Preview a queue offline, check live progress, and explicitly
   continue interrupted PPO runs from their Drive checkpoints. Track detached

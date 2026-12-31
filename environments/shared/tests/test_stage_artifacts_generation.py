@@ -39,6 +39,7 @@ def test_replay_producer_uses_the_full_stage_and_matched_checkpoints(tmp_path, m
         patch("environments.shared.policy_loading._ensure_sb3", return_value={"PPO": algorithm, "SAC": algorithm}),
         patch("environments.shared.evaluation.record_stage_video") as video,
         patch("environments.shared.reporting.recovery_report.example_seeds", return_value=[3049, 3052]) as examples,
+        patch("environments.shared.recovery_location_probe.example_seed", return_value=14042) as trio,
     ):
         _record_stage_replays(
             species_cfg=get_species_config(model_id),
@@ -56,8 +57,12 @@ def test_replay_producer_uses_the_full_stage_and_matched_checkpoints(tmp_path, m
         examples.assert_called_once_with(
             tmp_path, str(models / "robust_best_model.zip"), str(models / "robust_best_model_vecnorm.pkl")
         )
-        assert [call["label"] for call in calls[2:]] == ["selected_seed_3049", "selected_seed_3052"]
-        assert [call["reset_seed"] for call in calls[2:]] == [3049, 3052]
+        trio.assert_called_once_with(*examples.call_args.args)
+        locations = ["center", "forward_torso", "rear_torso"]
+        assert [call["label"] for call in calls[2:4]] == ["selected_seed_3049", "selected_seed_3052"]
+        assert [call["label"] for call in calls[4:]] == [f"selected_location_{p}_seed_14042" for p in locations]
+        assert [call["reset_seed"] for call in calls[2:]] == [3049, 3052, 14042, 14042, 14042]
+        assert [call["recovery_location"] for call in calls] == [None] * 4 + locations
         for call in calls[2:]:
             assert call["camera_views"] is None and call["collect_stance_diagnostics"]
             assert call["checkpoint_path"] == calls[0]["checkpoint_path"]
@@ -65,6 +70,7 @@ def test_replay_producer_uses_the_full_stage_and_matched_checkpoints(tmp_path, m
         calls = calls[:2]
     else:
         examples.assert_not_called()
+        trio.assert_not_called()
     assert [call["label"] for call in calls] == ["selected", "final"]
     for call, name in zip(calls, ("robust_best_model", final)):
         assert call["checkpoint_path"] == str(models / f"{name}.zip") and call["reset_seed"] is None

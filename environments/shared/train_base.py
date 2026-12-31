@@ -3979,6 +3979,16 @@ def train_curriculum(
         if interrupted:
             break
 
+        if stage == "recover":
+            from .recovery_location_probe import run_location_probe
+
+            run_location_probe(
+                stage_dir,
+                model_id,
+                algorithm,
+                measured=bool(verdict_stage_result and verdict_stage_result.get("recovery_episodes")),
+            )
+
         if not passed:
             logger.warning("Stopping curriculum at %s. Gate failed: %s", entry.id, "; ".join(verdict_failures))
             break

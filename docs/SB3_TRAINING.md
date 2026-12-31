@@ -318,9 +318,9 @@ With replays enabled, the ordinary, side and front views stay clean for
 selected and final checkpoints. The extra `*_recovery.mp4` and
 `*_recovery.csv` share the same simulation, reset seed and control clock.
 During a push, MuJoCo renders the diagnostic frame again with a blue 3D
-arrow. A thin vertical line connects its tail to the pushed body's center
-of mass. The arrow points in the direction of the applied force. Its
-length is fixed per model and can appear shorter when seen end-on.
+arrow. A thin vertical line connects its tail to the point of application,
+normally the pushed body's center of mass. The arrow points along the force.
+Its length is fixed per model and can appear shorter when seen end-on.
 Read the force in newtons beside the push number.
 
 The CSV records the physical force origin in world meters, the raised
@@ -346,6 +346,38 @@ containing only successes or only failures supplies just one example.
 These are new rollouts. Read the original CSVs for certification even
 if a replay diverges. The illustrations, additional camera passes and
 encoding take extra time, especially with software rendering.
+
+#### Compare push locations
+
+After the verdict, the selected land policy receives the same push schedule
+at three locations per seed. Eight extra seeds start at 14042, shifting the
+block if needed to avoid the standard panels. These 24 diagnostic episodes
+leave training, checkpoint selection and certification unchanged.
+
+The center push acts at the pushed body's center of mass. Forward and rear
+pushes use equal offsets along the body's local X axis, each half the shorter
+distance from the center of mass to the front or rear trunk surface. The
+force stays fixed in world coordinates during each pulse. Each physics
+substep adds the torque `r × F` from the rotating offset.
+
+Read `evaluation/recovery_location_report.txt` for survival, successful
+episodes, recovered pushes and gains or losses against center on paired seeds.
+In `figures/recovery_locations.png`, each column compares one seed. Positive
+values mean more peak absolute yaw than the center push. Early falls shorten
+the observation period.
+
+`recovery_location_probe.json` records the diagnostic setup.
+`recovery_location_episodes.csv` measures rotation from reset and
+`recovery_location_events.csv` measures it from just before each push.
+Both use degrees with continuous yaw. Offsets use local coordinates in
+meters. For a delivered push, the event records the world application
+point (m) and torque vector (N·m) at the first control sample. Peak torque
+is the largest magnitude sampled at the last physics substep of each
+control interval.
+
+With replays enabled, filter on `selected_location_` for one matched trio
+when all three trials on a seed receive a push. Compare `center`,
+`forward_torso` and `rear_torso` at the same seed and simulation time.
 
 ### Compare Hold across training seeds
 

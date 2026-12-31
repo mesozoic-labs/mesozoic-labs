@@ -336,3 +336,186 @@ def test_native_force_render_failure_preserves_scene_and_telemetry(capacity, cap
     row = replay.rows(_stance()[:2], "")[1]
     assert row["force_y_n"] == 2 and not row["force_arrow_rendered"]
     assert caplog.text.count("MuJoCo force arrow unavailable") == 1
+
+
+@pytest.mark.parametrize(("location", "lever"), [("center", 0.0), ("forward_torso", 0.03), ("rear_torso", -0.03)])
+def test_diagnostic_location_anchors_force_and_records_torque_without_changing_the_clean_view(location, lever):
+    pytest.importorskip("PIL")
+    replay = _replay()
+    replay.recovery_location = location
+    replay.trace.samples.clear()
+    position = np.array([2.0 + lever, -0.5, 0.25])
+    torque = np.zeros(3)
+    push = SimpleNamespace(
+        location=location, body_name="core", offset_m=[lever, 0, 0], origin_m=position, torque_nm=torque
+    )
+
+    def render():
+        stem = env._renderer.scene.geoms[1]
+        np.testing.assert_allclose(stem.pos - stem.size[2] * stem.mat[:, 2], position, atol=1e-6)
+        return np.zeros((480, 640, 3), dtype=np.uint8)
+
+    env = _arrow_env(render)
+    env.data.qpos = np.array([0, 0, 1.1, 1, 0, 0, 0], dtype=float)
+    env.data.qvel = np.zeros(6)
+    env.data.xfrc_applied = np.zeros((2, 6))
+    env._quat_to_tilt = lambda q: 0.0
+    env._foot_contact_forces = lambda: [5.0, 5.0]
+    replay.capture(env, push)
+    # The controller restores xfrc_applied torque. The actual moment survives in the last integrated sample.
+    env.data.xfrc_applied[1, 1] = 2.0
+    torque[2] = 2.0 * lever
+    replay.capture(env, push)
+    replay.capture_force_frame(env)
+    # Updating mutable probe state must not alter earlier frames.
+    torque[:] = 0
+    position[0] += 0.1
+    env.data.qpos[3:] = [1, 0, 0, 1]
+    env.data.xfrc_applied[1, 1] = 0.0
+    replay.capture(env, push)
+    rows = replay.rows(_stance()[:3], "")
+    assert rows[0]["force_origin_x_m"] == rows[1]["force_origin_x_m"] == 2.0 + lever
+    assert rows[2]["force_origin_x_m"] == position[0]
+    assert rows[1]["location"] == location and rows[1]["diagnostic_only"]
+    assert rows[1]["offset_x_m"] == lever and rows[1]["body_name"] == "core"
+    assert rows[1]["torque_z_nm"] == 2 * lever and rows[1]["torque_nm"] == 2 * abs(lever)
+    assert rows[2]["root_yaw_deg"] == pytest.approx(90)
+    assert rows[2]["torque_nm"] == rows[0]["root_pitch_deg"] == 0
+    assert list(replay.force_arrows) == [1] and env._renderer.scene.ngeom == 1
+    assert rows[1]["force_tip_x_m"] == rows[1]["force_origin_x_m"]
+    assert rows[1]["force_tip_y_m"] > rows[1]["force_origin_y_m"]
+    assert rows[-1]["episode_recovered"] is None
+    with pytest.raises(ValueError, match="corresponding push"):
+        replay.capture(env)
+    replay.location_samples.pop()
+    with pytest.raises(ValueError, match="out of sync"):
+        replay.rows(_stance()[:3], "")
+
+
+@pytest.mark.parametrize(
+    ("location", "seed"),
+    [(None, 14042), ("forward_torso", None), ("center", 14042), ("rear_torso", 14043), ("unknown", 14042)],
+)
+def test_location_clip_cannot_be_mislabeled_or_default_to_the_normal_push(tmp_path, location, seed):
+    with pytest.raises(ValueError, match="location|Location"):
+        record_stage_video(
+            None,
+            object,
+            {},
+            "recover",
+            tmp_path,
+            model_id=ModelId("compsognathus_longipes", "robot"),
+            collect_stance_diagnostics=True,
+            reset_seed=seed,
+            recovery_location=location,
+            label="selected_location_rear_torso_seed_14042",
+        )
+
+
+def test_location_replay_uses_matching_controller_only_after_verified_reset(tmp_path, monkeypatch):
+    from environments.shared import (
+        evaluation,
+        plant_contract,
+        policy_loading,
+        recovery_locations,
+        recovery_replay,
+        stance_diagnostics,
+    )
+
+    calls = []
+
+    class Env:
+        dt = 0.01
+        max_episode_steps = 1
+
+        def reset(self, seed):
+            calls.append(("reset", seed))
+            return None, {}
+
+        def step(self, action):
+            pytest.fail("Called the standard step outside the probe controller")
+
+        def render(self):
+            return np.zeros((480, 640, 3), dtype=np.uint8)
+
+        def close(self):
+            pass
+
+    class Push:
+        def __init__(self, env, location):
+            self.location = location
+            calls.append(("probe", location))
+
+        def step(self, action):
+            calls.append(("step", action))
+            return None, 0.0, False, True, {}
+
+    @contextmanager
+    def writer(path, **kwargs):
+        Path(path).write_bytes(b"clean")
+        yield SimpleNamespace(add_image=lambda image: None)
+
+    monkeypatch.setitem(sys.modules, "mediapy", SimpleNamespace(VideoWriter=writer))
+    monkeypatch.setattr(evaluation, "_attach_pad_recorder", lambda *args: None)
+    monkeypatch.setattr(stance_diagnostics, "actuator_layout", lambda env: None)
+    monkeypatch.setattr(stance_diagnostics, "capture_stance_snapshot", lambda *args, **kw: {"step": 1})
+    monkeypatch.setattr(policy_loading, "_ensure_sb3", lambda: {})
+    monkeypatch.setattr(plant_contract, "validate_environment_plant", lambda *args, **kw: None)
+    monkeypatch.setattr(plant_contract, "validate_model_plant", lambda *args, **kw: None)
+    monkeypatch.setattr(recovery_locations, "LocationPush", Push)
+    monkeypatch.setattr(recovery_replay, "stage_task_fingerprint", lambda *a, **kw: {"task_sha256": "testsha"})
+
+    def run():
+        return record_stage_video(
+            SimpleNamespace(predict=lambda *a, **kw: (7, None)),
+            lambda **kw: Env(),
+            {},
+            "recover",
+            tmp_path,
+            model_id=ModelId("compsognathus_longipes", "robot"),
+            plant_identity=object(),
+            collect_stance_diagnostics=True,
+            recovery_location="rear_torso",
+            reset_seed=14042,
+            label="selected_location_rear_torso_seed_14042",
+        )
+
+    def reject(*args, **kwargs):
+        raise ValueError("unverified judge")
+
+    monkeypatch.setattr(recovery_replay, "require_gate_resolution", reject)
+    with pytest.raises(ValueError, match="unverified judge"):
+        run()
+    assert calls == [("reset", 14042)] and not list(tmp_path.glob("*.mp4"))
+    calls.clear()
+    monkeypatch.setattr(
+        recovery_replay,
+        "require_gate_resolution",
+        lambda *a, **kw: {"task_sha256": "testsha", "resolution_sha256": "judge"},
+    )
+    monkeypatch.setattr(
+        recovery_replay,
+        "validate_current_recovery_judge",
+        lambda *a, **kw: (
+            SimpleNamespace(
+                safe_set={}, height_reference_m=1.0, thresholds=SimpleNamespace(t_recover_steps=2, dwell_steps=3)
+            ),
+            {},
+        ),
+    )
+    monkeypatch.setattr(recovery_replay, "RecoveryTrace", lambda *a, **kw: _replay().trace)
+    monkeypatch.setattr(RecoveryReplay, "capture", lambda self, env, push: calls.append(("capture", push.location)))
+    monkeypatch.setattr(RecoveryReplay, "capture_force_frame", lambda *a: None)
+    monkeypatch.setattr(
+        RecoveryReplay,
+        "publish",
+        lambda self, *a: calls.append(("publish", self.role, self.recovery_location, self.seed)),
+    )
+    run()
+    assert calls == [
+        ("reset", 14042),
+        ("probe", "rear_torso"),
+        ("step", 7),
+        ("capture", "rear_torso"),
+        ("publish", "selected", "rear_torso", 14042),
+    ]

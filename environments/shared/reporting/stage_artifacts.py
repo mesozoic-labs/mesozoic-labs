@@ -2246,6 +2246,10 @@ def generate_stage_artifacts(
     )
 
     _milestone("judging_finished", stage)
+    if stage == "recover":
+        from ..recovery_location_probe import run_location_probe
+
+        run_location_probe(stage_dir, model_id, algorithm, measured=bool(stage_results.get("recovery_episodes")))
     # After the gate, not before it: the summary now states the verdict and
     # every criterion that failed, and writing it first would print a stage
     # summary that says nothing about the decision the stage turns on.
@@ -2257,12 +2261,13 @@ def generate_stage_artifacts(
     # publishing only copies what was staged, so it never removes a stale one.
     remove_stale_command_tracking_outputs(stage=stage, stage_config=stage_config, stage_dir=stage_dir)
     if stage == "recover":
-        from .recovery_report import FIGURE
+        from . import location_report, recovery_report
 
-        try:
-            (stage_layout.figures_dir(stage_dir) / FIGURE).unlink(missing_ok=True)
-        except OSError:
-            logger.warning("Could not clear the previous recovery figure", exc_info=True)
+        for figure in (recovery_report.FIGURE, location_report.FIGURE):
+            try:
+                (stage_layout.figures_dir(stage_dir) / figure).unlink(missing_ok=True)
+            except OSError:
+                logger.warning("Could not clear the previous %s", figure, exc_info=True)
     if record_videos:
         # The same for the replays an earlier judgement published (a re-judge, possibly on another pair): staging
         # only copies over them, so a recording that fails would leave them beside this verdict.  Without them a
@@ -2309,7 +2314,7 @@ def generate_stage_artifacts(
     if generate_graphs or record_videos:
         _milestone("rendering_finished", stage)
 
-    # Probes run dead last, outside the staging context: they are the most
+    # Hold probes run last, outside the staging context: they are the most
     # expensive artifact step (~300 episodes at the trex stage-1 settings) and
     # nothing downstream gates on them (only the report-only heading-probe
     # handoff warning reads one, and warns that heading robustness is
@@ -2429,13 +2434,14 @@ def _render_stage_figures(
             failed.append("gate_progress")
             logger.warning("The gate progress figure failed; the other figures are unaffected.", exc_info=True)
         if stage == "recover":
-            try:
-                from . import recovery_report
+            from . import location_report, recovery_report
 
-                recovery_report.plot_panel(stage_dir, figures_out / recovery_report.FIGURE)
-            except Exception:
-                failed.append("recovery_panel")
-                logger.warning("Could not draw the recovery panel.", exc_info=True)
+            for report in (recovery_report, location_report):
+                try:
+                    report.plot_panel(stage_dir, figures_out / report.FIGURE)
+                except Exception:
+                    failed.append(Path(report.FIGURE).stem)
+                    logger.warning("Could not draw %s.", report.FIGURE, exc_info=True)
         # A command_tracking/v1 stage's (D-D61) trace and figures, after the gate progress figure; a no-op for
         # every other kind, and never raises: a failure costs its own files only.
         write_command_tracking_figures(
@@ -2917,7 +2923,14 @@ def _record_stage_replays(
         replay_diagnostics = stage in (1, "hold", "recover")
         replay_camera_views = stance_camera_views(model_id) if replay_diagnostics else None
 
-        def record_pair(label: str, path: str, vecnorm: str, *, reset_seed: int | None = None) -> None:
+        def record_pair(
+            label: str,
+            path: str,
+            vecnorm: str,
+            *,
+            reset_seed: int | None = None,
+            recovery_location: str | None = None,
+        ) -> None:
             model = load_sb3_model(path, algorithm=alg_cls)
             validate_model_plant(model, plant_identity, artifact=f"{path}.zip")
             record_stage_video(
@@ -2938,6 +2951,7 @@ def _record_stage_replays(
                 plant_identity=plant_identity,
                 camera_views=replay_camera_views if reset_seed is None else None,
                 reset_seed=reset_seed,
+                recovery_location=recovery_location,
                 collect_stance_diagnostics=replay_diagnostics,
                 on_progress=on_progress,
             )
@@ -2973,10 +2987,23 @@ def _record_stage_replays(
         # These additional, single-camera examples are re-simulations and carry
         # their actual outcome, even when a borderline result changes on replay.
         if stage == "recover" and handoff is not None:
+            from ..recovery_location_probe import example_seed
+            from ..recovery_locations import LOCATIONS
             from .recovery_report import example_seeds
 
             for example in example_seeds(stage_dir, f"{handoff[1]}.zip", handoff[2]):
                 record_pair(f"selected_seed_{example}", handoff[1], handoff[2], reset_seed=example)
+            # All three diagnostic videos replay the same reset with the same selected policy.
+            matched = example_seed(stage_dir, f"{handoff[1]}.zip", handoff[2])
+            if matched is not None:
+                for location in LOCATIONS:
+                    record_pair(
+                        f"selected_location_{location}_seed_{matched}",
+                        handoff[1],
+                        handoff[2],
+                        reset_seed=matched,
+                        recovery_location=location,
+                    )
     except PlantCompatibilityError:
         raise
     except Exception as exc:

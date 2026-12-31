@@ -14,7 +14,7 @@ from functools import lru_cache
 from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import Any, Callable, Mapping, Sequence
+from typing import TYPE_CHECKING, Any, Callable, Mapping, Sequence
 
 import numpy as np
 
@@ -29,6 +29,9 @@ from .recovery_evaluation import RecoveryBinding
 from .recovery_telemetry import RecoveryTrace
 from .task_fingerprint import stage_task_fingerprint
 
+if TYPE_CHECKING:
+    from .recovery_locations import LocationPush
+
 logger = logging.getLogger(__name__)
 
 
@@ -41,12 +44,45 @@ class _ForceFrame:
     png: bytes = field(repr=False)
 
 
+@dataclass(frozen=True)
+class _LocationSample:
+    """Last integrated world point and torque, body-local lever arm, and post-step root angles."""
+
+    origin: tuple[float, float, float]
+    fields: dict[str, Any]
+
+    @classmethod
+    def capture(cls, env: Any, push: LocationPush) -> _LocationSample:
+        from .gait.stance_track import yaw_pitch_roll
+        from .heading_observation import root_quaternion
+
+        yaw, pitch, roll = np.degrees(yaw_pitch_roll(root_quaternion(env.data.qpos))[0])
+        # Copy the step's applied values now. Do not reconstruct the application
+        # point from the next pose or rely on a later successful render.
+        x, y, z = push.origin_m
+        return cls(
+            (float(x), float(y), float(z)),
+            {
+                "diagnostic_only": True,
+                "body_name": push.body_name,
+                **{f"offset_{axis}_m": float(v) for axis, v in zip("xyz", push.offset_m, strict=True)},
+                **{f"torque_{axis}_nm": float(v) for axis, v in zip("xyz", push.torque_nm, strict=True)},
+                "torque_nm": math.hypot(*push.torque_nm),
+                "root_pitch_deg": float(pitch),
+                "root_yaw_deg": float(yaw),
+                "root_roll_deg": float(roll),
+            },
+        )
+
+
 @dataclass
 class RecoveryReplay:
     trace: RecoveryTrace
     seed: int
     role: str
     identity: Mapping[str, str] = field(default_factory=dict)
+    recovery_location: str | None = None
+    location_samples: list[_LocationSample] = field(default_factory=list)
     force_arrows: dict[int, _ForceFrame] = field(default_factory=dict)
     _arrow_unavailable: bool = False
 
@@ -62,6 +98,7 @@ class RecoveryReplay:
         *,
         checkpoint_path: str | None,
         vecnorm_path: str | None,
+        recovery_location: str | None = None,
     ) -> RecoveryReplay:
         """Bind the judge to this exact task. The replay seed has its own push schedule."""
         task = stage_task_fingerprint(model_id, "recover", env_kwargs=env_kwargs)
@@ -83,7 +120,17 @@ class RecoveryReplay:
             normalization_sha256=sha256_file(vecnorm_path) if vecnorm_path else "",
         )
         role = (label or "default").removesuffix(f"_seed_{seed}")
-        return cls(trace, seed, role, {**model_id.record(), **asdict(binding)})
+        if recovery_location is not None:
+            role = role.removesuffix(f"_location_{recovery_location}")
+        return cls(trace, seed, role, {**model_id.record(), **asdict(binding)}, recovery_location=recovery_location)
+
+    def capture(self, env: Any, location_push: LocationPush | None = None) -> None:
+        """Read the same step the controller just integrated, including zero-force intervals."""
+        if self.recovery_location != (location_push.location if location_push is not None else None):
+            raise ValueError("Location diagnostics require the corresponding push controller")
+        self.trace.capture(env)
+        if location_push is not None:
+            self.location_samples.append(_LocationSample.capture(env, location_push))
 
     def capture_force_frame(self, env: Any) -> None:
         """Render a temporary world-space arrow in the current clean camera scene.
@@ -106,7 +153,8 @@ class RecoveryReplay:
             count = scene.ngeom
             if count + 2 > scene.maxgeom:
                 raise RuntimeError("Insufficient geometry slots in the MuJoCo scene")
-            origin = np.asarray(env.data.xipos[env._push_root_body], dtype=np.float64)
+            point = self.location_samples[-1].origin if self.recovery_location else env.data.xipos[env._push_root_body]
+            origin = np.asarray(point, dtype=np.float64)
             scale = float(env._camera_distance)
             length = 0.27 * scale
             # An arrow starting inside the torso can be completely hidden. The
@@ -152,6 +200,8 @@ class RecoveryReplay:
         The stance CSV numbers steps from 1. Frame and push indices start at 0.
         """
         samples = self.trace.samples
+        if self.recovery_location is not None and len(self.location_samples) != len(samples):
+            raise ValueError("Location and recovery telemetry are out of sync")
         origin = self.trace.origin
         radius = max(0.01, max(math.dist(origin, (s.x, s.y)) for s in samples))
         events = [event for event in self.trace.events() if event.delivered]
@@ -199,6 +249,8 @@ class RecoveryReplay:
             else:
                 phase = "Holding" if streak else "Returning"
             arrow = self.force_arrows.get(i)
+            location = self.location_samples[i] if self.recovery_location else None
+            point = location.origin if location else arrow.origin if arrow else None
             row = {
                 "replay_seed": self.seed,
                 "checkpoint_role": self.role,
@@ -214,9 +266,9 @@ class RecoveryReplay:
                 "force_x_n": sample.force_x_n,
                 "force_y_n": sample.force_y_n,
                 "force_arrow_rendered": arrow is not None,
-                "force_origin_x_m": arrow.origin[0] if arrow else None,
-                "force_origin_y_m": arrow.origin[1] if arrow else None,
-                "force_origin_z_m": arrow.origin[2] if arrow else None,
+                "force_origin_x_m": point[0] if point else None,
+                "force_origin_y_m": point[1] if point else None,
+                "force_origin_z_m": point[2] if point else None,
                 "arrow_start_z_m": arrow.tip[2] if arrow else None,
                 "force_tip_x_m": arrow.tip[0] if arrow else None,
                 "force_tip_y_m": arrow.tip[1] if arrow else None,
@@ -254,6 +306,8 @@ class RecoveryReplay:
                 "termination_reason": termination_reason if last else "",
                 **{key: pose.get(key) for key in contacts},
             }
+            if location is not None:
+                row.update(location=self.recovery_location, **location.fields)
             rows.append(row)
         return rows
 
@@ -400,8 +454,13 @@ def _annotate(frame: np.ndarray, row: Mapping[str, Any], timeline, replay: Recov
     }.get(row["phase"], _TEXT)
     if row["push_active"]:
         color = _FORCE
-    _text(draw, 660, 26, f"RECOVER   /   {replay.role.upper()}", _SAFE, 15, bold=True)
-    _text(draw, 660, 54, f"Replay seed {replay.seed}", _SUBTLE)
+    if replay.recovery_location:
+        location = replay.recovery_location.replace("_", " ").upper()
+        _text(draw, 660, 26, f"DIAGNOSTIC  /  {location}", _RETURN, 14, bold=True)
+        _text(draw, 660, 54, f"{replay.role.capitalize()}  /  seed {replay.seed}", _SUBTLE, 15)
+    else:
+        _text(draw, 660, 26, f"RECOVER   /   {replay.role.upper()}", _SAFE, 15, bold=True)
+        _text(draw, 660, 54, f"Replay seed {replay.seed}", _SUBTLE)
     _text(draw, 940, 54, f"{row['time_s']:.2f} s", right=True)
     draw.line((660, 76, 940, 76), fill=_TRACK)
     _text(draw, 660, 98, row["phase"], color, 20, bold=True)
@@ -467,10 +526,15 @@ def _annotate(frame: np.ndarray, row: Mapping[str, Any], timeline, replay: Recov
         )
     ):
         value = f"{row[column] * factor:.2f} / {replay.trace.safe_set[limit] * factor:.2f} {unit}"
-        y = 328 + 32 * i
+        y = 321 + 24 * i if replay.recovery_location else 328 + 32 * i
         outside = key in row["violations"]
         _text(draw, 660, y, name, _TEXT, 15)
         _text(draw, 940, y, ("!  " if outside else "") + value, _OUTSIDE if outside else _SAFE, 15, right=True)
+    if replay.recovery_location:
+        _text(draw, 660, 396, f"Pitch {row['root_pitch_deg']:+.2f}°", size=15)
+        _text(draw, 940, 396, f"Yaw {row['root_yaw_deg']:+.2f}°", size=15, right=True)
+        _text(draw, 660, 420, "Push torque", _SUBTLE, 15)
+        _text(draw, 940, 420, f"{row['torque_nm']:.3g} N·m", _FORCE if force else _TEXT, 15, right=True)
     _text(draw, 660, 443, "Floor", _SUBTLE, 15, bold=True)
     contacts = [(k.removesuffix("_floor_down").upper(), v) for k, v in row.items() if k.endswith("_floor_down")]
     for i, (limb, down) in enumerate(contacts):

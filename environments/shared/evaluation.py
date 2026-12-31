@@ -295,6 +295,7 @@ def record_stage_video(
     camera_views: Mapping[str, Mapping[str, float]] | None = None,
     collect_stance_diagnostics: bool = False,
     collect_recovery_diagnostics: bool = True,
+    recovery_location: str | None = None,
     on_progress: Callable[[], None] | None = None,
 ):
     """Record and save a video of the trained policy for a given stage.
@@ -336,6 +337,9 @@ def record_stage_video(
     These describe this illustrative rollout, independent of the gate panel.
     *reset_seed* overrides the derived replay seed for a specific example.
     *checkpoint_path* identifies the loaded archive for the sidecar's hash.
+    *recovery_location* requests a matched, diagnostic-only push location.
+    These clips need a matching label, explicit seed and verified Recover judge.
+    They never fall back to the standard push when a diagnostic fails.
 
     *model_id* names the model the replay shows (decision D-D33): it checks
     the plant against the model's current identity and names the files
@@ -355,6 +359,18 @@ def record_stage_video(
 
     Requires the ``mediapy`` package (``pip install mediapy``).
     """
+    if recovery_location is not None:
+        from .recovery_locations import LOCATIONS, LocationPush
+
+        if recovery_location not in LOCATIONS:
+            raise ValueError(f"Unknown recovery location: {recovery_location!r}")
+        if stage != "recover" or model_id is None or not collect_stance_diagnostics or not collect_recovery_diagnostics:
+            raise ValueError("Location replays require a Recover model with stance and recovery diagnostics")
+        if reset_seed is None or label != f"selected_location_{recovery_location}_seed_{reset_seed}":
+            raise ValueError("Location replay label must match the location and explicit reset seed")
+    elif label and label.startswith("selected_location_"):
+        raise ValueError("A location replay label requires an explicit recovery_location")
+
     try:
         import mediapy
     except ImportError:
@@ -431,9 +447,14 @@ def record_stage_video(
                     label,
                     checkpoint_path=checkpoint_path,
                     vecnorm_path=vecnorm_path,
+                    recovery_location=recovery_location,
                 )
             except Exception:
+                if recovery_location is not None:
+                    raise
                 logger.warning("Skipping Recover annotations. Cannot verify the replay judge.", exc_info=True)
+        location_push = LocationPush(render_env, recovery_location) if recovery_location is not None else None
+        step = location_push.step if location_push is not None else render_env.step
         control_dt = float(render_env.dt)
         fps = 1.0 / control_dt
         write_frame = resources.enter_context(_replay_writers(mediapy, video_path, fps, on_progress))
@@ -465,11 +486,13 @@ def record_stage_video(
                 from .stance_diagnostics import policy_raw_mean
 
                 raw_mean = policy_raw_mean(model, obs_input)
-            obs, reward, terminated, truncated, info = render_env.step(action)
+            obs, reward, terminated, truncated, info = step(action)
             if recovery is not None:
                 try:
-                    recovery.trace.capture(render_env)
+                    recovery.capture(render_env, location_push)
                 except Exception:
+                    if location_push is not None:
+                        raise
                     logger.warning("Skipping Recover annotations. Telemetry capture failed.", exc_info=True)
                     recovery = None
             if pad_capture is not None:
@@ -533,6 +556,8 @@ def record_stage_video(
             try:
                 recovery.publish(video_path, stance_rows, str(info.get("termination_reason") or ""), on_progress)
             except Exception:
+                if location_push is not None:
+                    raise
                 logger.warning("Recover annotations failed. The clean views remain available.", exc_info=True)
     logger.info(
         "%s / %s / %s replay: reward=%.2f | %d frames | %.1f fps",
