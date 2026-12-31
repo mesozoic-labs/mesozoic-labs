@@ -513,6 +513,37 @@ Pinning limits which Batch checkpoints are downloaded. To count sibling
 seeds, full runs also fetch small Batch records and each available Colab ZIP
 for this species. Import only the exports you need.
 
+## Run a task on archived runs
+
+A task studies published runs without training. Add `deploy/batch/tasks/NAME.py` and it can be launched by name, with no
+change to the launcher. `hold_heading` judges Hold policies on chosen resets, and `hold_recovery` compares them with a
+zero-torque body under matched pushes.
+
+A task implements `run(request)` and ends with `main(run, __doc__)`. Before it starts, the launcher checks each input
+against its publication manifest.
+
+| Request | Meaning |
+| --- | --- |
+| `request.runs` | Input runs, each with `run_id`, `seed` and the local `path` of its files, without periodic checkpoints |
+| `request.settings(scale=1.0)` | Parameters merged over your defaults. An unknown name is refused |
+| `request.check` | Validate the settings and model, then return. There are no inputs and no network |
+| `request.write(rows)` | One `(passed, metrics)` row per seed. Metrics are numbers. Use `None` when there is no verdict |
+| `request.output` | Folder for any other files. All of it is saved with the results |
+
+The launcher gives every process one math thread, so use a process pool for parallel work. A task must not use Cloud
+Storage or change its inputs. A failed verdict is a normal result, so exit nonzero only when the
+task itself could not run. Try one on a downloaded run with a request file.
+
+```sh
+python -m deploy.batch.tasks.hold_heading request.json
+```
+
+```json
+{"species": "triceratops_horridus", "behavior": "hold", "seeds": [42],
+ "parameters": {"scale": 0.25, "reset_start": 7042},
+ "runs": [{"run_id": "RUN_ID", "seed": 42, "path": "logs/RUN_ID"}], "output": "task-output"}
+```
+
 ## Test interrupted job recovery before scaling
 
 For offline checks use a Python 3.12 training environment with

@@ -219,6 +219,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   videos only, use `run --no-replay-dashboard` or clear `REPLAY_DASHBOARD`
   in the SB3 notebook.
 
+- Archived runs can be studied on Google Batch with [named tasks](deploy/batch/README.md#run-a-task-on-archived-runs).
+  `hold_heading` judges Hold policies on chosen resets and command scales. `hold_recovery` compares them with a
+  zero-torque body under matched pushes. A new script in `deploy/batch/tasks/` needs no launcher change.
+
 - [Hugging Face releases](docs/MODEL_HUB.md) for certified PPO and SAC runs.
   Publish one or more training seeds, load a pinned policy with its normalization
   statistics, or restore its required parents for the next behavior.
