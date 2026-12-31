@@ -20,7 +20,8 @@ _METRICS = {
 _FLAGS = ("success", "survived", "stop_exposed", "turn_exposed")
 
 
-def _paired_change(baseline: set[int], passed: set[int], n: int) -> dict[str, Any]:
+def paired_change(baseline: set[int], passed: set[int], n: int) -> dict[str, Any]:
+    """Resample complete reset pairs. Repeated timesteps within a start are never independent draws."""
     lost = sorted(baseline - passed)
     rescued = sorted(passed - baseline)
     # Each resampled pair contributes -1, +1 or 0. Drawing the three counts
@@ -65,7 +66,7 @@ def summarize(rows: list[dict[str, Any]], seeds: list[int], conditions: list[str
     expected = set(seeds)
     if not seeds or len(expected) != len(seeds):
         raise ValueError("Expected distinct reset seeds")
-    if "baseline" not in conditions or len(conditions) < 2 or len(set(conditions)) != len(conditions):
+    if "baseline" not in conditions or len(set(conditions)) != len(conditions):
         raise ValueError("Expected a baseline and distinct stress conditions")
     panels: dict[str, dict[int, dict[str, Any]]] = {name: {} for name in conditions}
     for row in rows:
@@ -111,15 +112,18 @@ def summarize(rows: list[dict[str, Any]], seeds: list[int], conditions: list[str
                 for key, values in measured.items()
             },
             "max_1s_load_ratio": max(loads, default=None),
+            "max_1s_rms_nm": max(
+                (row["peak_1s_rms_nm"] for row in panel.values() if row.get("peak_1s_rms_nm") is not None), default=None
+            ),
             "over_rating_episodes": len(over),
             "over_rating_seeds": over,
             "over_rating_drive_counts": dict(sorted(over_drives.items())),
         }
         if name != "baseline":
-            records[name].update(_paired_change(baseline, passed, n))
+            records[name].update(paired_change(baseline, passed, n))
 
     stresses = [name for name in conditions if name != "baseline"]
-    lowest = min(records[name]["successes"] for name in stresses)
+    lowest = min((records[name]["successes"] for name in stresses), default=None)
     return {
         "diagnostic_only": True,
         "episodes": len(rows),
@@ -137,6 +141,10 @@ def _condition_label(change: dict[str, float]) -> str:
         return f"Delay {change['delay_ms']:g} ms"
     if "payload_kg" in change:
         return f"Payload {change['payload_kg']:g} kg"
+    if "mass_scale" in change:
+        return f"Mass and inertia × {change['mass_scale']:g}"
+    if "joint_zero_deg" in change:
+        return f"Joint zero ±{change['joint_zero_deg']:g}°"
     return "Baseline"
 
 
@@ -146,16 +154,21 @@ def render_summary(summary: dict[str, Any], manifest: dict[str, Any]) -> str:
     conditions = manifest["suite"]["conditions"]
     labels = {name: _condition_label(conditions[name]) for name in records}
     evaluation = manifest["evaluation"]
-    low, high = evaluation["randomize_friction"]
-    delay_ms = 1000 * evaluation["actuation_delay_eval_s"]
+    baseline = "Baseline uses the model’s ordinary evaluation settings."
+    if evaluation.get("randomize_friction") and evaluation.get("actuation_delay_eval_s") is not None:
+        low, high = evaluation["randomize_friction"]
+        delay_ms = 1000 * evaluation["actuation_delay_eval_s"]
+        baseline = f"Baseline friction ranges from {low:g} to {high:g}, actuation delay is {delay_ms:g} ms and there is no added payload."
+    if manifest["controller"] == "zero":
+        baseline += " Zero action is a control for the simulator. It does not measure a trained policy."
+    robot = manifest.get("embodiment", "robot") == "robot"
     lines = [
-        "# Triceratops robot · Follow Direction robustness",
+        f"# {manifest.get('display_name', 'Land model')} · Follow Direction robustness",
         "",
         f"Simulation diagnostic only · {manifest['controller']} · {manifest['panel']} panel · "
         f"{n} paired reset{'s' if n != 1 else ''} · {summary['episodes']} episodes · {manifest['runtime_s']:.1f} s wall time",
         "",
-        f"Baseline friction ranges from {low:g} to {high:g}, actuation delay is {delay_ms:g} ms "
-        "and there is no added payload. Each comparison changes one setting on the same resets.",
+        baseline,
         "",
         "| Condition | Success | Survival | Lost | Rescued | Change (pp) | 95% interval (pp) |",
         "|---|---:|---:|---:|---:|---:|---:|",
@@ -174,7 +187,9 @@ def render_summary(summary: dict[str, Any], manifest: dict[str, Any]) -> str:
     lines.extend(
         [
             "",
-            f"Lowest success among stress conditions — {', '.join(labels[key] for key in summary['worst_conditions'])}.",
+            f"Lowest success among stress conditions — {', '.join(labels[key] for key in summary['worst_conditions'])}."
+            if summary["worst_conditions"]
+            else "Baseline only. Additional stresses are disabled.",
             "",
             "Change is the success difference from baseline in percentage points. Lost and rescued count "
             "baseline successes that failed and baseline failures that succeeded. Intervals use "
@@ -183,8 +198,9 @@ def render_summary(summary: dict[str, Any], manifest: dict[str, Any]) -> str:
             "",
             "## Exposure and motion",
             "",
-            "| Condition | Stops | Turns | Restarts settled | Tracking | Slip (mm/s) | Alternation | Peak load | Over rating |",
-            "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
+            "| Condition | Stops | Turns | Restarts settled | Tracking | Slip (mm/s) | Alternation |"
+            + (" Peak torque (N·m) | Peak load | Over rating |" if robot else ""),
+            "|---|---:|---:|---:|---:|---:|---:|" + ("---:|---:|---:|" if robot else ""),
         ]
     )
     for name, record in records.items():
@@ -195,19 +211,31 @@ def render_summary(summary: dict[str, Any], manifest: dict[str, Any]) -> str:
             values.append("—" if value is None else format(value * factor, spec))
         measured = metrics["peak_1s_load_ratio"]["measured"]
         over = f"{record['over_rating_episodes']}/{measured}" if measured else "—"
+        if robot:
+            torque = record["max_1s_rms_nm"]
+            values.insert(-1, "—" if torque is None else f"{torque:.3f}")
+            values.append(over)
+        else:
+            values.pop()
         restarts = record["observed_restarts"]
         settled = f"{record['settled_restarts']}/{restarts}" if restarts else "—"
         lines.append(
             f"| {labels[name]} | {record['stop_episodes']}/{n} | {record['turn_episodes']}/{n} | "
-            f"{settled} | {' | '.join(values)} | {over} |"
+            f"{settled} | {' | '.join(values)} |"
         )
     lines.extend(
         [
             "",
             "Stops and turns count exposed episodes. Restarts count observed, eligible starts after a stop. "
             "Tracking, stance slip and minimum pair alternation are "
-            "episode means over measured values. Peak load is the largest one-second RMS drive load relative "
-            "to its provisional continuous rating. Over rating counts measured episodes above 1.0.",
+            "episode means over measured values."
+            + (
+                " Peak torque is the largest one-second RMS drive torque. Peak load is the highest ratio "
+                "to a provisional continuous rating. Over rating counts measured episodes above 1.0. "
+                "A dash indicates no complete window or no applicable rating."
+                if robot
+                else ""
+            ),
             "",
             "## Failures and replay seeds",
             "",

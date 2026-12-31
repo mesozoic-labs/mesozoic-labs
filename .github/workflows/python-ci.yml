@@ -520,6 +520,7 @@ jobs:
             environments/shared/tests/test_report_script_vecnorm.py \
             environments/shared/tests/test_resume_load_path.py \
             environments/shared/tests/test_resume_record_integrity.py \
+            environments/shared/tests/test_robustness_marine.py \
             environments/shared/tests/test_robustness_policy.py \
             environments/shared/tests/test_run_diagnostics_comparison.py \
             environments/shared/tests/test_run_exclusions.py \

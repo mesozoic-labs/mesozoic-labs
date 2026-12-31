@@ -1,9 +1,10 @@
-"""Validate the Triceratops Follow diagnostic and plan its requests without stepping a policy."""
+"""Validate a paired Follow diagnostic and plan its requests without stepping a policy."""
 
 from __future__ import annotations
 
 import math
 import tomllib
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
@@ -25,9 +26,16 @@ from ..curriculum.command_tracking_gate import (
 from ..direction_commands import DirectionCommandController
 from ..gait.locomotion_metrics import GAIT_MEASUREMENT
 from ..model_id import ModelId
+from ..paths import REPOSITORY_ROOT
 from ..seed_plan import RECOVERY_REFERENCE_SEEDS
+from ..species_names import model_entry, model_ids
+from ..species_registry import env_class
+from ..swimmer_config import FIN
+from ..swimmer_config import SPECIES as SWIMMERS
 
 SUITE_SCHEMA = "mesozoic.robustness-suite/v1"
+PROFILE_SCHEMA = "mesozoic.robustness-suite/v2"
+DEFAULT_PROFILES = REPOSITORY_ROOT / "configs" / "robustness_follow_v2.toml"
 _MODEL = ModelId("triceratops_horridus", "robot")
 _UNITS = {"friction": "absolute sliding coefficient", "delay_ms": "ms", "payload_kg": "kg"}
 _FIELDS = {"low_friction": "friction", "slow_servo": "delay_ms", "payload": "payload_kg"}
@@ -81,7 +89,7 @@ def _panels(value: Any) -> dict[str, list[int]]:
     return panels
 
 
-def _conditions(value: Any) -> dict[str, dict[str, float]]:
+def _conditions(value: Any, fields: dict[str, str] = _FIELDS) -> dict[str, dict[str, float]]:
     if not isinstance(value, dict) or value.get("baseline") != {} or len(value) < 2:
         raise ValueError("conditions need an empty baseline and at least one stress")
     conditions: dict[str, dict[str, float]] = {}
@@ -89,14 +97,14 @@ def _conditions(value: Any) -> dict[str, dict[str, float]]:
         if name == "baseline":
             conditions[name] = {}
             continue
-        if name not in _FIELDS:
+        if name not in fields:
             raise ValueError(f"unsupported robustness condition {name!r}")
-        field = _FIELDS[name]
+        field = fields[name]
         number = _table(change, name, {field})[field]
         if type(number) not in (int, float) or not math.isfinite(number) or number < 0:
             raise ValueError(f"{field} must be a finite nonnegative number")
-        if field == "friction" and number == 0:
-            raise ValueError("friction must be positive")
+        if field in ("friction", "mass_scale") and number == 0:
+            raise ValueError(f"{field} must be positive")
         conditions[name] = {field: float(number)}
     return conditions
 
@@ -145,12 +153,16 @@ def plan_panel(suite: Suite, panel: str, config: dict[str, Any]) -> tuple[Comman
     ):
         raise ValueError("suite needs a live Follow command stage")
 
-    steps = env["max_episode_steps"]
-    dt = env["timestep"] * env["frame_skip"]
+    # Several species get their timestep from the MJCF and frame skip from
+    # the constructor. Use the actual environment clock, never another species' defaults.
+    with env_class(suite.model_id)(**env) as instance:
+        steps = instance.max_episode_steps
+        timestep, skip = float(instance.model.opt.timestep), instance.frame_skip
+        dt = instance.dt
     if "slow_servo" in suite.conditions:
         seconds = suite.conditions["slow_servo"]["delay_ms"] / 1000
         validate_actuation_delay(
-            env["actuation_delay_range_s"], seconds, env["timestep"], episode_steps=steps * env["frame_skip"]
+            env.get("actuation_delay_range_s") or (seconds, seconds), seconds, timestep, episode_steps=steps * skip
         )
 
     # Change the planner's count only. The judge always reads the original stage thresholds.
@@ -179,3 +191,103 @@ def plan_panel(suite: Suite, panel: str, config: dict[str, Any]) -> tuple[Comman
         if count < minimum:
             raise ValueError(f"insufficient planned {key} in {panel}: {count} < {minimum}")
     return plan, exposure
+
+
+def available_models() -> tuple[ModelId, ...]:
+    """The land manifest plus the experimental open-water examples."""
+    return (*model_ids(), *(ModelId(species, "anatomical") for species in SWIMMERS))
+
+
+def _profile(model: ModelId) -> str:
+    if model not in available_models():
+        raise ValueError(f"Unknown robustness model {model}")
+    return "marine" if model.species in SWIMMERS else model.embodiment
+
+
+def condition_fields(model: ModelId) -> dict[str, str]:
+    """The interventions that can be applied and measured on this particular model."""
+    if _profile(model) == "marine":
+        marine = {"net_weight": "weight", "hull_drag": "hull", "arm_drag": "arms"}
+        if model.species == FIN:
+            marine["fin_drag"] = "fins"
+        return marine
+    if model == _MODEL:
+        return {**_FIELDS, **{f"joint_zero_{size}": "joint_zero_deg" for size in ("small", "medium", "large")}}
+    fields = {"low_friction": "friction", "heavier": "mass_scale"}
+    if model.embodiment == "robot":
+        fields["slow_servo"] = "delay_ms"
+    return fields
+
+
+def select_conditions(suite: Suite, *, baseline_only: bool = False, conditions: Sequence[str] = ()) -> Suite:
+    """Keep the baseline and the requested one-factor trials, including in the protocol hash."""
+    if len(set(conditions)) != len(conditions) or "baseline" in conditions:
+        raise ValueError("Choose distinct stress conditions. The baseline is automatic")
+    if conditions and baseline_only:
+        raise ValueError("Cannot request stresses with baseline-only evaluation")
+    if missing := set(conditions).difference(suite.conditions):
+        raise ValueError(f"Unavailable conditions for {suite.model_id}: {sorted(missing)}")
+    selected = {
+        key: change
+        for key, change in suite.conditions.items()
+        if key == "baseline" or (not baseline_only and (not conditions or key in conditions))
+    }
+    raw = dict(suite.raw, conditions=selected)
+    if raw["schema"] == PROFILE_SCHEMA:
+        raw["enabled"] = len(selected) > 1
+        raw["units"] = {f: raw["units"][f] for change in selected.values() for f in change}
+    return replace(suite, conditions=selected, raw=raw)
+
+
+def suite_for(
+    model_id: ModelId, path: Path = DEFAULT_PROFILES, *, baseline_only: bool = False, conditions: Sequence[str] = ()
+) -> Suite:
+    """Resolve only the selected model's inputs into a self-contained recorded protocol."""
+    profile = _profile(model_id)
+    with path.open("rb") as stream:
+        settings = tomllib.load(stream)
+    settings.setdefault("overrides", {})
+    _table(settings, "profiles file", {"schema", "enabled", "panels", "profiles", "overrides"})
+    if settings["schema"] != PROFILE_SCHEMA or type(settings["enabled"]) is not bool:
+        raise ValueError(f"Expected {PROFILE_SCHEMA} and a boolean enabled flag")
+    profiles = _table(settings["profiles"], "profiles", {"anatomical", "robot", "marine"})
+    overrides: dict[ModelId, Any] = {}
+    if not isinstance(settings["overrides"], dict):
+        raise ValueError("Expected a table of model overrides")
+    for species, bodies in settings["overrides"].items():
+        if not isinstance(bodies, dict):
+            raise ValueError(f"Invalid overrides for {species}")
+        for embodiment, changes in bodies.items():
+            model = ModelId(species, embodiment)
+            _profile(model)
+            overrides[model] = changes
+    changes = overrides.get(model_id, profiles[profile])
+    if not isinstance(changes, dict) or "baseline" in changes:
+        raise ValueError("The baseline is automatic. Supply only single-factor stresses")
+    trials = _conditions({"baseline": {}, **changes}, condition_fields(model_id))
+    units = {**_UNITS, "mass_scale": "mass and inertia multiplier", "joint_zero_deg": "degrees"}
+    aquatic = profile == "marine"
+    scoring = (
+        {"protocol": "swimmer"}
+        if aquatic
+        else {
+            "gate_kind": COMMAND_TRACKING_GATE_KIND,
+            "protocol": COMMAND_PANEL_PROTOCOL,
+            "gait_measurement": GAIT_MEASUREMENT,
+            "min_stop_episodes": 5,
+            "min_turn_episodes": 5,
+        }
+    )
+    raw = {
+        "schema": PROFILE_SCHEMA,
+        **model_id.record(),
+        "stage": "follow_direction",
+        "profile": profile,
+        "gait": ("fin" if model_id.species == FIN else "jet") if aquatic else model_entry(model_id)["gait"],
+        "controllers": ["zero", "checkpoint"] + (["guide"] if model_id == _MODEL else []),
+        "panels": settings["panels"],
+        "scoring": scoring,
+        "units": {field: units.get(field, "multiplier") for trial in trials.values() for field in trial},
+    }
+    suite = Suite(model_id, "follow_direction", _panels(settings["panels"]), trials, raw)
+    return select_conditions(suite, baseline_only=baseline_only or not settings["enabled"], conditions=conditions)

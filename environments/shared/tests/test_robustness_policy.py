@@ -22,10 +22,11 @@ from environments.shared.plant_contract import attach_plant_identity, current_pl
 from environments.shared.reporting.handoff_choice import _pair_record, _record_choice
 from environments.shared.reporting.robustness import run_suite
 from environments.shared.reporting.robustness_policy import load_policy
+from environments.shared.reporting.robustness_suite import suite_for
 from environments.shared.result_bundle import write_gate_verdict
 from environments.shared.run_layout import ARTIFACT_LAYOUT, ARTIFACT_LAYOUT_KEY, StageLayout
-from environments.shared.scripts.robustness_report import DEFAULT_SUITE
 from environments.shared.seed_plan import curriculum_seed_roles
+from environments.shared.species_names import model_ids
 from environments.shared.species_registry import env_class
 from environments.shared.stage_manifest import load_stage_manifest, stage_dirname
 from environments.shared.task_fingerprint import (
@@ -40,13 +41,11 @@ MODEL = ModelId("triceratops_horridus", "robot")
 STAGE = "follow_direction"
 
 
-@pytest.fixture(scope="module")
-def source(tmp_path_factory):
+def _write_handoff(root: Path, model_id: ModelId):
     pytest.importorskip("stable_baselines3")
     from stable_baselines3 import PPO
     from stable_baselines3.common.vec_env import DummyVecEnv, VecNormalize
 
-    root = tmp_path_factory.mktemp("follow")
     provenance = {
         ARTIFACT_LAYOUT_KEY: ARTIFACT_LAYOUT,
         "training_seed": 42,
@@ -54,13 +53,13 @@ def source(tmp_path_factory):
         "seed_roles": curriculum_seed_roles(42),
     }
     (root / "provenance.json").write_text(json.dumps(provenance))
-    identity = current_plant_identity(MODEL)
-    cls = env_class(MODEL)
+    identity = current_plant_identity(model_id)
+    cls = env_class(model_id)
     previous = parent = None
-    for entry in load_stage_manifest(MODEL).chain_for(STAGE):
-        config = load_stage_config(MODEL, entry.reference)
-        task = stage_task_fingerprint(MODEL, entry.reference, stage_config=config, plant_identity=identity)
-        stage = root / "stages" / stage_dirname(MODEL, entry.id)
+    for entry in load_stage_manifest(model_id).chain_for(STAGE):
+        config = load_stage_config(model_id, entry.reference)
+        task = stage_task_fingerprint(model_id, entry.reference, stage_config=config, plant_identity=identity)
+        stage = root / "stages" / stage_dirname(model_id, entry.id)
         models = StageLayout(stage).checkpoints
         models.mkdir(parents=True)
         save_stage_config(
@@ -70,7 +69,7 @@ def source(tmp_path_factory):
             "ppo",
             {"seed": 42, "n_envs": 4},
             cls,
-            model_id=MODEL,
+            model_id=model_id,
             plant_identity=identity,
             task_fingerprint=task,
             load_path=str(previous) if previous else None,
@@ -86,7 +85,7 @@ def source(tmp_path_factory):
         gate = gate_config_view(config["curriculum_kwargs"])
         write_gate_verdict(
             stage,
-            model_id=MODEL,
+            model_id=model_id,
             stage=entry.reference,
             stage_id=entry.id,
             gate_kind=gate["gate_kind"],
@@ -110,7 +109,9 @@ def source(tmp_path_factory):
         for artifact in (policy, norm):
             attach_plant_identity(artifact, identity)
         attach_task_fingerprint(policy, task)
-        attach_task_lineage(policy, validate_recorded_task(parent, task, mode="initialize_next_stage"))
+        lineage = validate_recorded_task(parent, task, mode="initialize_next_stage")
+        assert lineage is not None
+        attach_task_lineage(policy, lineage)
         policy.save(checkpoint)
         norm.save(str(stats))
     finally:
@@ -122,7 +123,7 @@ def source(tmp_path_factory):
     winner = {"name": checkpoint.stem, **_pair_record(str(checkpoint), str(stats))}
     _record_choice(
         models,
-        model_id=MODEL,
+        model_id=model_id,
         stage=STAGE,
         stage_config=config,
         kind=config["curriculum_kwargs"]["gate_kind"],
@@ -136,7 +137,7 @@ def source(tmp_path_factory):
     )
     write_gate_verdict(
         stage,
-        model_id=MODEL,
+        model_id=model_id,
         stage=STAGE,
         stage_id=STAGE,
         gate_kind=config["curriculum_kwargs"]["gate_kind"],
@@ -152,19 +153,29 @@ def source(tmp_path_factory):
     return stage, sample, expected
 
 
-def _load(stage, seed=91000):
-    return load_policy(stage, MODEL, STAGE, load_stage_config(MODEL, STAGE), current_plant_identity(MODEL), {seed})
+@pytest.fixture(scope="module")
+def source(tmp_path_factory):
+    return _write_handoff(tmp_path_factory.mktemp("follow"), MODEL)
 
 
-def test_deterministic_frozen_policy_is_read_only(source):
-    stage, sample, expected = source
+def _load(stage, seed=91000, model_id=MODEL):
+    return load_policy(
+        stage, model_id, STAGE, load_stage_config(model_id, STAGE), current_plant_identity(model_id), {seed}
+    )
+
+
+@pytest.mark.parametrize("model_id", model_ids(), ids=str)
+def test_deterministic_frozen_policy_is_read_only(source, tmp_path, model_id):
+    stage, sample, expected = source if model_id == MODEL else _write_handoff(tmp_path, model_id)
 
     def hashes():
-        return {p: sha256_file(p) for p in stage.rglob("*") if p.is_file()}
+        return {p: sha256_file(p) for p in stage.parents[1].rglob("*") if p.is_file()}
 
     before = hashes()
-    dry = run_suite(DEFAULT_SUITE, controller="checkpoint", panel="development", stage_dir=stage, dry_run=True)
-    predict, metadata = _load(stage)
+    dry = run_suite(suite_for(model_id), controller="checkpoint", panel="development", stage_dir=stage, dry_run=True)
+    predict, metadata = _load(stage, model_id=model_id)
+    assert model_id.matches(dry)
+    assert dry["task_sha256"] == metadata["task_sha256"]
     assert dry["source"] == metadata
     assert metadata["training_seed"] == 42
     assert metadata["normalization_sha256"] == sha256_file(stage / "checkpoints/best_model_vecnorm.pkl")
@@ -175,7 +186,15 @@ def test_deterministic_frozen_policy_is_read_only(source):
     assert hashes() == before
 
 
-@pytest.mark.parametrize("seed", [42, 45, 1042, 2042, 3042])
+@pytest.mark.parametrize(
+    "other", [ModelId("triceratops_horridus", "anatomical"), ModelId("compsognathus_longipes", "robot")], ids=str
+)
+def test_checkpoint_cannot_cross_embodiments_or_species(source, other):
+    with pytest.raises(ValueError, match="another model"):
+        run_suite(suite_for(other), controller="checkpoint", panel="development", stage_dir=source[0], dry_run=True)
+
+
+@pytest.mark.parametrize("seed", [42, 45, 1042, 2042, 3042, 3043])
 def test_policy_panel_excludes_every_run_role(source, seed):
     with pytest.raises(ValueError, match="overlap"):
         _load(source[0], seed)
