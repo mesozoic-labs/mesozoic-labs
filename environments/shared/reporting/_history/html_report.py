@@ -9,6 +9,7 @@ import re
 from itertools import groupby
 from typing import Any, Mapping, Sequence
 
+from ..domain_randomization import DRAW_KEYS, parameter_label, setting_text
 from .ledgers import (
     _lr_label,
     _lr_prefixes,
@@ -43,6 +44,8 @@ h1 { font-size:24px; margin:0 0 4px; } h2 { font-size:18px; margin:32px 0 8px; }
 p, li { color:var(--ink2); max-width:80ch; }
 .sub { color:var(--ink2); margin:0 0 16px; }
 .scroll { overflow-x:auto; }
+.setting { display:inline-block; max-width:38ch; white-space:normal; overflow-wrap:anywhere; }
+.histogram { display:block; fill:var(--accent); border-bottom:1px solid var(--line); }
 table { border-collapse:collapse; font-size:13px; font-variant-numeric:tabular-nums; }
 th, td { text-align:right; padding:4px 8px; border-bottom:1px solid var(--line); white-space:nowrap; }
 th:first-child, td:first-child { text-align:left; }
@@ -109,6 +112,77 @@ _BODY_HEADERS: tuple[tuple[str, str], ...] = (
     ("tail_tip_chord_mean_deg", "tail chord deg"),
     ("legs_work_abs_j", "legs work J"),
 )
+
+
+def _draw_histogram(histogram: Mapping[str, Any] | None) -> str:
+    """Scale each row independently and expose the counts without requiring a pointer."""
+    if not histogram or not histogram.get("counts"):
+        return "–"
+    counts = histogram["counts"]
+    peak = max(counts)
+    if not peak:
+        return "0 in range"
+    low, high = histogram["low"], histogram["high"]
+    step = (high - low) / len(counts)
+    label = f"Draw counts from {low:g} to {high:g} · " + ", ".join(map(str, counts))
+    bars = []
+    for i, count in enumerate(counts):
+        height = round(24 * count / peak, 2)
+        bars.append(
+            f'<rect x="{10 * i + 1}" y="{24 - height:g}" width="8" height="{height:g}">'
+            f"<title>{low + i * step:g} to {low + (i + 1) * step:g} · {count:,} "
+            f"{'draw' if count == 1 else 'draws'}</title></rect>"
+        )
+    return (
+        f'<svg class="histogram" role="img" aria-label="{html.escape(label)}" '
+        f'width="{10 * len(counts)}" height="25">{"".join(bars)}</svg>'
+    )
+
+
+def _domain_randomization_table(run: Mapping[str, Any]) -> str:
+    """Keep the declared ranges, logged draws and comparison with the parent stage together."""
+    block = run.get("domain_randomization") or {}
+    stage = f" · {_fmt(run['stage_name'])}" if run.get("stage_name") else ""
+    status = str(block.get("status", "unknown")).capitalize()
+    parts = [f"<h3>{_fmt(run['label'])}{stage} · {_fmt(status)}</h3>"]
+    episodes = block.get("episodes")
+    if episodes:
+        coverage = f"Draws recorded in {_fmt(block.get('sampled_episodes'))} of {_fmt(episodes)} training episodes."
+    else:
+        coverage = "No training draw records available."
+    source = block.get("source")
+    if source in ("domain_randomization", "reward_weights"):
+        source = f"stage_config.json → {source}"
+    parts.append(f"<p>{coverage}" + (f" Source · <code>{_fmt(source)}</code>" if source else "") + "</p>")
+    parts.extend(f'<p class="alarm">{_fmt(warning)}</p>' for warning in block.get("warnings", []))
+    configured = block.get("configured", {})
+    observed = {DRAW_KEYS.get(key, key): stats for key, stats in block.get("observed", {}).items()}
+    changes = block.get("changes")
+    previous = block.get("previous_stage")
+    if previous:
+        note = "Arrows show changes from" if changes else "Settings unchanged from"
+        if changes is None:
+            note = "Comparison unavailable for"
+        parts.append(f"<p>{note} {_fmt(previous)}.</p>")
+    rows = []
+    for key in dict.fromkeys([*configured, *observed, *(changes or {})]):
+        stats = observed.get(key, {})
+        value = setting_text(key, configured.get(key))
+        if changes and key in changes:
+            value = f"{setting_text(key, changes[key]['before'])} → {setting_text(key, changes[key]['after'])}"
+        rows.append(
+            [
+                f'<span title="{html.escape(key)}">{_fmt(parameter_label(key))}</span>',
+                f'<span class="setting">{html.escape(value)}</span>',
+                *(_fmt(stats.get(stat), 5) for stat in ("min", "mean", "std", "max", "count", "episodes")),
+                _draw_histogram(stats.get("histogram")),
+            ]
+        )
+    if rows:
+        parts.append(
+            _table(["Parameter", "Configured", "Min", "Mean", "SD", "Max", "Draws", "Episodes", "Distribution"], rows)
+        )
+    return "".join(parts)
 
 
 def _normalization_table(run: Mapping[str, Any]) -> str:
@@ -374,7 +448,9 @@ def render_html(document: Mapping[str, Any], pages: Sequence[Page], *, json_name
         + ". "
         f"Report only: nothing reads this page back. Generated {html.escape(document['generated_at'])}; the numbers "
         f"are in <code>{html.escape(json_name)}</code> ({html.escape(SCHEMA)}).</p>",
-        "<nav>" + "".join(f'<a href="#{p.name}">{html.escape(p.title)}</a>' for p in pages) + "</nav>",
+        '<nav><a href="#domain-randomization">Domain randomization</a>'
+        + "".join(f'<a href="#{p.name}">{html.escape(p.title)}</a>' for p in pages)
+        + "</nav>",
         "<h2>Runs</h2>",
     ]
     rows = []
@@ -395,6 +471,7 @@ def render_html(document: Mapping[str, Any], pages: Sequence[Page], *, json_name
                 _fmt(run.get("settle_steps")),
                 _fmt(run.get("seed")),
                 html.escape(str(run.get("status") or "unknown")),
+                _fmt((run.get("domain_randomization") or {}).get("status", "unknown")),
                 _fmt((run["evaluations"].get("timesteps") or [None])[-1]),
                 _fmt(run.get("final_step")),
                 html.escape(", ".join(str(n) for n in run.get("episodes_per_evaluation") or []) or "–"),
@@ -423,6 +500,7 @@ def render_html(document: Mapping[str, Any], pages: Sequence[Page], *, json_name
                 "window start (step)",
                 "seed",
                 "status",
+                "domain randomization",
                 "last evaluation",
                 "final",
                 "episodes per evaluation",
@@ -442,6 +520,24 @@ def render_html(document: Mapping[str, Any], pages: Sequence[Page], *, json_name
         )
         + f". Marked checkpoints (J): {', '.join(f'{s:,}' for s in document['marks']['resolved']) or 'none'}.</p>"
     )
+    parts.append(
+        '<h2 id="domain-randomization">Domain randomization</h2>'
+        "<p>Observed values pool draws from <code>train_episodes.csv</code> across bodies and actuators for each parameter. "
+        "Delays are in seconds. Observation noise shows configured standard deviations only. "
+        "A dash means no value was recorded. Unknown status means the available records cannot establish "
+        "whether randomization was enabled.</p>"
+    )
+    if any(
+        sample.get("histogram")
+        for run in runs
+        for sample in (run.get("domain_randomization") or {}).get("observed", {}).values()
+    ):
+        parts.append(
+            "<p>Bars count draws in equal intervals from the low to the high setting. "
+            "Each row scales to its tallest bar. Draws outside the range count in the statistics but "
+            "are excluded from the bars. Hover over a bar to see its interval and count.</p>"
+        )
+    parts.extend(_domain_randomization_table(run) for run in runs)
     parts.append("<h2>At the marked, best and last checkpoints</h2>")
     parts.append(
         "<p>Counts come from the in-training screen at the exact step shown. These describe the policy "

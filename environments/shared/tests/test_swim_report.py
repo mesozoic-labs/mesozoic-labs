@@ -142,6 +142,7 @@ def test_swimmer_report_preserves_commands_and_excludes_incomplete_intervals(tmp
     monkeypatch.setattr(swim_report, "_save", capture)
     monkeypatch.setattr(report_plot, "_save", capture)
     result = swim_report.build_report(tmp_path)
+    assert result["domain_randomization"]["status"] == "unknown"
     assert result["screen_only"] and result["selected"]["total_decisions"] == 512
     assert result["selected"]["passed_both"] == 0 and result["selected"]["paired_disagreements"] == 1
     assert result["checkpoints"][-1]["physics_failures"] == 1

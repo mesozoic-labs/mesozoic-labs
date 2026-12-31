@@ -10,8 +10,9 @@ from pathlib import Path
 from statistics import fmean
 
 from environments.shared.action_statistics import OSCILLATION_FIELDS
-from environments.shared.file_io import atomic_write_csv, atomic_write_json, atomic_write_text
+from environments.shared.file_io import atomic_write_csv, atomic_write_json, atomic_write_text, read_json_object
 from environments.shared.hold_timing import SWIM_TIMESTEPS_MS
+from environments.shared.randomization_record import training_randomization
 from examples.nanaimoteuthis_haggarti.report_plot import _COLORS, _INK, _history, _save, plot_learning
 
 from .swim_saturation import control_summary, episode_saturation, saturation_block
@@ -521,6 +522,19 @@ def write_summary(roots: list[Path], output: Path, summary: dict, markdown: str)
     """Use the same control and diagnostic sections for both swimmers."""
     from .swim_endurance import endurance_line
 
+    # Do not apply one run's settings to a mixed comparison or an older screen.
+    settings = read_json_object(roots[0] / "settings.json") if len(roots) == 1 else None
+    fixed = training_randomization({})
+    if (
+        settings
+        and all(settings.get(k) == summary.get(k) for k in ("species", "behavior"))
+        and settings.get("domain_randomization") == fixed
+    ):
+        summary["domain_randomization"] = fixed
+    else:
+        summary["domain_randomization"] = {"status": "unknown", "configured": {}}
+    status = summary["domain_randomization"]["status"]
+    markdown += f"\n## Domain randomization\n\nTraining physics · {status}. Reset poses and commands are separate.\n"
     if block := saturation_block(summary):
         markdown += "\n## Actuator saturation\n\n```\n" + block + "\n```\n"
     atomic_write_text(output / "summary.md", markdown + endurance_line(roots, summary))

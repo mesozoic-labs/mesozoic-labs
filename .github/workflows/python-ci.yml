@@ -500,6 +500,7 @@ jobs:
             environments/shared/tests/test_handoff_choice_training.py \
             environments/shared/tests/test_recovery_calibration.py \
             environments/shared/tests/test_diagnostics.py \
+            environments/shared/tests/test_domain_randomization_ledger.py \
             environments/shared/tests/test_drive_write_hygiene.py \
             environments/shared/tests/test_episode_trace.py \
             environments/shared/tests/test_eval_diagnostics.py \

@@ -133,6 +133,10 @@ replays matched commands for every land model and both swimmers. Run
 the controllers and stresses for each model. Use `--baseline-only` to turn
 off added stresses. The evaluator leaves training and certification unchanged.
 
+To see what varied during training, open [Domain randomization](docs/TRAINING_ARTIFACT_PRESENTATION.md#domain-randomization)
+in the training history report. It shows the saved ranges, measured distributions
+and changes from the parent stage.
+
 ## Species
 
 A registered land model pairs a species with an embodiment. The `anatomical` models use

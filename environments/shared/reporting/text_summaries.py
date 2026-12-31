@@ -20,6 +20,7 @@ from ..result_scope import panel_label
 from ..run_layout import StageLayout, stage_file
 from ..species_names import model_display_name
 from ..stage_manifest import find_stage_dir, stage_display_name
+from .domain_randomization import parameter_label, setting_text, stage_randomization
 from .formatting import format_duration, format_metric, hold_panel_line, parse_optional_bool
 from .summaries import _stage_reference
 
@@ -81,6 +82,47 @@ def _command_tracking_lines(results: dict[str, Any]) -> list[str]:
     return lines
 
 
+def _randomization_lines(stage_dir: Path) -> list[str]:
+    """Training settings and measured draws, separate from the checkpoint panel."""
+    report = stage_randomization(stage_dir)
+    lines = [f"  Domain randomization  {report['status']}"]
+
+    def detail(text: str) -> None:
+        lines.extend(wrap(text, width=78, initial_indent="      ", subsequent_indent="        "))
+
+    if report["configured"]:
+        lines.append("    Configured settings")
+    for key, value in report["configured"].items():
+        detail(f"{parameter_label(key)}  {setting_text(key, value)}")
+    if report["observed"]:
+        lines.append(
+            f"    Recorded draws in {report['sampled_episodes']:,} of {report['episodes']:,} training episodes"
+        )
+        for key, sample in report["observed"].items():
+            detail(
+                f"{parameter_label(key)}  {sample['min']:.5g} to {sample['max']:.5g}, "
+                f"mean {sample['mean']:.5g}, SD {sample['std']:.5g} "
+                f"({sample['count']:,} draws across {sample['episodes']:,} episodes)"
+            )
+    elif report["status"] == "enabled":
+        lines.append("    No recorded training draws")
+    if previous := report["previous_stage"]:
+        changes = report["changes"]
+        if changes is None:
+            lines.append(f"    Comparison with {previous} unavailable")
+        elif not changes:
+            lines.append(f"    Settings unchanged from {previous}")
+        else:
+            lines.append(f"    Changes from {previous}")
+            for key, values in changes.items():
+                detail(
+                    f"{parameter_label(key)}  {setting_text(key, values['before'])} → {setting_text(key, values['after'])}"
+                )
+    for warning in report["warnings"]:
+        detail(warning)
+    return lines
+
+
 def write_stage_summary(
     stage_dir,
     results_dict: dict[str, Any],
@@ -108,6 +150,7 @@ def write_stage_summary(
     ]
     lines.extend(_evaluation_lines(results_dict, evaluation_episodes=evaluation_episodes))
     lines.extend(_gate_lines(results_dict))
+    lines.extend(["", *_randomization_lines(Path(stage_dir))])
     summary_text = "\n".join(lines) + "\n"
     atomic_write_text(summary_path, summary_text)
     return summary_path
@@ -297,6 +340,7 @@ def _stage_overview(run: Path, result: dict[str, Any]) -> list[str]:
             f"  Final episode length  {_final_length(result)}",
             *(f"  {line}" for line in _course_lines(result)),
             f"  Training              {result['timesteps']:,} steps in {format_duration(result['duration_seconds'])}",
+            *_randomization_lines(layout.stage_dir),
         ]
     )
     directory = layout.evaluation

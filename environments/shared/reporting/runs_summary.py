@@ -415,7 +415,7 @@ def training_pivot_rows(rows: Iterable[Mapping[str, Any]]) -> list[dict[str, Any
         prefix = f"s{ref}" if ref.isdigit() else ref
         label = f"stage{ref}" if ref.isdigit() else ref
         row[f"{label} ({name})"] = panel_label(stage.get("gate_kind"), stage["panel_passed"])
-        for column in PANEL_CONTEXT_COLUMNS:
+        for column in (*PANEL_CONTEXT_COLUMNS, "domain_randomization_status"):
             if stage.get(column) is not None:
                 row[f"{prefix}_{column}"] = stage[column]
         for metric in SELECTED_METRICS:

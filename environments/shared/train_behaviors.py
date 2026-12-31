@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import inspect
 import json
+import logging
 import platform
 import secrets
 import subprocess
@@ -28,6 +29,7 @@ from environments.shared.episode_start import mark_training_rollouts
 from environments.shared.file_io import atomic_write_json, sha256_file, sha256_hex
 from environments.shared.model_id import ModelId
 from environments.shared.paths import REPOSITORY_ROOT as REPO_ROOT
+from environments.shared.randomization_record import DRAW_COLUMN, episode_draws, training_randomization
 from environments.shared.species_names import add_model_arguments, model_ids, parsed_model_id
 from environments.shared.species_registry import get_species_config
 from environments.shared.stage_manifest import RETIRED_STAGE_IDS, load_stage_manifest, retired_stage_id_message
@@ -36,6 +38,7 @@ from environments.shared.terrain_sampling import TerrainSamplerConfig
 
 #: bundle.json's schema; a bundle saved before the task-fingerprint identity (v1) is refused by name.
 BUNDLE_SCHEMA = "mesozoic.behavior-bundle/v2"
+logger = logging.getLogger(__name__)
 
 
 def _write(path: Path, value: dict[str, Any]) -> None:
@@ -177,16 +180,29 @@ def create_behavior_env(
 
 
 class EpisodeManifestRecorder(gym.Wrapper):
-    """Append each actual reset recipe, including automatically reset episodes."""
+    """Record each reset and its role. Scoring reuses this env after training."""
 
     def __init__(self, env: gym.Env, path: Path):
         super().__init__(env)
         self.path = path
+        self._warned = False
 
     def reset(self, **kwargs: Any) -> tuple[np.ndarray, dict]:
         obs, info = self.env.reset(**kwargs)
+        training = bool(getattr(self.unwrapped, "training_rollouts", False))
+        row = {**info, "training_rollouts": training}
+        try:
+            if training and (draws := episode_draws(self.unwrapped)):
+                row[DRAW_COLUMN] = draws
+            line = json.dumps(row, allow_nan=False)
+        except Exception:  # Preserve the reset record if the diagnostic fails.
+            if not self._warned:
+                logger.warning("Could not record the episode's randomization draws.", exc_info=True)
+                self._warned = True
+            row.pop(DRAW_COLUMN, None)
+            line = json.dumps(row, allow_nan=False)
         with self.path.open("a") as stream:
-            stream.write(json.dumps(info, allow_nan=False) + "\n")
+            stream.write(line + "\n")
         return obs, info
 
 
@@ -401,6 +417,7 @@ def main(argv: list[str] | None = None) -> None:
         "recipe": recipe,
         "recipe_sha256": sha256_hex(args.config),
         "task_fingerprint": task_fingerprint,
+        "domain_randomization": training_randomization(env_kwargs),
         "preparation": preparation,
         "git_commit": git.stdout.strip() if git.returncode == 0 else None,
         "git_dirty": bool(dirty.stdout.strip()),

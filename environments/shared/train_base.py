@@ -574,7 +574,12 @@ def make_env(
                 artifact=f"{species_cfg.model_id} stage {stage} environment",
             )
         if training:
+            from .episode_physics import EPISODE_PHYSICS_ENV_KEYS
+            from .rollout_ledger import DomainRandomizationMonitor
+
             mark_training_rollouts(env, True)
+            if any(env_kwargs.get(key) is not None for key in (*EPISODE_PHYSICS_ENV_KEYS, "actuation_delay_range_s")):
+                env = DomainRandomizationMonitor(env)
             if species_cfg.model_id.embodiment == "robot":
                 from .robot_rollout import RobotRolloutMonitor, monitor_rollouts
 
@@ -1524,9 +1529,9 @@ def _build_core_callbacks(
     callbacks.append(_DiagCB(log_dir=str(training_dir), verbose=verbose))
 
     # Report-only: one row per training episode in train_episodes.csv (its
-    # outcome, the post-settle centre of mass and root pitch, the
+    # outcome, applied randomization, the post-settle centre of mass and root pitch, the
     # limited-force fraction, and the T. rex's per-sensor touch shares),
-    # from raw mjData copies after each step; rewritten on the checkpoint
+    # from terminal info and raw mjData copies after each step; rewritten on the checkpoint
     # cadence, so it sits after CheckpointCallback and writes on the call
     # that saved the checkpoint.  None without a model or a stage dir.  See
     # `rollout_ledger`.

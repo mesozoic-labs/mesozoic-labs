@@ -309,10 +309,14 @@ class TrainingProgressCallback(BaseCallback):  # type: ignore[misc]
         rollout_ledger: Any = None,
         verbose: int = 0,
         live_command: bool = False,
+        env_kwargs: Mapping[str, Any] | None = None,
     ):
         if not sb3_compat._SB3_AVAILABLE:
             raise ImportError("stable-baselines3 is required for TrainingProgressCallback.")
+        from ..randomization_record import training_randomization
+
         super().__init__(verbose)
+        self.domain_randomization = training_randomization(env_kwargs) if env_kwargs is not None else None
         # A live-command stage reports no zero-action reward: the run's zero_action_baseline.json is the hold's
         # statue, another task's reference (decision D-D62).
         self.live_command = bool(live_command)
@@ -388,6 +392,8 @@ class TrainingProgressCallback(BaseCallback):  # type: ignore[misc]
             **self._clock(now, timesteps),
             "zero_action_reward": _number(self._zero_action_reward()),
         }
+        if settings := getattr(self, "domain_randomization", None):
+            record["domain_randomization"] = settings
         row = self._gate_row()
         record["evaluation"] = self._latest_evaluation(row)
         record["posture"] = posture_block(row, self.curriculum_kwargs) if row else {}
@@ -688,5 +694,6 @@ def build_training_progress_callback(
         robot_rollout=robot_rollout,
         rollout_ledger=rollout_ledger,
         verbose=verbose,
+        env_kwargs=stage_config.get("env_kwargs"),
         live_command=str((stage_config.get("env_kwargs", {}) or {}).get("command_mode", "none")) != "none",
     )

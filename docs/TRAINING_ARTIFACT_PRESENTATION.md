@@ -1283,6 +1283,58 @@ The [biped](investigations/BIPED_HOLD_2026_12.md#brief-load-and-pressure-shifts)
 and [quadruped](investigations/QUADRUPED_HOLD_2026_12.md#brief-weight-shifts) examples
 show why a single cutoff across models would be misleading.
 
+## Domain randomization
+
+To check a previous training run, open **Domain randomization** in
+`reports/<stage>/figures/training_history/training_history.html`. The table
+pairs the configured training ranges with the values actually applied in
+completed episodes. Look at the episode counts first. A resumed run can have
+measurements for only part of its history.
+
+| Question | Where to look |
+|---|---|
+| Was randomization on? | In a land stage, `config/stage_config.json` and `training/progress.json` carry `domain_randomization.status` and `domain_randomization.configured`. Older layouts keep files at the stage root. |
+| What did an episode draw? | Read the JSON cell in `training/train_episodes.csv` under `domain_randomization`. Use `timesteps` and `env` together to identify the episode. |
+| Did the range change? | The stage and training text summaries and training history compare settings with the parent in the curriculum. Arrows in the HTML point from the previous value to the new one. |
+| How do I compare runs? | The Drive summary notebook includes training status. Its `runs_summary.csv` has `domain_randomization_*` columns for settings, measurements, changes, coverage and warnings. The run index uses saved settings only. |
+
+**Enabled** means the stage configured episode physics, actuation delay or
+sensor noise. Equal endpoints give a fixed level. **Disabled** means the
+record establishes that all three options were off. Reset poses, task commands
+and scheduled recovery pushes are separate. **Unknown** means the records
+are insufficient or conflict. Older runs may still supply ranges in
+`reward_weights`, legacy `env_kwargs` or a verified task fingerprint.
+A missing setting in a partial archive never establishes that it was off.
+No reader substitutes today's recipe for missing history.
+
+For example, a training delay of 0–0.02 seconds can coexist with a fixed
+evaluation delay of 0.01 seconds. The histogram uses the training delays.
+The ten bins span the configured interval and include the upper endpoint
+in the last bin. Observations outside that interval still affect the
+reported minimum, mean, population standard deviation and maximum.
+Each body or actuator contributes one value to its parameter's distribution.
+A body mass factor applies before the whole-animal factor and added payload.
+Sensor noise is drawn at each step, so the report lists its configured
+standard deviations only.
+
+To rebuild the report from archived records without retraining, write to
+a new directory outside the run.
+
+```bash
+python -m environments.shared.scripts.plot_training_history \
+    RUN/stages/04_follow_direction --out scratch/follow_history
+```
+
+In `training_history.json`, read `runs[].domain_randomization`. A null
+`changes` means no comparison is available. An empty object means the settings
+matched. Missing episode samples cannot be recovered from a configured range.
+
+The separate swimmer trainer records its fixed training physics in
+`settings.json` and reports the status in `reports/summary.md` and
+`reports/summary.json`. For a [robustness evaluation](DOMAIN_RANDOMIZATION_PLAN.md#choose-what-to-vary),
+use the model's `manifest.json` and `draws.jsonl`. Those additional stresses
+apply only during that evaluation.
+
 ## Training episodes: `train_episodes.csv` and the rollout counts
 
 The evaluation episodes are the deterministic policy's. The falls a
@@ -1296,6 +1348,7 @@ the command-line curriculum:
 | Columns | Meaning |
 |---|---|
 | `timesteps`, `env`, `length`, `return`, `cause` | The run's step count when the episode ended, its training env, Monitor's length and return, and how it ended, as in `eval_episodes.csv` |
+| `domain_randomization` | When sampled, applied episode physics factors and delay in seconds, captured in the worker before automatic reset. A blank indicates no measurement. |
 | `com_fore_aft_mean_m`, `root_pitch_mean_deg` | The evaluation keys' definitions, over the post-settle window |
 | `com_fore_aft_last_m`, `root_pitch_last_deg` | The same at the last reading before the episode ended |
 | `actuator_force_limited_fraction` | The evaluation key's definition (one function serves both), over the window |
@@ -1309,8 +1362,8 @@ values. Per step the callback only copies raw `mjData` reads of the envs
 that are not done (the root's CoM and orientation, the feet's reference
 sites, those touch sensors and the actuator forces); the frames and
 reductions run once per episode. A `SubprocVecEnv`'s envs live in other
-processes: their rows keep the outcome columns and read NaN in the rest
-(one warning). A failure costs that env's episode (NaN, one warning), never
+processes. Their rows keep outcomes and randomization draws. Posture, touch
+and force measurements read NaN (one warning). A failure costs that env's episode (NaN, one warning), never
 the run. The file is rewritten on the checkpoint cadence (in the calls a
 periodic checkpoint is saved in), at training end and, since 2026-11-24,
 after the final save of an interrupt the trainer saves (as
@@ -1867,6 +1920,7 @@ every key and type the file had before is kept.
 | `balance` | Where the recorder runs: the latest row's balance keys (`com_fore_aft_mean_m`, `root_pitch_mean_deg`, `xcom_fore_aft_max_m`, the Hof terms, and on the T. rex the XcoM margins, `xcom_past_toe_fraction`, `time_to_toe_min_s`, `fall_xcom_toe_lead_s` and `xcom_tip_margin_min_m`) |
 | `forces` | Where the recorder runs: `actuator_force_frac_max`, `actuator_force_limited_fraction`, `shear_over_normal`, `floor_load_imbalance`, and `per_foot` with `floor_load_share`, `floor_duty`, `shear_over_normal`, `cone_use_mean`, `cone_use_max` and, on a declared ankle, `ankle_moment_arm_m` |
 | `policy` | PPO stages: the policy probe's latest row, its `policy_probe/*` scalars (without the prefix) and `update_timesteps` |
+| `domain_randomization` | [Training settings and status](#domain-randomization) from the resolved stage configuration |
 | `training_rollouts` | The training episodes that ended in the last 262,144 steps (`window_timesteps`): `episodes`, `falls` (episodes that did not reach the time limit, a task stage's success terminations included), `fall_fraction`, `com_fore_aft_mean_m` over them, `com_fore_aft_last_falls_m` and `force_limited_fraction_falls` over the falls, and per foot with touch shares `touch_shares` (`pad`, each digit, `digits`; each a mean of the episodes' shares); then this session's `episodes_total` and `falls_total` |
 | `history` | The last 5 evaluations, oldest first: the `evaluation` fields but the causes and the screen, with each rail's `_mean` and `_over_bar_fraction`, and the screen's `screen_v2_clean_count` and `screen_v2_clean_lcb`, where recorded |
 | `checkpoints` | `latest_periodic_timesteps` (the newest periodic checkpoint in `checkpoints/`, by its name), `periodic_timesteps` (every periodic checkpoint kept, sorted: the newest few and, under the archive rule below, one per interval), `best_model_timesteps` and `best_mean_reward` (SB3's mean-reward best), `robust_best_model_timesteps` and `robust_best_score` (the robust tracker's score: mean minus one standard deviation; on a live-command stage the family-aware score of decision D-D62, each family's mean minus one standard deviation weighted at the stage's family probabilities, cruise 1 - p and stand p, on the families each evaluation rolled, so the step is the evaluation whose score the tracker saved at). A best checkpoint whose evaluation a resume dropped from the history reads `null`, while its score (`best_mean_reward`, `robust_best_score`) keeps the value the resumed tracker carried over |

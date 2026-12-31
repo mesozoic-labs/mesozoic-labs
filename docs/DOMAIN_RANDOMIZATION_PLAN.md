@@ -249,6 +249,19 @@ defines the available multipliers.
 low_friction = { friction = 0.55 }
 ```
 
+### Check an older run
+
+The [training history report](TRAINING_ARTIFACT_PRESENTATION.md#domain-randomization)
+shows whether the controller trained with randomization, what ranges were
+configured, and how often each level occurred in the recorded episodes.
+A legacy run may have settings without measurements. Rebuilding the report
+leaves the archived run intact.
+
+For the evaluation itself, check `suite.enabled` and `suite.conditions` in
+each model's v2 `manifest.json`. A baseline-only run keeps ordinary variability.
+Phase 1 records the conditions without an enabled flag. Match `draws.jsonl`
+to `episodes.csv` by condition and seed, plus timestep for swimmers.
+
 ### Replay a trained controller
 
 Install the [training dependencies](../README.md#train-locally). Evaluate one
