@@ -420,7 +420,12 @@ def test_sb3_matrix_runs_distinct_modules_and_records_each_suite() -> None:
 
 def test_plant_revision_and_wheel_checks_cannot_use_a_missing_baseline_or_checkout() -> None:
     job = job_block("plant-contract")
-    assert 'git show "${BASE_SHA}:configs/plant_manifest.generated.json"' in job
+    # A newer test merge can put the event's base outside the shallow checkout.
+    (baseline,) = [step for step in job_steps("plant-contract") if "BASE_SHA:" in step]
+    assert "BASE_SHA: ${{ github.event.pull_request.base.sha }}" in baseline
+    fetch = baseline.index('git fetch --no-tags --depth=1 origin "$BASE_SHA"')
+    show = baseline.index('git show "${BASE_SHA}:configs/plant_manifest.generated.json"')
+    assert fetch < show < baseline.index('plant_contract --check --baseline "$RUNNER_TEMP/base-plant-manifest.json"')
     assert "if git cat-file" not in job
     assert "python -m build --outdir" in job
     assert "--system-site-packages" not in job and "--no-deps" not in job
