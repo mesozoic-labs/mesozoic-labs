@@ -21,7 +21,7 @@ from environments.shared.stage_manifest import LEGACY_STAGE_IDS
 
 _ROBOT = ModelId("compsognathus_longipes", "robot")
 _QUADRUPED = ModelId("triceratops_horridus", "robot")
-_RAPTOR = ModelId("velociraptor_mongoliensis", "anatomical")
+_ANATOMICAL = ModelId("velociraptor_mongoliensis", "anatomical")
 
 
 @pytest.fixture
@@ -93,7 +93,7 @@ def _record(tmp_path, monkeypatch, stage, model_id=_ROBOT, **options):
 
 
 @pytest.mark.parametrize(
-    ("stage", "model_id", "dt"), [(1, _ROBOT, 0.02), (2, _QUADRUPED, 0.02), ("follow_direction", _RAPTOR, 0.01)]
+    ("stage", "model_id", "dt"), [(1, _ROBOT, 0.02), (2, _QUADRUPED, 0.02), ("follow_direction", _ANATOMICAL, 0.01)]
 )
 def test_dashboard_matches_the_clean_rollout(tmp_path, monkeypatch, videos, stage, model_id, dt):
     pytest.importorskip("PIL")

@@ -345,14 +345,18 @@ def compute_task_fingerprint(
     # while the table is off, so a stage that leaves it off keeps its hash.
     if payload["env"].get("observation_noise_std") is not None:
         payload["observation_noise"] = {"implementation": OBSERVATION_NOISE_IMPLEMENTATION}
-    # Hold can limit the task's residual before the plant filter and price
-    # absolute substep work. Keep unmodified tasks and archived settings stable.
-    if payload["env"].get("hold_work_weight", 0.0) or payload["env"].get("hold_command_scale", 1.0) != 1.0:
-        payload["quiet_hold"] = {"implementation": "pre-filter-scale+supported-absolute-work/v1"}
-    # Reward changes independent of constructor values must also separate resume identities.
     from .species_registry import get_species_config
 
     env_class = get_species_config(model_id).env_class
+    # Hold can limit the task's residual before the plant filter and price
+    # absolute substep work. Keep unmodified tasks and archived settings stable.
+    if payload["env"].get("hold_work_weight", 0.0) or payload["env"].get("hold_command_scale", 1.0) != 1.0:
+        payload["quiet_hold"] = {
+            "implementation": getattr(
+                env_class, "HOLD_WORK_IMPLEMENTATION", "pre-filter-scale+supported-absolute-work/v1"
+            )
+        }
+    # Reward changes independent of constructor values must also separate resume identities.
     if implementation := getattr(env_class, "REWARD_IMPLEMENTATION", None):
         payload["reward_implementation"] = implementation
     # A scripted guide moves the robot along with the policy: its drive is in the env section, and while it is on
