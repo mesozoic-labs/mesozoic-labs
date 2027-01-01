@@ -82,6 +82,7 @@ class CompsognathusLongipesEnv(BaseDinoEnv):
         perturbation_direction: str = "uniform_horizontal",
         command_mode: str = "none",
         command_config: DirectionCommandConfig | None = None,
+        mechanical_work_weight: float = 0.0,
     ):
         if render_mode not in (None, "human", "rgb_array"):
             raise ValueError(f"Unsupported render mode: {render_mode!r}")
@@ -120,6 +121,7 @@ class CompsognathusLongipesEnv(BaseDinoEnv):
             forward_vel_weight=forward_vel_weight,
             alive_bonus=alive_bonus,
             energy_penalty_weight=energy_penalty_weight,
+            mechanical_work_weight=mechanical_work_weight,
             fall_penalty=fall_penalty,
             healthy_z_range=height_range,
             max_tilt_angle=max_tilt_angle,

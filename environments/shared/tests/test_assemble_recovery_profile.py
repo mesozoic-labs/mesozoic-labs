@@ -75,7 +75,9 @@ EDITED_SINCE_MEASUREMENT = {
     # Supported actuator work and experimental command scaling are exclusive to anatomical Hold.
     # Neither setting is inherited by Recover. Both calibrated environments still use full
     # authority with no work charge and their substep contact sampling is unchanged.
-    "environments/shared/base_env.py": "ab199fa108eec55b4fa2a882e643a99baf1fbd911508cd0ddc7d3432ad326dae",
+    # Both Recover recipes leave the generic mechanical work weight at zero. Neither samples
+    # actuator work or deducts a penalty. Both models' exact Recover traces match the previous revision.
+    "environments/shared/base_env.py": "01575c562c0d70b2ac53a8cb45b7dd89493af05c6119773be626e6c75432d363",
     # Decision D-D62: the species reward reads BaseDinoEnv's forward reference and drift anchor, which under the
     # recover stage's command_mode "none" are the spawn arrays it read before (the same golden proves it).
     # The shared gyro helper reports the same root channels without changing the simulated motion.
@@ -85,9 +87,10 @@ EDITED_SINCE_MEASUREMENT = {
     # 1.2, with identical quiet statistics and all 352 selection episode rewards and outcomes.
     # Moved push input checks to shared validation. Both models reproduce the same derived force and schedule.
     # The smoothness input changes only when a Hold experiment reduces authority.
-    "environments/compsognathus_longipes/base_env.py": "a210b780cab3b9648b7a7aebe6eccea7ad8a767d0fc92824f26cecbff6270d72",
+    # Both constructors below forward mechanical_work_weight with a default of zero.
+    "environments/compsognathus_longipes/base_env.py": "35064415c4b29f5cabba17e022480cf08e838323ea49151c96ddadc66817a0a0",
     # Work and command scale default to 0 and 1 respectively on the measured Recover task.
-    "environments/compsognathus_longipes/anatomical/env.py": "b2bce70dab6973348265034441f2d3a57a1151da1d96f8909613a2174059d98a",
+    "environments/compsognathus_longipes/anatomical/env.py": "45e1ced4f92ef46179d6088a32d8b783dffdc35a0d7e74c9d69288c399086a17",
     "environments/compsognathus_longipes/robot/env.py": "3699d22c3f030f7c9b486fb0ad469af00172772c9f68596f908d39269abf0962",
     # main's 76c1bfd (merged 2026-11-25) made the module NumPy-only: the _array_mod dispatch and its jax.numpy
     # branches are gone, and the NumPy path that every measurement ran is the same operations in the same order.

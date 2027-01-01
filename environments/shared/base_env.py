@@ -55,6 +55,7 @@ from .episode_start import EpisodeStartHook
 from .episode_start import feature_stream as _feature_stream
 from .floor_contact.reduction import CONTACT_THRESHOLD_N
 from .heading_observation import body_to_world, heading_free_root_segments, root_quaternion, world_to_heading
+from .mechanical_work import absolute_work_j, validate_work_weight, work_penalty
 from .observation_noise import ObservationNoise as _ObservationNoise
 from .observation_noise import resolve_observation_noise as _resolve_observation_noise
 from .reward_functions import check_height_tilt_termination as _check_height_tilt_pure
@@ -347,6 +348,7 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
         tracking_progress_fraction: float = 0.0,
         hold_work_weight: float = 0.0,
         hold_command_scale: float = 1.0,
+        mechanical_work_weight: float = 0.0,
     ):
         super().__init__()
 
@@ -356,6 +358,8 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
         if tracking_progress_fraction and command_config is None:
             raise ValueError("tracking_progress_fraction requires live direction commands")
         self.tracking_progress_fraction = tracking_progress_fraction
+        self.mechanical_work_weight = validate_work_weight(mechanical_work_weight)
+        self._stand_weights: dict[str, float] = {}
         self._configure_quiet_hold(hold_work_weight=hold_work_weight, hold_command_scale=hold_command_scale)
 
         # Load MuJoCo model
@@ -521,10 +525,6 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
         self._reset_command_state: DirectionCommandState | None = None
         self._command_anchor_2d: np.ndarray = self._initial_pos_2d.copy()
         self._command_anchor_event = -1
-        # The stand block: the command config's stand weights by attribute
-        # name, checked against this env's reward weights once its whole
-        # constructor has run (_check_stand_weights); empty under "none".
-        self._stand_weights: dict[str, float] = {}
 
         # The opt-in per-episode physics randomisation (the class attribute
         # above): off unless a stage sets a randomize_* range.  Checked here,
@@ -570,6 +570,7 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
 
         if command_config is not None and command_config.stand_weights:
             self._stand_weights = self._check_stand_weights(command_config.stand_weight_map())
+            self._validate_work_prices()
 
     #: The stand block can swap reward parameters read inside step(), including
     #: ``*_weight``, the alive bonus and its support-conditioned fraction.
@@ -1436,7 +1437,17 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
         self.hold_work_weight = self._reward_scalar(hold_work_weight, "hold_work_weight")
         if not np.isfinite(self.hold_work_weight) or self.hold_work_weight < 0:
             raise ValueError("hold_work_weight must be finite and nonnegative")
-        self._hold_work_j = 0.0
+        self._validate_work_prices()
+        self._actuator_work_j = 0.0
+
+    def _validate_work_prices(self) -> None:
+        """A stand override may replace either weight. Never charge the same work twice."""
+        stand = self._stand_weights
+        if (self.mechanical_work_weight and self.hold_work_weight) or (
+            stand.get("mechanical_work_weight", self.mechanical_work_weight)
+            and stand.get("hold_work_weight", self.hold_work_weight)
+        ):
+            raise ValueError("mechanical_work_weight and hold_work_weight cannot both be active")
 
     def _hold_command_for_costs(self, action: np.ndarray) -> np.ndarray:
         """Keep command costs on the original clipped request when scaling the applied target."""
@@ -1452,12 +1463,16 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
         their combined score at fixed work. The step tag excludes stale work
         after a reset or an out-of-band pose change.
         """
-        work = self._hold_work_j if self._substep_contact_step == self._step_count else 0.0
-        home_height = float(self.model.key_qpos[self._reset_keyframe_id, 2])
-        cost = self.hold_work_weight * work / (body_weight_n * home_height)
+        work, penalty = self._work_cost(self.hold_work_weight, body_weight_n)
         info["hold_work_j"] = work
-        info["reward_hold_work"] = -support * min(cost, 0.12)
+        info["reward_hold_work"] = support * penalty
         return info["reward_hold_work"]
+
+    def _work_cost(self, weight: float, body_weight_n: float) -> tuple[float, float]:
+        """Only charge work from this step, including after a reset or pose change."""
+        work = self._actuator_work_j if self._substep_contact_step == self._step_count else 0.0
+        home_height = float(self.model.key_qpos[self._reset_keyframe_id, 2])
+        return work, work_penalty(work, weight, body_weight_n * home_height)
 
     def _aggregated_min_height(self, check_index: int, instantaneous: float) -> float:
         """MIN clearance of a ``_substep_height_checks`` entry across the last step.
@@ -1693,7 +1708,7 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
     def _reward_with_command_tracking(self, action: np.ndarray) -> tuple[float, dict[str, Any]]:
         """The species reward and, while a command is live, its tracking term, metrics and dwell.
 
-        Under command_mode "none" this is :meth:`_get_reward_info` unchanged.
+        The optional mechanical work cost applies with or without a command.
         Under a live mode the step adds ``tracking_weight`` times
         :func:`~environments.shared.direction_commands.gaussian_tracking_reward`
         of the velocity and yaw-rate errors (``reward_tracking``, also in
@@ -1741,6 +1756,13 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
         per-step quality of 0.13-0.34 on walks that match the command).
         """
         reward, info = self._get_reward_info(action)
+        if self.mechanical_work_weight:
+            # Use the current animal's mass after domain randomization, excluding terrain and props.
+            mass = float(self.model.body_subtreemass[self._root_body_id])
+            weight_n = mass * abs(float(self.model.opt.gravity[2]))
+            work, penalty = self._work_cost(self.mechanical_work_weight, weight_n)
+            reward += penalty
+            info.update(mechanical_work_j=work, reward_mechanical_work=penalty, reward_total=reward)
         state = self._command_state
         if state is None:
             return reward, info
@@ -2181,7 +2203,7 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
                 # as the table is keyed on this object.
                 self._ground_geom_array = np.fromiter(sorted(track_strikes), dtype=np.int64)
             is_ground_geom = self._ground_geom_table(self._ground_geom_array)
-        self._hold_work_j = 0.0
+        self._actuator_work_j = 0.0
         for substep in range(self.frame_skip):
             if delay_fifo is not None:
                 # This physics step's target goes in; the one appended k
@@ -2196,11 +2218,8 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
                 forces = np.asarray(self._foot_contact_forces(), dtype=np.float64)
                 min_forces = forces if min_forces is None else np.minimum(min_forces, forces)
                 force_block[substep] = forces  # type: ignore[index]
-            if self.hold_work_weight:
-                # Sample force and velocity in the same phase, independently of
-                # species contact hooks. Opposing actuators must not cancel.
-                power = self.data.actuator_force * self.data.actuator_velocity
-                self._hold_work_j += float(np.abs(power).sum()) * self.model.opt.timestep
+            if self.hold_work_weight or self.mechanical_work_weight:
+                self._actuator_work_j += absolute_work_j(self.data, self.model.opt.timestep)
             self._accumulate_substep(substep)
             if height_checks:
                 heights = np.fromiter(

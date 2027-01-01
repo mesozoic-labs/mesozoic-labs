@@ -213,6 +213,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- [Mechanical work penalties](docs/SB3_TRAINING.md#set-a-mechanical-work-penalty)
+  can be enabled separately for each species and behavior with
+  `mechanical_work_weight`. The new setting defaults to zero. Existing
+  reward settings and checkpoint selection rules stay unchanged.
+
 - [Replay dashboards](docs/SB3_TRAINING.md#choose-clean-videos-or-dashboards)
   for Hold, Recover, Locomote and Follow Direction. Each dashboard pairs
   the clean recording with measurements from the same episode. For clean

@@ -657,10 +657,8 @@ def _capture(env: Any, parts: list[_Part]) -> list[tuple[str, Any, list[Any]]]:
 def _posed_reward(env: Any, action: Any) -> tuple[Any, dict[str, Any]]:
     """A state probe's reward and reward info, scored as ``step()`` scores the state it ends on (decision D-D62).
 
-    Under command_mode "none" that is ``_get_reward_info``, which is what
-    ``_reward_with_command_tracking`` returns there, so no "none" line moves.
-    Under a live command it is ``_reward_with_command_tracking`` (the species
-    reward plus the tracking term and its metrics) inside the stand block
+    Use the shared reward path even without a command so optional work
+    diagnostics are included. Score a live command inside the stand block
     (``_stand_block``, the stand weights at a zero command), with the heading
     the step's yaw rate is measured from set to the posed heading: a posed
     state is scored without a physics step, so it turns at 0 rad/s.  Every
@@ -669,7 +667,7 @@ def _posed_reward(env: Any, action: Any) -> tuple[Any, dict[str, Any]]:
     errors are the per-step ones; the episode parts step through the window.
     """
     if getattr(env, "direction_controller", None) is None:
-        reward, info = env._get_reward_info(action)
+        reward, info = env._reward_with_command_tracking(action)
         return reward, info
     env._heading_before = env._heading()
     with env._stand_block():

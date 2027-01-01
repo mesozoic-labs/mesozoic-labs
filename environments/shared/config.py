@@ -403,6 +403,11 @@ def _sibling_stage(path: Path, parent_id: str, source: str) -> Path:
     return model_dir / entry.config_file
 
 
+def inherited_env_settings(settings: Mapping[str, Any]) -> dict[str, Any]:
+    """Each stage or behavior must opt into mechanical work in its own recipe."""
+    return {name: value for name, value in settings.items() if name != "mechanical_work_weight"}
+
+
 def _load_stage_toml(path: Path, tables: list[str] | None = None) -> dict[str, Any]:
     """Resolve named Hold values before a child stage can replace the stand block."""
     raw = _parse_stage_toml(path)
@@ -416,6 +421,8 @@ def _load_stage_toml(path: Path, tables: list[str] | None = None) -> dict[str, A
             local = raw.get(table, {})
             if not isinstance(values, dict) or not isinstance(local, dict):
                 raise ValueError(f"{path}: [{table}] must be a table")
+            if table == "env":
+                values = inherited_env_settings(values)
             raw[table] = {**values, **local}
     hold: dict[str, Any] | None = None
     for table, key in (("commands", "stand_weights_from_hold"), ("env", "stand_settings_from_hold")):
@@ -465,6 +472,8 @@ def read_stage_toml(path: Path) -> dict[str, Any]:
     child declares (``[ppo.policy_kwargs]``) replaces the parent's whole.  An
     unlisted table is the child's own. Hold work pricing and command scaling
     belong only to Hold and are never inherited by a child stage.
+    A child also opts into ``mechanical_work_weight`` separately, including
+    in its command stand block.
     Refused, naming the file at fault:
     ``extends`` written inside a table at any depth (after a header such as
     ``[stage]``, ``[ppo.policy_kwargs]`` or ``[[env.zones]]``), in the file
@@ -510,10 +519,18 @@ def read_stage_toml(path: Path) -> dict[str, Any]:
         if not isinstance(parent.get(table), dict):
             raise ValueError(f"{path}: extends lists [{table}], which {parent_path} does not declare")
         inherited = parent[table]
-        if parent_id == COMMAND_FREE_STAGE_ID and table == "env":
-            # Leave corrective effort and full range available for Recover.
-            # Even neutral overrides would change the calibrated [env] record.
-            inherited = {k: v for k, v in inherited.items() if k not in ("hold_work_weight", "hold_command_scale")}
+        if table == "env":
+            inherited = inherited_env_settings(inherited)
+            if parent_id == COMMAND_FREE_STAGE_ID:
+                # Leave corrective effort and full range available for Recover.
+                inherited.pop("hold_work_weight", None)
+                inherited.pop("hold_command_scale", None)
+        elif table == "commands" and "stand_weights" in inherited and "stand_weights" not in raw.get(table, {}):
+            from .direction_commands import stand_weights_of
+
+            stand = stand_weights_of(inherited)
+            if "mechanical_work_weight" in stand:
+                inherited["stand_weights"] = inherited_env_settings(stand)
         raw[table] = {**inherited, **raw.get(table, {})}
     return raw
 

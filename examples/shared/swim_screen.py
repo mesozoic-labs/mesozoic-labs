@@ -12,6 +12,7 @@ from environments.shared.hold_timing import (
     SWIM_TIMESTEPS_MS,
     SWIM_TIMESTEPS_S,
 )
+from environments.shared.mechanical_work import work_penalty
 from environments.shared.swimmer_config import BEHAVIORS, FIN, SPECIES
 
 # The vertical command now occupies a formerly unused observation slot.
@@ -49,7 +50,9 @@ def limits(species: str) -> Limits:
     return Limits(DEPTH_M, DRIFT_M, 0.32) if species == FIN else Limits(0.05, 0.2, 0.04)
 
 
-def reward_terms(info: dict, bounds: Limits, terminated: bool) -> dict[str, float]:
+def reward_terms(
+    info: dict, bounds: Limits, terminated: bool, *, work_weight: float = 0.0, body_weight_n: float = 0.0
+) -> dict[str, float]:
     """Pay up to ten points per simulated second and charge a stop or fault once."""
     target = info.get("target_speed_m_s", 0.0)
     moving = target > 0
@@ -70,6 +73,11 @@ def reward_terms(info: dict, bounds: Limits, terminated: bool) -> dict[str, floa
         )
         terms["speed"] = rate * 0.31 / (1 + (error / (0.5 * target)) ** 2) if moving else 0.0
         terms["heading"] = rate * 0.20 / (1 + (info["heading_error_deg"] / 5) ** 2) if moving else 0.0
+    if work_weight:
+        # Without a standing height, use the species' depth tolerance and weight in air.
+        terms["mechanical_work"] = work_penalty(
+            info["mechanical_work_j"], work_weight, body_weight_n * bounds.depth, cap=0.12 * rate
+        )
     if info["physics_failure"]:
         # The last valid state was already rewarded before this interrupted interval.
         return {**dict.fromkeys(terms, 0.0), "termination": -10.0}

@@ -78,6 +78,16 @@ trainer and notebook preflight require the archive’s
 fingerprint. To use an archive that predates these records, open the original
 revision or start a fresh run.
 
+To charge for mechanical work during training, set `mechanical_work_weight` in the
+species and behavior table in [swimmer_training.toml](../../configs/swimmer_training.toml).
+For example, `mechanical_work_weight = 1.0` under `[keuppia_levante.recover]` affects
+only that task. The default is zero. Each decision sums absolute actuator power
+over physics substeps and integrates it in seconds. The cost is the weight times
+this work divided by body weight in air and the species’ depth tolerance, capped
+at 12% of the maximum reward per decision. A positive weight is recorded in
+`settings.json` and the checkpoint. Continuing the same behavior requires the
+same weight. Earlier checkpoints use zero. Screening and ranking stay unchanged.
+
 A Hold checkpoint can initialize another behavior of the same animal. Hold never
 varied its three command inputs, so for `locomote` and `follow_direction` the
 warm start zeroes the weights and optimizer moments that read them. The new
