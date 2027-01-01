@@ -1315,6 +1315,82 @@ The [biped](investigations/BIPED_HOLD_2026_12.md#brief-load-and-pressure-shifts)
 and [quadruped](investigations/QUADRUPED_HOLD_2026_12.md#brief-weight-shifts) examples
 show why a single cutoff across models would be misleading.
 
+#### Offline Hold stability review
+
+Run these commands from the checkout that matches the saved Hold task. Both
+write diagnostic JSON to standard output. Keep any redirected output outside
+the run directory. Use only trusted SB3 files and supply the exact frozen
+VecNormalize partner. The loader checks plant compatibility and records both
+digests. Compare them with the archived verdict when reviewing a selected pair.
+
+```bash
+CKPT="RUN/stages/01_hold/checkpoints"
+python -m environments.shared.scripts.hold_stability_report \
+  --species tyrannosaurus_rex --embodiment anatomical \
+  --pair "$CKPT/robust_best_model.zip" "$CKPT/robust_best_model_vecnorm.pkl" \
+  --seed 5042 --episodes 40
+```
+
+The single-pair report measures one heading. Pair policies by reset and
+compare completion counts before looking at distances. A terminal event on
+the final step still counts as a failure. The report omits incomplete
+episodes from the movement statistics. It records the model's nominal home
+geometry alongside SI measurements and percentages.
+
+| Measurement | Interpretation |
+|---|---|
+| `settle_loaded_slip_m`, `hold_loaded_slip_m`, `late_loaded_slip_m`, `total_loaded_slip_m` | Cumulative loaded travel during settling, Hold, the last half of Hold and the full episode |
+| `max_foot_slide_m` | Largest horizontal displacement between the start and end of Hold |
+| `slip_pct_stance`, `slip_pct_sole` | Loaded Hold travel divided by home stance width or uniform pad length, multiplied by 100 |
+| `drift_pct_height` | Net root displacement during Hold as a percentage of home root height |
+| `work_pct_body_weight_height` | Absolute actuator work during Hold as a percentage of body weight times home root height |
+
+The recorder weights tangential speed by the floor force on each contact.
+It integrates each foot separately at the physics frequency and takes the
+largest total in each window. Different feet can lead different windows.
+Never add the window maxima to estimate whole-episode travel. A foot can
+move back and forth and finish near its starting point. Loaded travel
+requires an elliptic friction cone. The adult Triceratops uses a pyramidal
+cone. Its home dimensions are available, but this recorder cannot supply
+its loaded slide.
+
+Home stance uses the horizontal separation of paired foot sites, averaged
+over front and rear pairs on quadrupeds. A single sole percentage is
+omitted when pad lengths differ or a pad is absent. The anatomical T. rex
+at PR #845 has a 183.2 mm home stance and an 84 mm pad excluding the
+hinged digits. A 2 mm distance equals 1.09% of stance and 2.38% of pad
+length. These percentages describe the simulated anatomy at its current scale.
+
+To preview the opt-in selection rule for a work-priced anatomical biped,
+point the tool at a complete, inactive stage checkpoint directory.
+
+```bash
+python -m environments.shared.scripts.hold_stability_report \
+  --species tyrannosaurus_rex --embodiment anatomical --selection-dir "$CKPT"
+```
+
+This can take much longer than a single-pair report. The preview evaluates
+each distinct eligible pair from the robust, mean-reward and final saves.
+It uses the stage's six-heading selection grid beginning at 2042, separate
+from certification at 3042. The gate verdict and its confidence bounds
+come first. For equal gate scores, compare the following in order.
+
+1. Prefer more full-length episodes.
+2. Minimize the sum of the 95th percentile of post-settling root path and
+   the 95th percentile of full-episode loaded slide. Each millimeter has
+   equal weight. Compute each percentile separately by nearest rank.
+3. Minimize the 95th percentile of loaded slide during Hold, followed by
+   median work and median command oscillation. Exact ties keep the
+   existing candidate order. Reward does not rank a handoff.
+
+Missing members of a pair, mismatched tasks, incomplete survivor measurements
+and a grid with no passing candidate all block a new choice. The CLI never
+writes a choice. In a new stage, the Python entry point is
+`choose_stance_heading_handoff(..., stability_first=True, preview=True)`.
+Omitting `preview=True` writes the decision for subsequent certification.
+The standard training workflow keeps its original selection rule. A diagnostic
+preview cannot replace the independent certification or change a published result.
+
 ## Domain randomization
 
 To check a previous training run, open **Domain randomization** in

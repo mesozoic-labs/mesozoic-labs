@@ -55,7 +55,7 @@ import math
 import textwrap
 from collections import Counter
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from fractions import Fraction
 from pathlib import Path
 from typing import Any
@@ -122,7 +122,9 @@ from ..diagnostics import with_terminal_reward
 from ..episode_outcome import survival_mask, survived_horizon
 from ..file_io import atomic_write_csv, atomic_write_json, atomic_write_text, read_json_object
 from ..gait.actuation import is_angular_position_control as _is_angular_position_control
+from ..gait.balance_telemetry import BalanceLayout, episode_balance_telemetry, episode_force_telemetry
 from ..gait.constants import LOAD_WINDOW_S, SATURATION_ABS
+from ..gait.hold_stability import HoldScale, actuator_work, loaded_travel
 from ..gait.hold_windows import HOLD_LEGS, HOLD_WINDOW_FIELDS, episode_hold_windows
 from ..gait.hold_windows import TEXT_FIELDS as WINDOW_TEXT_FIELDS
 from ..gait.stance_metrics import (
@@ -247,6 +249,7 @@ def run_panel(
     impulse: "RootImpulse | None" = None,
     floor_truth: bool = False,
     spawn_yaw: "SpawnYaw | None" = None,
+    measure_stability: bool = False,
 ) -> dict[str, Any]:
     """Roll ``episodes`` deterministic episodes and reduce them for the gate.
 
@@ -271,7 +274,14 @@ def run_panel(
     ``test_gait_recorder.py``), so every other number in the result is the
     one an unrecorded panel would produce.  Without it the rollout is
     exactly the v1 one.
+
+    For offline analysis and opt-in selection only, ``measure_stability``
+    records contact slip at every physics substep. A completed episode
+    must supply all requested measurements. An early exit keeps its
+    actual length and receives no partial travel score.
     """
+    if measure_stability and not floor_truth:
+        raise ValueError("Hold stability measurements require floor_truth=True")
     env_class = model_env_class(model_id)
     env = env_class(**env_kwargs)
     if plant_identity is not None:
@@ -305,6 +315,8 @@ def run_panel(
     measurement: dict[str, Any] | None = None
     stance_metrics: list[StanceEpisodeMetrics] = []
     hold_windows: list[dict[str, float | str]] = []
+    scale: HoldScale | None = None
+    balance: BalanceLayout | None = None
     yaw_changes: list[float] = []
 
     try:
@@ -322,7 +334,18 @@ def run_panel(
 
             morphology = Morphology.from_env(env, model_id)
             measurement = measurement_manifest(morphology, env.unwrapped.model)
-            recorder = SubstepContactRecorder(env, morphology).attach()
+            recorder = SubstepContactRecorder(env, morphology, balance=measure_stability)
+            if measure_stability:
+                import mujoco
+
+                from ..eval_diagnostics import sagittal_leg_dc_pairs
+
+                if env.unwrapped.model.opt.cone != mujoco.mjtCone.mjCONE_ELLIPTIC:
+                    raise StanceGateReportError("Loaded slide requires an elliptic contact cone")
+                scale = HoldScale.from_env(env, model_id)
+                balance = BalanceLayout.from_env(env, morphology, sagittal_leg_dc_pairs(env, morphology))
+                recorder.record_slip().record_actuators()
+            recorder.attach()
         _roll_episodes(
             env,
             predict=predict,
@@ -342,6 +365,7 @@ def run_panel(
             recorder=recorder,
             stance_metrics=stance_metrics,
             hold_windows=hold_windows,
+            stability_panel=(balance, horizon) if balance is not None else None,
             spawn_yaw=spawn_yaw,
             # Only the heading probe reads the yaw; every other panel rolls exactly as before.
             yaw_changes=yaw_changes if spawn_yaw is not None else None,
@@ -412,7 +436,16 @@ def run_panel(
     if floor_truth:
         result["stance_metrics"] = stance_metrics
         result["measurement"] = measurement
-        for row, diagnostics in zip(result["episodes"], hold_windows, strict=True):
+        if scale is not None:
+            result["hold_scale"] = asdict(scale)
+        for row, diagnostics, metrics in zip(result["episodes"], hold_windows, stance_metrics, strict=True):
+            if scale is not None and row["reached_horizon"]:
+                ratios = scale.normalize(
+                    slip_m=float(diagnostics["hold_loaded_slip_m"]),
+                    drift_m=metrics.window_displacement_m,
+                    work_j=float(diagnostics["hold_work_j"]),
+                )
+                diagnostics.update({key: value for key, value in ratios.items() if value is not None})
             if diagnostics:
                 row["quadruped_hold" if morphology.is_quadruped else "biped_hold"] = diagnostics
     if spawn_yaw is not None:
@@ -645,6 +678,7 @@ def _roll_episodes(
     recorder: Any = None,
     stance_metrics: "list[StanceEpisodeMetrics] | None" = None,
     hold_windows: list[dict[str, float | str]] | None = None,
+    stability_panel: tuple[BalanceLayout, int] | None = None,
     spawn_yaw: "SpawnYaw | None" = None,
     yaw_changes: "list[float] | None" = None,
 ) -> None:
@@ -737,6 +771,11 @@ def _roll_episodes(
                     )
                     stance_metrics.append(episode_stance_metrics(trace, settle_steps=settle_steps))
                     if hold_windows is not None:
+                        balance = None
+                        if stability_panel is not None and survived_horizon(
+                            steps, stability_panel[1], terminated=bool(terminated)
+                        ):
+                            balance = stability_panel[0]
                         try:
                             diagnostics = episode_hold_windows(trace, settle_steps=settle_steps)
                             if work_steps:
@@ -745,6 +784,7 @@ def _roll_episodes(
                                 diagnostics["hold_work_j"] = (
                                     hold_work_j if work_steps == steps - settle_steps else math.nan
                                 )
+                            if work_steps or balance is not None:
                                 path = (
                                     trace.root_pos[settle_steps - 1 :, :2]
                                     if settle_steps
@@ -756,6 +796,14 @@ def _roll_episodes(
                         except Exception:  # Report-only telemetry must never change a verdict.
                             logger.warning("Hold window telemetry unavailable for seed %d", seed + index, exc_info=True)
                             diagnostics = {}
+                        if balance is not None:
+                            if not work_steps:
+                                diagnostics["hold_work_j"] = actuator_work(trace, settle_steps=settle_steps)
+                            if "window_path_length_m" not in diagnostics or "hold_work_j" not in diagnostics:
+                                raise StanceGateReportError("Incomplete Hold telemetry on a surviving episode")
+                            diagnostics.update(loaded_travel(trace, settle_steps=settle_steps))
+                            diagnostics.update(episode_balance_telemetry(trace, balance, settle_steps=settle_steps))
+                            diagnostics.update(episode_force_telemetry(trace, balance, settle_steps=settle_steps))
                         hold_windows.append(diagnostics)
                 break
         action_stats.reset_history()
@@ -2087,6 +2135,7 @@ def roll_stance_heading_grid(
     episodes: int | None = None,
     seed: int = PUBLICATION_SEED_START,
     statue_cache: "dict[Any, Any] | None" = None,
+    stability_first: bool = False,
 ) -> "tuple[dict[str, Any], StanceHeadingResult]":
     """Roll and score the six-heading hold grid (``hold_quality_heading/v1``, D-D32): ``(report, verdict)``.
 
@@ -2100,6 +2149,8 @@ def roll_stance_heading_grid(
     reference for.  A cache filled for another model, stage, task, seed
     block, panel size, settle window or horizon raises ``ValueError``.  The
     certificate never passes one. It rolls its own statue when required.
+    With ``stability_first``, only the selection policy collects substep
+    travel. The reference, certification measurements and gate stay fixed.
 
     For each heading of :data:`~environments.shared.curriculum.stance_heading_gate.HEADING_GRID_DEG`
     the policy panel is rolled through the floor-truth recorder on a fresh
@@ -2201,6 +2252,7 @@ def roll_stance_heading_grid(
             control_dt=control_dt,
             floor_truth=True,
             spawn_yaw=SpawnYaw(yaw, whole_scene=True),
+            measure_stability=stability_first and policy is predict,
         )
 
     if statue_cache is not None:

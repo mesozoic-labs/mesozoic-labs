@@ -23,6 +23,7 @@ from typing import Any
 import numpy as np
 import pytest
 
+from environments.shared import task_fingerprint
 from environments.shared.config import load_stage_config
 from environments.shared.constants import HANDOFF_SELECTION_SEED_START, PUBLICATION_SEED_START
 from environments.shared.curriculum import recovery_gate, stance_heading_gate
@@ -52,6 +53,7 @@ from .test_recovery_gate_wiring import (
     _stage_dir,
     _successes_by_seed,
 )
+from .test_task_fingerprint import _fingerprint
 
 TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
 QUIET_HOLD_SPECIES = ("tyrannosaurus_rex", "velociraptor_mongoliensis", "allosaurus_fragilis", "compsognathus_longipes")
@@ -230,6 +232,237 @@ def test_quiet_hold_prefers_survival_then_lower_work_oscillation_slide_and_trave
     assert key(_quiet_row(work=0, full=False)) < baseline
     assert key(_quiet_row(work=math.nan)) < baseline
     assert key(_quiet_row(work=1), _quiet_row(work=None)) < key(_quiet_row(), _quiet_row())
+
+
+def _stability_row(**values):
+    return {
+        "reached_horizon": True,
+        "window_path_length_m": 0.01,
+        "total_loaded_slip_m": 0.03,
+        "hold_loaded_slip_m": 0.02,
+        "hold_work_j": 1.0,
+        "action_oscillation_rms": 0.1,
+        **values,
+    }
+
+
+def test_stability_first_ranks_survival_then_tail_travel_then_typical_effort():
+    def key(**values):
+        return handoff_choice.hold_stability_tiebreak([_stability_row(**values)])[1]
+
+    baseline = key()
+    assert key(reward=999999) == baseline  # D-D80
+    assert key(window_path_length_m=0.009, total_loaded_slip_m=0.09) < baseline
+    assert key(window_path_length_m=0.009, total_loaded_slip_m=0.0305) > baseline
+    assert key(window_path_length_m=0.03, total_loaded_slip_m=0.01) == baseline
+    assert key(total_loaded_slip_m=0.025, hold_loaded_slip_m=0.023) > baseline
+    assert key(hold_loaded_slip_m=0.019, hold_work_j=2) > baseline
+    assert key(hold_work_j=0.9, action_oscillation_rms=1) > baseline
+    assert key(action_oscillation_rms=0.09) > baseline
+    assert key(reached_horizon=False, hold_work_j=0) < baseline
+    rows = [_stability_row(window_path_length_m=i, hold_work_j=i) for i in range(1, 21)]
+    stats, high = handoff_choice.hold_stability_tiebreak(rows)
+    assert stats["p95"]["window_path_length_m"] == 19
+    assert stats["medians"]["hold_work_j"] == 10.5
+    stats, low = handoff_choice.hold_stability_tiebreak(rows[:-1] + [{"reached_horizon": False}])
+    assert stats["full_horizon_episodes"] == 19 and low < high
+
+
+@pytest.mark.parametrize("value", [None, math.nan, -0.01, math.inf, False, "0.00"])
+def test_stability_first_refuses_incomplete_survivor_data(value):
+    with pytest.raises(handoff_choice.HandoffChoiceError, match="hold_loaded_slip_m"):
+        handoff_choice.hold_stability_tiebreak([_stability_row(), _stability_row(hold_loaded_slip_m=value)])
+
+
+def _stability_grid(*, seed, episodes, path):
+    seeds = list(range(seed, seed + episodes))
+    headings = []
+    for yaw in HEADING_GRID_DEG:
+        rows = [
+            {
+                "seed": i,
+                "yaw_deg": yaw,
+                "reached_horizon": True,
+                "biped_hold": _stability_row(window_path_length_m=path),
+            }
+            for i in seeds
+        ]
+        headings.append({"yaw_deg": yaw, "episode_evidence": rows, "statue": {"episode_evidence": []}})
+    return {"seeds": seeds, "headings": headings}
+
+
+@pytest.fixture
+def matched_hold_tasks(monkeypatch):
+    """The fake archive bytes in _models carry no SB3 metadata."""
+    current = _fingerprint()
+    monkeypatch.setattr(task_fingerprint, "stage_task_fingerprint", lambda *args, **kwargs: current)
+    monkeypatch.setattr(task_fingerprint, "read_checkpoint_task_fingerprint", lambda path: current)
+    return current
+
+
+@pytest.mark.parametrize("issue", ["missing", "mismatch"])
+def test_stability_first_checks_all_tasks_before_scoring(tmp_path, monkeypatch, matched_hold_tasks, issue):
+    models = _models(tmp_path)
+    stub = _GridStub({})
+    monkeypatch.setattr(stance_report, "roll_stance_heading_grid", stub)
+    other = None if issue == "missing" else _fingerprint(stage=2)
+    monkeypatch.setattr(
+        task_fingerprint,
+        "read_checkpoint_task_fingerprint",
+        lambda path: other if Path(path).stem == "stage1_final" else matched_hold_tasks,
+    )
+    with pytest.raises(handoff_choice.HandoffChoiceError, match="stage1_final"):
+        handoff_choice.choose_stance_heading_handoff(
+            TYRANNOSAURUS_REX,
+            1,
+            stage_config=load_stage_config(TYRANNOSAURUS_REX, 1),
+            model_dir=models,
+            final_stem=models / "stage1_final",
+            stability_first=True,
+            preview=True,
+        )
+    assert not stub.calls and recorded_handoff_choice(models) == (None, None)
+
+
+@pytest.mark.parametrize("final_clean,winner", [(40, "stage1_final"), (39, "robust_best_model")])
+def test_stability_first_only_breaks_gate_ties_and_excludes_publication(
+    tmp_path, monkeypatch, matched_hold_tasks, final_clean, winner
+):
+    models = _models(tmp_path)
+    config = load_stage_config(TYRANNOSAURUS_REX, 1)
+    calls = []
+
+    def grid(_model, _stage, *, seed, episodes, stability_first, model_path, **kwargs):
+        assert stability_first and seed == HANDOFF_SELECTION_SEED_START
+        final = Path(model_path).stem == "stage1_final"
+        calls.append(final)
+        return _stability_grid(seed=seed, episodes=episodes, path=0.001 if final else 0.01), _heading_verdict(
+            True, final_clean if final else 40
+        )
+
+    monkeypatch.setattr(stance_report, "roll_stance_heading_grid", grid)
+
+    def choose(seed):
+        return handoff_choice.choose_stance_heading_handoff(
+            TYRANNOSAURUS_REX,
+            1,
+            stage_config=config,
+            model_dir=models,
+            seed_start=seed,
+            stability_first=True,
+            final_stem=models / "stage1_final",
+        )
+
+    with pytest.raises(handoff_choice.HandoffChoiceError, match="shares"):
+        choose(PUBLICATION_SEED_START)
+    record = choose(HANDOFF_SELECTION_SEED_START)
+    assert calls == [False, True]
+    assert record["selected"] == winner
+    assert "total_loaded_slip_m" in record["rule"]
+    robust, duplicate, final = record["candidates"]
+    assert duplicate["stability_first"] == robust["stability_first"]
+    assert final["stability_first"]["p95"]["window_path_length_m"] == 0.001
+    assert recorded_handoff_choice(models) == (record, None)
+
+
+def test_stability_preview_preserves_existing_handoff(tmp_path, monkeypatch, matched_hold_tasks):
+    models = _models(tmp_path)
+
+    def grid(_model, _stage, *, seed, episodes, model_path, **kwargs):
+        final = Path(model_path).stem == "stage1_final"
+        report = _stability_grid(seed=seed, episodes=episodes, path=0.001 if final else 0.01)
+        # Baseline tie-break favors less work. Stability-first favors less travel.
+        for cell in report["headings"]:
+            for row in cell["episode_evidence"]:
+                row["biped_hold"]["hold_work_j"] = 2.0 if final else 1.0
+        return report, _heading_verdict(True, 40)
+
+    def choose(**kwargs):
+        return handoff_choice.choose_stance_heading_handoff(
+            TYRANNOSAURUS_REX,
+            1,
+            stage_config=load_stage_config(TYRANNOSAURUS_REX, 1),
+            model_dir=models,
+            **kwargs,
+        )
+
+    monkeypatch.setattr(stance_report, "roll_stance_heading_grid", grid)
+    previous = choose(final_stem=models / "stage1_final")
+    with pytest.raises(handoff_choice.HandoffChoiceError, match="omitted Hold candidate"):
+        choose(stability_first=True, preview=True)
+    preview = choose(stability_first=True, preview=True, final_stem=models / "stage1_final")
+    assert previous["selected"] == "robust_best_model" and preview["selected"] == "stage1_final"
+    assert recorded_handoff_choice(models) == (previous, None)
+    assert preview == choose(stability_first=True, final_stem=models / "stage1_final")
+
+
+@pytest.mark.parametrize("orphan", ["best_model.zip", "stage1_final_vecnorm.pkl"])
+def test_stability_first_refuses_partial_pairs(tmp_path, orphan):
+    _pair(tmp_path, "robust_best_model", "early")
+    (tmp_path / orphan).write_bytes(b"partial")
+    with pytest.raises(handoff_choice.HandoffChoiceError, match="incomplete or omitted"):
+        handoff_choice.choose_stance_heading_handoff(
+            TYRANNOSAURUS_REX,
+            1,
+            stage_config=load_stage_config(TYRANNOSAURUS_REX, 1),
+            model_dir=tmp_path,
+            stability_first=True,
+            preview=True,
+        )
+
+
+@pytest.mark.parametrize("issue", ["bad_heading", "wrong_row_yaw", "bad_reset", "partial", "missing_all", "failed_all"])
+def test_stability_first_keeps_prior_choice_on_incomplete_or_failing_grid(
+    tmp_path, monkeypatch, matched_hold_tasks, issue
+):
+    models = _models(tmp_path)
+    config = load_stage_config(TYRANNOSAURUS_REX, 1)
+
+    def choose(**kwargs):
+        return handoff_choice.choose_stance_heading_handoff(
+            TYRANNOSAURUS_REX, 1, stage_config=config, model_dir=models, final_stem=models / "stage1_final", **kwargs
+        )
+
+    def grid(_model, _stage, *, seed, episodes, model_path, stability_first=False, **kwargs):
+        report = _stability_grid(seed=seed, episodes=episodes, path=0.01)
+        if stability_first:
+            first = report["headings"][0]
+            row = first["episode_evidence"][0]
+            if issue == "bad_heading":
+                first["yaw_deg"] = 999
+            if issue == "wrong_row_yaw":
+                row["yaw_deg"] = report["headings"][1]["yaw_deg"]
+            if issue == "bad_reset":
+                row["seed"] = PUBLICATION_SEED_START
+            if issue == "missing_all" or (issue == "partial" and Path(model_path).stem == "stage1_final"):
+                del row["biped_hold"]
+            if issue == "failed_all":
+                return report, _heading_verdict(False, 0)
+        return report, _heading_verdict(True, 40)
+
+    monkeypatch.setattr(stance_report, "roll_stance_heading_grid", grid)
+    before = choose()
+    with pytest.raises(handoff_choice.HandoffChoiceError, match="incomplete selection|no candidate passed"):
+        choose(stability_first=True)
+    assert recorded_handoff_choice(models) == (before, None)
+
+
+def test_stability_first_requires_evidence_even_for_one_distinct_pair(tmp_path, monkeypatch, matched_hold_tasks):
+    models = tmp_path / "models"
+    _pair(models, "robust_best_model", "alone")
+    _pair(models, "best_model", "alone")
+    stub = _GridStub({"robust_best_model.zip": RuntimeError("missing panel")})
+    monkeypatch.setattr(stance_report, "roll_stance_heading_grid", stub)
+    with pytest.raises(handoff_choice.HandoffChoiceError, match="missing panel"):
+        handoff_choice.choose_stance_heading_handoff(
+            TYRANNOSAURUS_REX,
+            1,
+            stage_config=load_stage_config(TYRANNOSAURUS_REX, 1),
+            model_dir=models,
+            stability_first=True,
+        )
+    assert len(stub.calls) == 1
+    assert recorded_handoff_choice(models) == (None, None)
 
 
 @pytest.mark.parametrize("species", QUIET_HOLD_SPECIES)
