@@ -4400,6 +4400,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The development version is `0.4.2.dev0`.** New runs record this version
+  in their stage configuration and provenance. It includes the Triceratops
+  Hold reward update (#852) and configurable mechanical work penalties (#854).
+  Earlier run records keep their original versions.
+
 - **The anatomical Velociraptor is rebuilt to the evidence-based proportions of an adult** (physics r6 → r7, policy
   interface r16 → r17, visual r7 → r8; `configs/plant_versions.toml` note 31, decision D-D86).
   - **Body.** The old legs followed a printed table that the photographs in the same paper contradict, and they used
