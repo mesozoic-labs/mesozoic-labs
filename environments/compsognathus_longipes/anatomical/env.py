@@ -73,6 +73,9 @@ class CompsognathusLongipesAnatomicalEnv(CompsognathusLongipesEnv):
 
     embodiment = "anatomical"
     MODEL_PATH = ModelId("compsognathus_longipes", "anatomical").asset_path(ENVIRONMENTS_ROOT)
+    # A more side-on view keeps the body large at the distance needed for the tail in turns.
+    _camera_distance = 1.72
+    _camera_azimuth = 115
     nominal_pelvis_height = 0.244391440454
     # Preserve historical task identities when the Hold options are off.
     OPT_IN_TASK_KWARGS = (

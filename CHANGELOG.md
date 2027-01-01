@@ -8976,6 +8976,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Replay cameras now keep the Brachiosaurus head and neck in the default
+  view and dashboard. The side views of Brachiosaurus and anatomical
+  Compsognathus include the full tail. The default views of Velociraptor,
+  T. rex, Dibothrosuchus and anatomical Compsognathus also leave room for
+  the tail during turns. Existing checkpoints remain compatible.
+
 - **Reward, length and velocity floors read only the handed-on checkpoint's
   panel.** Without that panel, a `reward_and_length/v1` gate and a
   `recover_quality/v1` reward rail fell back to the best in-training

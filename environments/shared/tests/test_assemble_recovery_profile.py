@@ -90,7 +90,8 @@ EDITED_SINCE_MEASUREMENT = {
     # Both constructors below forward mechanical_work_weight with a default of zero.
     "environments/compsognathus_longipes/base_env.py": "35064415c4b29f5cabba17e022480cf08e838323ea49151c96ddadc66817a0a0",
     # Work and command scale default to 0 and 1 respectively on the measured Recover task.
-    "environments/compsognathus_longipes/anatomical/env.py": "45e1ced4f92ef46179d6088a32d8b783dffdc35a0d7e74c9d69288c399086a17",
+    # Replay distance and azimuth affect rendering only. Recovery measurements never render.
+    "environments/compsognathus_longipes/anatomical/env.py": "8e82ac816f1ac3bfc7fae381d9db2c7e01f90e44299c9ce0aac476b64dfdf562",
     "environments/compsognathus_longipes/robot/env.py": "3699d22c3f030f7c9b486fb0ad469af00172772c9f68596f908d39269abf0962",
     # main's 76c1bfd (merged 2026-11-25) made the module NumPy-only: the _array_mod dispatch and its jax.numpy
     # branches are gone, and the NumPy path that every measurement ran is the same operations in the same order.

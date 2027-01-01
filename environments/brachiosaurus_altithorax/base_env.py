@@ -86,7 +86,7 @@ class BrachiosaurusAltithoraxEnv(QuadrupedLocomotionEnv):
     # (interface_implementations.sb3_sensor_cache) as it does for every
     # SB3-only species.
     supported_training_backends = ("stable-baselines3",)
-    _camera_distance = 5.0
+    _camera_distance = 6.6
     _camera_azimuth = 135
     _camera_elevation = -20
     _camera_track_body = "torso"

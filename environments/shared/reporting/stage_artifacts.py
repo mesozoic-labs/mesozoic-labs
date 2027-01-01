@@ -2917,9 +2917,8 @@ def _record_stage_replays(
 
         final_path = model_dir / f"{stage_label(stage)}_final"
         final_vecnorm_path = str(final_path) + "_vecnorm.pkl"
-        # Every model's hold and recover replays share the same views and
-        # per-frame CSV. Framing follows each model's camera size; the old
-        # T. rex distance stays compatible with its existing comparisons.
+        # Hold and Recover add side and front views at model-specific
+        # distances, plus the per-frame CSV.
         replay_diagnostics = stage in (1, "hold", "recover")
         replay_camera_views = stance_camera_views(model_id) if replay_diagnostics else None
 
