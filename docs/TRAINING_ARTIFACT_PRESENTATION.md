@@ -1372,21 +1372,42 @@ python -m environments.shared.scripts.hold_stability_report \
 This can take much longer than a single-pair report. The preview evaluates
 each distinct eligible pair from the robust, mean-reward and final saves.
 It uses the stage's six-heading selection grid beginning at 2042, separate
-from certification at 3042. The gate verdict and its confidence bounds
-come first. For equal gate scores, compare the following in order.
+from certification at 3042. The preview first reproduces the production
+choice on these same rollouts. It uses the gate verdict, confidence bounds,
+full-episode survival and the production quietness tie-break. Every alternative
+is compared with this one fixed reference, even if several alternatives qualify.
 
-1. Prefer more full-length episodes.
-2. Minimize the sum of the 95th percentile of post-settling root path and
-   the 95th percentile of full-episode loaded slide. Each millimeter has
-   equal weight. Compute each percentile separately by nearest rank.
-3. Minimize the 95th percentile of loaded slide during Hold, followed by
-   median work and median command oscillation. Exact ties keep the
-   existing candidate order. Reward does not rank a handoff.
+A switch requires all of the following conditions.
+
+1. Match the reference's gate scores and finish exactly the same set of
+   heading and reset combinations. Equal survival counts alone can hide
+   different falls.
+2. Reduce p95 loaded travel **during Hold**, after settling, by at least 10%.
+   A zero reference cannot be improved. Full-episode p95 loaded travel
+   must also stay at or below the reference value.
+3. Limit each increase in mean Hold actuator work, mean root path and mean
+   command oscillation RMS to 10%. When a reference mean is zero, the
+   alternative must also have zero for that measurement.
+
+These thresholds apply to each switch on its own selection panel. The
+preview computes nearest-rank percentiles and arithmetic means over completed
+episodes. It ranks eligible pairs by lower p95 Hold travel, then lower p95
+full travel, lower p95 Hold root path, lower median work and lower median
+command oscillation. Exact ties preserve candidate order. The earlier sum of
+full travel and body path remains available as a diagnostic only.
+
+The output records `production_selected`, the preview's `selected` pair,
+each candidate's `production_key`, final `key` and `guardrail_failures`.
+The latter names `gate` or `survival` for an unmatched panel, otherwise
+it lists the measurements that blocked a switch. The reference and eligible
+pairs have empty failure lists. A rejected switch leaves the production
+pair available. A selection result alone does not establish an improvement
+on unseen starts.
 
 Missing members of a pair, mismatched tasks, incomplete survivor measurements
 and a grid with no passing candidate all block the preview. The CLI and
 `choose_stance_heading_handoff(..., stability_preview=True)` only return
-diagnostics. The preview uses the `mesozoic.hold-stability-preview/v1`
+diagnostics. The preview uses the `mesozoic.hold-stability-preview/v2`
 schema so the handoff writer rejects it even if a caller tries to save it.
 The training workflow keeps its original selection rule. The preview leaves
 the handoff, independent certification and published results unchanged.

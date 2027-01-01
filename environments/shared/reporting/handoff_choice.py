@@ -208,7 +208,7 @@ def _record_choice(
 
     curriculum = stage_config["curriculum_kwargs"]
     record = {
-        "schema": "mesozoic.hold-stability-preview/v1" if preview else HANDOFF_CHOICE_SCHEMA,
+        "schema": "mesozoic.hold-stability-preview/v2" if preview else HANDOFF_CHOICE_SCHEMA,
         **model_id.record(),
         "stage": stage,
         "gate_kind": kind,
@@ -274,22 +274,18 @@ def _quiet_hold_tiebreak(report: Mapping[str, Any]) -> tuple[dict[str, Any], tup
 
 _STABILITY_P95 = ("window_path_length_m", "total_loaded_slip_m", "hold_loaded_slip_m")
 _STABILITY_MEDIANS = ("hold_work_j", "action_oscillation_rms")
+_STABILITY_MEANS = (*_STABILITY_MEDIANS, "window_path_length_m")
+_MIN_HOLD_REDUCTION = 0.10
+_MAX_MEAN_INCREASE = 0.10
 
 
 def hold_stability_tiebreak(rows: Sequence[Mapping[str, Any]]) -> tuple[dict[str, Any], tuple[float, ...]]:
-    """Rank one policy on a matched selection panel after its gate statistics.
+    """Summarize a single policy and order eligible alternatives by sustained Hold.
 
-    The caller supplies equally sized panels for one anatomy and task, with
-    boolean survival flags and flat SI measurements. Count every early exit
-    against survival. Only full episodes contribute movement and effort, and
-    missing measurements on survivors invalidate the comparison. The nearest
-    rank p95 describes movement across the grid. Count one millimeter of
-    post-settle body path and one millimeter of full-episode foot travel
-    equally. This prevents a tiny reduction in body motion from outweighing
-    an arbitrarily large slide. Sum their separate p95s so both tails
-    matter even when they occur on different resets. Use the held portion
-    of slip only for ties, avoiding double-counting that window.
-    Larger keys win. Never use publication rows or reward to choose a pair.
+    Survival precedes movement. Compare nearest-rank p95 loaded travel after
+    settling first, then full travel, root path, and typical effort. Keep the
+    original movement sum for single-pair diagnostics. The preview checks
+    eligibility separately against a fixed production choice.
     """
     if not rows or any(type(row.get("reached_horizon")) is not bool for row in rows):
         raise HandoffChoiceError("expected a nonempty policy panel with boolean reached_horizon flags")
@@ -308,11 +304,70 @@ def hold_stability_tiebreak(rows: Sequence[Mapping[str, Any]]) -> tuple[dict[str
         return result
 
     index = math.ceil(0.95 * len(full)) - 1
-    p95 = {metric: sorted(values(metric))[index] for metric in _STABILITY_P95}
-    medians = {metric: statistics.median(values(metric)) for metric in _STABILITY_MEDIANS}
-    movement = p95["window_path_length_m"] + p95["total_loaded_slip_m"]
-    key = (float(len(full)), -movement, -p95["hold_loaded_slip_m"], *(-v for v in medians.values()))
-    return {"full_horizon_episodes": len(full), "p95": p95, "movement_m": movement, "medians": medians}, key
+    samples = {metric: values(metric) for metric in (*_STABILITY_P95, *_STABILITY_MEDIANS)}
+    p95 = {metric: sorted(samples[metric])[index] for metric in _STABILITY_P95}
+    medians = {metric: statistics.median(samples[metric]) for metric in _STABILITY_MEDIANS}
+    means = {metric: statistics.fmean(samples[metric]) for metric in _STABILITY_MEANS}
+    stats = {
+        "full_horizon_episodes": len(full),
+        "p95": p95,
+        "movement_m": p95["window_path_length_m"] + p95["total_loaded_slip_m"],
+        "medians": medians,
+        "means": means,
+    }
+    key = (
+        float(len(full)),
+        -p95["hold_loaded_slip_m"],
+        -p95["total_loaded_slip_m"],
+        -p95["window_path_length_m"],
+        *(-v for v in medians.values()),
+    )
+    return stats, key
+
+
+def _stability_failures(candidate: Mapping[str, Any], reference: Mapping[str, Any]) -> list[str]:
+    """Compare matched survivors in SI units. Zero baselines need no division."""
+    failures = []
+    hold = candidate["p95"]["hold_loaded_slip_m"]
+    baseline = reference["p95"]["hold_loaded_slip_m"]
+    if hold >= baseline or hold > (1 - _MIN_HOLD_REDUCTION) * baseline:
+        failures.append("hold_loaded_slip_m")
+    if candidate["p95"]["total_loaded_slip_m"] > reference["p95"]["total_loaded_slip_m"]:
+        failures.append("total_loaded_slip_m")
+    for metric in _STABILITY_MEANS:
+        if candidate["means"][metric] > (1 + _MAX_MEAN_INCREASE) * reference["means"][metric]:
+            failures.append(metric)
+    return failures
+
+
+def _guarded_preview(
+    scored: list[dict[str, Any]],
+    reference: Mapping[str, Any],
+    survival: Mapping[str, tuple[bool, ...]],
+    motion: Mapping[str, tuple[float, ...]],
+) -> dict[str, Any]:
+    """Keep the production winner eligible. Never chain allowances between challengers.
+
+    The production key starts with the gate statistics and survival count.
+    Only compare movement when the same ordered heading/reset cells survived.
+    Store eligibility in the ranking key so readers can reproduce the winner.
+    """
+    baseline = reference["name"]
+    gate = reference["key"][:4]
+    for entry in scored:
+        name = entry.get("same_pair_as", entry["name"])
+        production = entry["key"]
+        entry["production_key"] = production
+        failures = []
+        if production[:4] != gate:
+            failures.append("gate")
+        if survival[name] != survival[baseline]:
+            failures.append("survival")
+        if not failures and name != baseline:
+            failures = _stability_failures(entry["stability_first"], reference["stability_first"])
+        entry["guardrail_failures"] = failures
+        entry["key"] = [*production[:5], float(not failures), *motion[name][1:]]
+    return max(scored, key=lambda entry: entry["key"])
 
 
 def _stability_rows(report: Mapping[str, Any], plan: Mapping[str, Any]) -> list[dict[str, Any]]:
@@ -433,6 +488,8 @@ def choose_stance_heading_handoff(
     quiet_hold = stage_config["env_kwargs"].get("hold_work_weight", 0.0) > 0 and getattr(
         env_class(model_id), "HOLD_WORK_TIEBREAK", True
     )
+    survival: dict[str, tuple[bool, ...]] = {}
+    motion: dict[str, tuple[float, ...]] = {}
     rule = HANDOFF_SELECTION_RULE
     if stability_preview:
         if not quiet_hold or model_id.embodiment != "anatomical":
@@ -455,11 +512,12 @@ def choose_stance_heading_handoff(
                 raise HandoffChoiceError(str(exc)) from exc
         rule = (
             HANDOFF_SELECTION_RULE.partition(";")[0]
-            + ", then more full-horizon episodes, then lower p95 window_path_length_m plus p95 total_loaded_slip_m, "
-            + "then lower p95 hold_loaded_slip_m (nearest rank)"
-            + ", then lower medians for "
-            + ", ".join(_STABILITY_MEDIANS)
-            + " on survivors in that order. Remaining ties keep the candidate order."
+            + ", then more full-horizon episodes. Compare only identical survivors against the production choice. "
+            + f"Require at least {_MIN_HOLD_REDUCTION:.0%} less p95 hold_loaded_slip_m, no higher p95 total_loaded_slip_m "
+            + f"and at most {_MAX_MEAN_INCREASE:.0%} increases in mean "
+            + ", ".join(_STABILITY_MEANS)
+            + ". Rank eligible pairs by lower p95 Hold slide, full slide and Hold path, then lower median work "
+            + "and command oscillation. Remaining ties keep the candidate order."
         )
     elif quiet_hold:
         rule = (
@@ -486,9 +544,10 @@ def choose_stance_heading_handoff(
         key = handoff_selection_key(verdict)
         extra = {}
         if stability_preview:
-            extra["stability_first"], tiebreak = hold_stability_tiebreak(_stability_rows(report, plan))
-            key += tiebreak
-        elif quiet_hold:
+            rows = _stability_rows(report, plan)
+            extra["stability_first"], motion[name] = hold_stability_tiebreak(rows)
+            survival[name] = tuple(row["reached_horizon"] for row in rows)
+        if quiet_hold:
             extra["quiet_hold"], tiebreak = _quiet_hold_tiebreak(report)
             key += tiebreak
         return {
@@ -503,8 +562,17 @@ def choose_stance_heading_handoff(
         }, key
 
     scored, winner, best_key = _rank(candidates, score, stage=stage, deduplicate=True, require_scores=stability_preview)
-    if stability_preview and not winner["passed"]:
-        raise HandoffChoiceError(f"stage {stage}: no candidate passed the Hold selection gate")
+    preview_info = None
+    if stability_preview:
+        if not winner["passed"] or not any(survival[winner["name"]]):
+            raise HandoffChoiceError(f"stage {stage}: no candidate passed the Hold selection gate")
+        preview_info = {
+            "production_selected": winner["name"],
+            "min_hold_reduction": _MIN_HOLD_REDUCTION,
+            "max_mean_increase": _MAX_MEAN_INCREASE,
+        }
+        winner = _guarded_preview(scored, winner, survival, motion)
+        best_key = tuple(winner["key"])
     return _record_choice(
         model_dir,
         model_id=model_id,
@@ -517,6 +585,7 @@ def choose_stance_heading_handoff(
         scored=scored,
         winner=winner,
         best_key=best_key,
+        extra=preview_info,
         preview=stability_preview,
     )
 

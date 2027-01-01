@@ -250,16 +250,17 @@ def _stability_row(**values):
     }
 
 
-def test_stability_first_ranks_survival_then_tail_travel_then_typical_effort():
+def test_stability_first_ranks_survival_then_hold_slide_then_full_slide_and_path():
     def key(**values):
         return handoff_choice.hold_stability_tiebreak([_stability_row(**values)])[1]
 
     baseline = key()
     assert key(reward=999999) == baseline  # D-D80
     assert key(window_path_length_m=0.009, total_loaded_slip_m=0.09) < baseline
-    assert key(window_path_length_m=0.009, total_loaded_slip_m=0.0305) > baseline
-    assert key(window_path_length_m=0.03, total_loaded_slip_m=0.01) == baseline
-    assert key(total_loaded_slip_m=0.025, hold_loaded_slip_m=0.023) > baseline
+    assert key(window_path_length_m=0.009, total_loaded_slip_m=0.0305) < baseline
+    assert key(window_path_length_m=0.015, total_loaded_slip_m=0.025) > baseline
+    assert key(window_path_length_m=0.009) > baseline
+    assert key(total_loaded_slip_m=0.025, hold_loaded_slip_m=0.023) < baseline
     assert key(hold_loaded_slip_m=0.019, hold_work_j=2) > baseline
     assert key(hold_work_j=0.9, action_oscillation_rms=1) > baseline
     assert key(action_oscillation_rms=0.09) > baseline
@@ -270,6 +271,7 @@ def test_stability_first_ranks_survival_then_tail_travel_then_typical_effort():
     assert stats["medians"]["hold_work_j"] == 10.5
     stats, low = handoff_choice.hold_stability_tiebreak(rows[:-1] + [{"reached_horizon": False}])
     assert stats["full_horizon_episodes"] == 19 and low < high
+    assert stats["means"]["hold_work_j"] == 10
 
 
 @pytest.mark.parametrize("value", [None, math.nan, -0.01, math.inf, False, "0.00"])
@@ -278,7 +280,7 @@ def test_stability_first_refuses_incomplete_survivor_data(value):
         handoff_choice.hold_stability_tiebreak([_stability_row(), _stability_row(hold_loaded_slip_m=value)])
 
 
-def _stability_grid(*, seed, episodes, path):
+def _stability_grid(*, seed, episodes, path, **measurements):
     seeds = list(range(seed, seed + episodes))
     headings = []
     for yaw in HEADING_GRID_DEG:
@@ -287,7 +289,8 @@ def _stability_grid(*, seed, episodes, path):
                 "seed": i,
                 "yaw_deg": yaw,
                 "reached_horizon": True,
-                "biped_hold": _stability_row(window_path_length_m=path),
+                "max_foot_slide_m": 0.005,
+                "biped_hold": _stability_row(window_path_length_m=path, **measurements),
             }
             for i in seeds
         ]
@@ -339,9 +342,14 @@ def test_stability_first_only_breaks_gate_ties_and_excludes_publication(
         assert stability_first and seed == HANDOFF_SELECTION_SEED_START
         final = Path(model_path).stem == "stage1_final"
         calls.append(final)
-        return _stability_grid(seed=seed, episodes=episodes, path=0.001 if final else 0.01), _heading_verdict(
-            True, final_clean if final else 40
+        report = _stability_grid(
+            seed=seed,
+            episodes=episodes,
+            path=0.001 if final else 0.01,
+            hold_loaded_slip_m=0.012 if final else 0.020,
+            hold_work_j=1.05 if final else 1.0,
         )
+        return report, _heading_verdict(True, final_clean if final else 40)
 
     monkeypatch.setattr(stance_report, "roll_stance_heading_grid", grid)
 
@@ -360,12 +368,13 @@ def test_stability_first_only_breaks_gate_ties_and_excludes_publication(
         choose(PUBLICATION_SEED_START)
     record = choose(HANDOFF_SELECTION_SEED_START)
     assert calls == [False, True]
+    assert record["production_selected"] == "robust_best_model"
     assert record["selected"] == winner
     assert "total_loaded_slip_m" in record["rule"]
     robust, duplicate, final = record["candidates"]
     assert duplicate["stability_first"] == robust["stability_first"]
     assert final["stability_first"]["p95"]["window_path_length_m"] == 0.001
-    assert record["schema"] == "mesozoic.hold-stability-preview/v1"
+    assert record["schema"] == "mesozoic.hold-stability-preview/v2"
     assert recorded_handoff_choice(models) == (None, None)
 
 
@@ -374,11 +383,15 @@ def test_stability_preview_preserves_existing_handoff(tmp_path, monkeypatch, mat
 
     def grid(_model, _stage, *, seed, episodes, model_path, **kwargs):
         final = Path(model_path).stem == "stage1_final"
-        report = _stability_grid(seed=seed, episodes=episodes, path=0.001 if final else 0.01)
-        # Baseline tie-break favors less work. Stability-first favors less travel.
-        for cell in report["headings"]:
-            for row in cell["episode_evidence"]:
-                row["biped_hold"]["hold_work_j"] = 2.0 if final else 1.0
+        # A real switch at the inclusive improvement and cost limits.
+        report = _stability_grid(
+            seed=seed,
+            episodes=episodes,
+            path=0.011 if final else 0.010,
+            hold_loaded_slip_m=0.018 if final else 0.020,
+            hold_work_j=1.1 if final else 1.0,
+            action_oscillation_rms=0.11 if final else 0.10,
+        )
         return report, _heading_verdict(True, 40)
 
     def choose(**kwargs):
@@ -397,10 +410,67 @@ def test_stability_preview_preserves_existing_handoff(tmp_path, monkeypatch, mat
         choose(stability_preview=True)
     preview = choose(stability_preview=True, final_stem=models / "stage1_final")
     assert previous["selected"] == "robust_best_model" and preview["selected"] == "stage1_final"
+    assert preview["production_selected"] == previous["selected"]
+    assert all(not entry["guardrail_failures"] for entry in preview["candidates"])
     with pytest.raises(ValueError, match="schema"):
         write_handoff_choice(models, preview)
     assert (models / "handoff_choice.json").read_bytes() == original
     assert recorded_handoff_choice(models) == (previous, None)
+
+
+@pytest.mark.parametrize(
+    "issue,reason",
+    [
+        ("tiny_gain", "hold_loaded_slip_m"),
+        ("zero_hold", "hold_loaded_slip_m"),
+        ("zero_cost", "action_oscillation_rms"),
+        ("different_falls", "survival"),
+        ("worse_full", "total_loaded_slip_m"),
+        ("spike", "hold_work_j"),
+        ("spike", "action_oscillation_rms"),
+        ("spike", "window_path_length_m"),
+    ],
+)
+def test_preview_vetoes_unsafe_switches_against_production(tmp_path, monkeypatch, matched_hold_tasks, issue, reason):
+    """The final save wins on work. Its challenger has two names and usually half the Hold slide."""
+    models = _models(tmp_path)
+
+    def grid(_model, _stage, *, seed, episodes, model_path, **kwargs):
+        final = Path(model_path).stem == "stage1_final"
+        metrics = dict(hold_loaded_slip_m=0.02 if final else 0.01, hold_work_j=1.0 if final else 1.05)
+        if issue == "zero_hold":
+            metrics[reason] = 0.0
+        elif issue == "zero_cost":
+            metrics[reason] = 0.0 if final else 1e-12
+        elif issue == "tiny_gain" and not final:
+            metrics[reason] = 0.01801
+        elif issue == "worse_full" and not final:
+            metrics[reason] = 0.03001
+        report = _stability_grid(seed=seed, episodes=episodes, path=0.01, **metrics)
+        for cell in report["headings"]:
+            rows = cell["episode_evidence"]
+            if issue == "different_falls":
+                rows[0 if final else 1]["reached_horizon"] = False
+            if issue == "spike" and not final:
+                # A spike in one reset worsens the mean but leaves p95 and the median unchanged.
+                rows[0]["biped_hold"][reason] *= 10
+        return report, _heading_verdict(True, 39 if issue == "different_falls" else 40)
+
+    monkeypatch.setattr(stance_report, "roll_stance_heading_grid", grid)
+    record = handoff_choice.choose_stance_heading_handoff(
+        TYRANNOSAURUS_REX,
+        1,
+        stage_config=load_stage_config(TYRANNOSAURUS_REX, 1),
+        model_dir=models,
+        final_stem=models / "stage1_final",
+        stability_preview=True,
+    )
+    assert record["selected"] == record["production_selected"] == "stage1_final"
+    robust, duplicate, final = record["candidates"]
+    assert final["guardrail_failures"] == []
+    assert duplicate["guardrail_failures"] == robust["guardrail_failures"] == [reason]
+    assert duplicate["key"] == robust["key"] < final["key"]
+    assert recorded_handoff_choice(models) == (None, None)
 
 
 @pytest.mark.parametrize("orphan", ["best_model.zip", "stage1_final_vecnorm.pkl"])
