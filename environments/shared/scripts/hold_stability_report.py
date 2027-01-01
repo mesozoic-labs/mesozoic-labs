@@ -14,12 +14,12 @@ from typing import Any
 
 from ..config import load_stage_config
 from ..curriculum.stance_gate_v2 import StanceV2Thresholds
-from ..file_io import sha256_file
 from ..model_id import ModelId
 from ..plant_contract import current_plant_identity
 from ..reporting.formatting import json_safe_metrics
 from ..reporting.handoff_choice import choose_stance_heading_handoff, hold_stability_tiebreak
 from ..reporting.stance_report import SpawnYaw, _load_policy, run_panel
+from ..result_bundle import sha256_file
 from ..species_names import add_model_arguments, parsed_model_id
 from ..species_registry import env_class
 from ..task_fingerprint import read_checkpoint_task_fingerprint, stage_task_fingerprint, validate_recorded_task
@@ -99,8 +99,7 @@ def preview_selection(model_id: ModelId, directory: Path) -> dict[str, Any]:
         stage_config=load_stage_config(model_id, "hold"),
         model_dir=directory,
         final_stem=finals[0].with_suffix("") if finals else None,
-        stability_first=True,
-        preview=True,
+        stability_preview=True,
     )
     if result is None:
         raise ValueError("No complete model and VecNormalize pair in that directory")

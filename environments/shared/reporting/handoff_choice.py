@@ -22,8 +22,8 @@ selection key (``command_tracking_gate.handoff_selection_key``,
 ``stance_heading_gate.handoff_selection_key``, :func:`recovery_selection_key`:
 passed first, then the certifying bound). Biped Hold stages that price actuator
 work break ties with the selection panel's survival and motion measurements.
-The optional stability-first comparison requires a complete selection
-panel even for one pair and never replaces a choice on partial evidence.
+The read-only stability preview requires a complete selection panel
+even for one pair and never replaces the stage's choice.
 Remaining ties keep the candidate order. The hold
 and recover choosers roll candidates that are one policy once
 (``robust_best_model`` and ``best_model`` are often the same checkpoint, saved
@@ -201,14 +201,14 @@ def _record_choice(
     extra: "Mapping[str, Any] | None" = None,
     preview: bool = False,
 ) -> dict[str, Any]:
-    """Return the choice record and write it unless the caller requested a preview."""
+    """Write a standard choice or return a diagnostic that cannot serve as a handoff."""
     from ..curriculum.checkpoints import HANDOFF_CHOICE_SCHEMA, handoff_choice_candidates_problem, write_handoff_choice
     from ..curriculum.gate_schema import gate_config_sha256, gate_config_view
     from ..task_fingerprint import stage_task_fingerprint
 
     curriculum = stage_config["curriculum_kwargs"]
     record = {
-        "schema": HANDOFF_CHOICE_SCHEMA,
+        "schema": "mesozoic.hold-stability-preview/v1" if preview else HANDOFF_CHOICE_SCHEMA,
         **model_id.record(),
         "stage": stage,
         "gate_kind": kind,
@@ -379,8 +379,7 @@ def choose_stance_heading_handoff(
     model_dir: "str | Path",
     final_stem: "str | Path | None" = None,
     seed_start: int = HANDOFF_SELECTION_SEED_START,
-    stability_first: bool = False,
-    preview: bool = False,
+    stability_preview: bool = False,
 ) -> dict[str, Any] | None:
     """Choose a ``hold_quality_heading/v1`` stage's handoff by the certificate's statistic and record it.
 
@@ -392,11 +391,11 @@ def choose_stance_heading_handoff(
     by ``curriculum.stance_heading_gate.handoff_selection_key``. A positive
     ``hold_work_weight`` adds the selection panel's quietness tie-break
     unless the model opts out with ``HOLD_WORK_TIEBREAK = False``.
-    For a work-priced anatomical biped, *stability_first* replaces the
-    quietness tie-break with :func:`hold_stability_tiebreak` and requires
+    For a work-priced anatomical biped, *stability_preview* shows how
+    :func:`hold_stability_tiebreak` would rank the candidates. It requires
     matching task fingerprints, complete measurements on every candidate
-    and a passing winner. A *preview* returns the choice without writing
-    it to the stage or changing which policy the handoff loads. Raises
+    and a passing winner. This mode only returns a diagnostic. It never
+    writes a choice or changes which policy the handoff loads. Raises
     :class:`HandoffChoiceError` (writing nothing) when the stage is not of
     the kind, its certificate rolls no episode, the selection seeds meet the
     certification panel's, or no candidate could be rolled.
@@ -411,7 +410,7 @@ def choose_stance_heading_handoff(
             f"stage {stage} declares gate_kind {curriculum.get('gate_kind')!r}, not {STANCE_HEADING_GATE_KIND!r}"
         )
     candidates = handoff_candidates(model_dir, final_stem)
-    if stability_first:
+    if stability_preview:
         _require_complete_hold_pairs(model_dir, candidates)
     if not candidates:
         return None
@@ -435,9 +434,9 @@ def choose_stance_heading_handoff(
         env_class(model_id), "HOLD_WORK_TIEBREAK", True
     )
     rule = HANDOFF_SELECTION_RULE
-    if stability_first:
+    if stability_preview:
         if not quiet_hold or model_id.embodiment != "anatomical":
-            raise HandoffChoiceError("stability_first requires an anatomical biped Hold stage with work enabled")
+            raise HandoffChoiceError("stability_preview requires an anatomical biped Hold stage with work enabled")
         from ..task_fingerprint import (
             TaskFingerprintError,
             read_checkpoint_task_fingerprint,
@@ -480,13 +479,13 @@ def choose_stance_heading_handoff(
             episodes=episodes,
             seed=seed_start,
             statue_cache=statue_cache,
-            stability_first=stability_first,
+            stability_first=stability_preview,
         )
         if report.get("seeds") != plan["seeds"]:  # the grid rolled is the plan recorded
             raise HandoffChoiceError(f"the selection grid of {name} rolled seeds other than the plan's")
         key = handoff_selection_key(verdict)
         extra = {}
-        if stability_first:
+        if stability_preview:
             extra["stability_first"], tiebreak = hold_stability_tiebreak(_stability_rows(report, plan))
             key += tiebreak
         elif quiet_hold:
@@ -503,8 +502,8 @@ def choose_stance_heading_handoff(
             **extra,
         }, key
 
-    scored, winner, best_key = _rank(candidates, score, stage=stage, deduplicate=True, require_scores=stability_first)
-    if stability_first and not winner["passed"]:
+    scored, winner, best_key = _rank(candidates, score, stage=stage, deduplicate=True, require_scores=stability_preview)
+    if stability_preview and not winner["passed"]:
         raise HandoffChoiceError(f"stage {stage}: no candidate passed the Hold selection gate")
     return _record_choice(
         model_dir,
@@ -518,7 +517,7 @@ def choose_stance_heading_handoff(
         scored=scored,
         winner=winner,
         best_key=best_key,
-        preview=preview,
+        preview=stability_preview,
     )
 
 

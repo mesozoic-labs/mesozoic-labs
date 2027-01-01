@@ -128,7 +128,7 @@ def test_pair_reports_failures_separately(tmp_path, monkeypatch, capsys):
 def test_selection_cli_never_writes_a_choice(tmp_path, monkeypatch, capsys):
     def preview(model_id, stage, **kwargs):
         assert model_id == TREX and stage == "hold"
-        assert kwargs["preview"] and kwargs["stability_first"]
+        assert kwargs["stability_preview"]
         assert kwargs["final_stem"] == tmp_path / "stage1_final"
         return {"selected": "robust_best_model"}
 

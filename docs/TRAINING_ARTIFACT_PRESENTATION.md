@@ -1384,12 +1384,12 @@ come first. For equal gate scores, compare the following in order.
    existing candidate order. Reward does not rank a handoff.
 
 Missing members of a pair, mismatched tasks, incomplete survivor measurements
-and a grid with no passing candidate all block a new choice. The CLI never
-writes a choice. In a new stage, the Python entry point is
-`choose_stance_heading_handoff(..., stability_first=True, preview=True)`.
-Omitting `preview=True` writes the decision for subsequent certification.
-The standard training workflow keeps its original selection rule. A diagnostic
-preview cannot replace the independent certification or change a published result.
+and a grid with no passing candidate all block the preview. The CLI and
+`choose_stance_heading_handoff(..., stability_preview=True)` only return
+diagnostics. The preview uses the `mesozoic.hold-stability-preview/v1`
+schema so the handoff writer rejects it even if a caller tries to save it.
+The training workflow keeps its original selection rule. The preview leaves
+the handoff, independent certification and published results unchanged.
 
 ## Domain randomization
 

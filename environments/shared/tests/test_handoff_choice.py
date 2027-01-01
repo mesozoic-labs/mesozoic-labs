@@ -27,7 +27,11 @@ from environments.shared import task_fingerprint
 from environments.shared.config import load_stage_config
 from environments.shared.constants import HANDOFF_SELECTION_SEED_START, PUBLICATION_SEED_START
 from environments.shared.curriculum import recovery_gate, stance_heading_gate
-from environments.shared.curriculum.checkpoints import recorded_handoff_choice, select_handoff_checkpoint
+from environments.shared.curriculum.checkpoints import (
+    recorded_handoff_choice,
+    select_handoff_checkpoint,
+    write_handoff_choice,
+)
 from environments.shared.curriculum.gate_resolver import (
     GateResolutionError,
     evaluate_recovery_gate_from_resolution,
@@ -318,8 +322,7 @@ def test_stability_first_checks_all_tasks_before_scoring(tmp_path, monkeypatch, 
             stage_config=load_stage_config(TYRANNOSAURUS_REX, 1),
             model_dir=models,
             final_stem=models / "stage1_final",
-            stability_first=True,
-            preview=True,
+            stability_preview=True,
         )
     assert not stub.calls and recorded_handoff_choice(models) == (None, None)
 
@@ -349,7 +352,7 @@ def test_stability_first_only_breaks_gate_ties_and_excludes_publication(
             stage_config=config,
             model_dir=models,
             seed_start=seed,
-            stability_first=True,
+            stability_preview=True,
             final_stem=models / "stage1_final",
         )
 
@@ -362,7 +365,8 @@ def test_stability_first_only_breaks_gate_ties_and_excludes_publication(
     robust, duplicate, final = record["candidates"]
     assert duplicate["stability_first"] == robust["stability_first"]
     assert final["stability_first"]["p95"]["window_path_length_m"] == 0.001
-    assert recorded_handoff_choice(models) == (record, None)
+    assert record["schema"] == "mesozoic.hold-stability-preview/v1"
+    assert recorded_handoff_choice(models) == (None, None)
 
 
 def test_stability_preview_preserves_existing_handoff(tmp_path, monkeypatch, matched_hold_tasks):
@@ -388,12 +392,15 @@ def test_stability_preview_preserves_existing_handoff(tmp_path, monkeypatch, mat
 
     monkeypatch.setattr(stance_report, "roll_stance_heading_grid", grid)
     previous = choose(final_stem=models / "stage1_final")
+    original = (models / "handoff_choice.json").read_bytes()
     with pytest.raises(handoff_choice.HandoffChoiceError, match="omitted Hold candidate"):
-        choose(stability_first=True, preview=True)
-    preview = choose(stability_first=True, preview=True, final_stem=models / "stage1_final")
+        choose(stability_preview=True)
+    preview = choose(stability_preview=True, final_stem=models / "stage1_final")
     assert previous["selected"] == "robust_best_model" and preview["selected"] == "stage1_final"
+    with pytest.raises(ValueError, match="schema"):
+        write_handoff_choice(models, preview)
+    assert (models / "handoff_choice.json").read_bytes() == original
     assert recorded_handoff_choice(models) == (previous, None)
-    assert preview == choose(stability_first=True, final_stem=models / "stage1_final")
 
 
 @pytest.mark.parametrize("orphan", ["best_model.zip", "stage1_final_vecnorm.pkl"])
@@ -406,8 +413,7 @@ def test_stability_first_refuses_partial_pairs(tmp_path, orphan):
             1,
             stage_config=load_stage_config(TYRANNOSAURUS_REX, 1),
             model_dir=tmp_path,
-            stability_first=True,
-            preview=True,
+            stability_preview=True,
         )
 
 
@@ -443,7 +449,7 @@ def test_stability_first_keeps_prior_choice_on_incomplete_or_failing_grid(
     monkeypatch.setattr(stance_report, "roll_stance_heading_grid", grid)
     before = choose()
     with pytest.raises(handoff_choice.HandoffChoiceError, match="incomplete selection|no candidate passed"):
-        choose(stability_first=True)
+        choose(stability_preview=True)
     assert recorded_handoff_choice(models) == (before, None)
 
 
@@ -459,7 +465,7 @@ def test_stability_first_requires_evidence_even_for_one_distinct_pair(tmp_path, 
             1,
             stage_config=load_stage_config(TYRANNOSAURUS_REX, 1),
             model_dir=models,
-            stability_first=True,
+            stability_preview=True,
         )
     assert len(stub.calls) == 1
     assert recorded_handoff_choice(models) == (None, None)
