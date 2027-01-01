@@ -116,12 +116,9 @@ class VelociraptorMongoliensisEnv(BaseDinoEnv):
     # species' next policy-interface revision.  The heading-free observation
     # (r13) and the per-site foot channels (r14) have no MJX builder either.
     supported_training_backends = ("stable-baselines3",)
-    # 2.0 m on the r4 plant, scaled by the footprint radius (every animal
-    # geom's horizontal reach from the root plus its bounding radius, at the
-    # home keyframe: 0.776 m on r4, 0.901 on r5 and r6, 0.836 since physics
-    # r7), rounded: the whole animal stays in frame.
-    _camera_distance = 2.2
-    _camera_azimuth = 135
+    # Allow for the feathered tail swinging towards the camera during a turn.
+    _camera_distance = 2.5
+    _camera_azimuth = 120
     _camera_elevation = -20
     _camera_track_body = "pelvis"
     #: Opt-in task options carved out of the task fingerprint and of the

@@ -262,8 +262,8 @@ class TyrannosaurusRexEnv(BaseDinoEnv):
     # guard).  "state" is screen MST-1's step-free arm (decision D-D83 (5)).
     _STANCE_TERMS_GATES = ("settle", "state")
     _ACTION_PENALTY_SOURCES = ("filtered", "raw")
-    _camera_distance = 3.0
-    _camera_azimuth = 135
+    _camera_distance = 3.6
+    _camera_azimuth = 120
     _camera_elevation = -20
     _camera_track_body = "pelvis"
     # The neck never collides (contype/conaffinity 0); the behavior env ends an

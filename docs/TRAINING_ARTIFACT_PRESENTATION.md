@@ -179,10 +179,17 @@ An unpaired final checkpoint is skipped, just like an unpaired selected
 checkpoint, rather than silently replayed with unnormalized observations.
 
 The default, side, and front cameras record **one rollout**, with one
-policy prediction and physics step per frame. Side/front views share fixed
-angles and preserve each species' tracking body and default camera distance.
-Tyrannosaurus rex keeps its historical 3.4 m side/front framing;
-Brachiosaurus uses a 9 m front view to include its tall neck.
+policy prediction and physics step per frame. The dashboard uses the full
+640 × 480 default frame. The default camera tracks the animal from a fixed
+world angle, with room for the head and tail as the animal turns. A more
+side-on default keeps Velociraptor, T. rex and anatomical Compsognathus
+large in the picture at their longer camera distances. Hold and
+Recover add side and front views at 90° and 180° azimuth, both at −8°
+elevation. They track the same body and can use different distances.
+For example, Brachiosaurus uses 6.6 m for the default and side views and
+9 m head-on. T. rex uses 3.6 m by default and keeps its 3.4 m stance views.
+See [the stance presets](../environments/shared/evaluation.py) and
+[the framing test](../environments/shared/tests/test_replay_framing.py).
 
 Playback uses `fps = 1 / env.dt`. Models with a 0.01 s step produce 100 fps
 videos. The Compsognathus and Triceratops robots use

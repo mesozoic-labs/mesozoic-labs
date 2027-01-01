@@ -105,10 +105,10 @@ class TestNoFood:
 
     The scene holds the animal and the floor alone: no mocap body and no food
     geom, so nothing pays for, records or ends an episode on reaching food,
-    the species declares no success key, and the replay camera keeps the
-    locomotion framing it always used on the locomote and hold configs.  The
-    head_tip site and its framepos sensor stay (the posture telemetry reads
-    the head height).  The forward reference is the spawn's own heading.
+    the species declares no success key, and the replay camera tracks
+    the torso throughout Hold and Locomote. The head_tip site and its
+    framepos sensor stay (the posture telemetry reads the head height).
+    The forward reference is the spawn's own heading.
     """
 
     def test_no_reward_term_or_termination_of_the_hunt(self, env):
@@ -135,7 +135,7 @@ class TestNoFood:
         for kwarg in ("food_reach_bonus", "food_distance_range", "food_lateral_range", "food_height_range"):
             with pytest.raises(TypeError, match=kwarg):
                 BrachiosaurusAltithoraxAnatomicalEnv(**{kwarg: (1.0, 2.0)})
-        assert (env._camera_distance, env._camera_azimuth, env._camera_elevation) == (5.0, 135, -20)
+        assert (env._camera_track_body, env._camera_azimuth, env._camera_elevation) == ("torso", 135, -20)
 
     def test_the_scene_has_no_food_and_no_mocap_body(self, env):
         model = env.model

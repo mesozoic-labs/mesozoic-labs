@@ -18,6 +18,7 @@ from environments.shared.species_names import model_ids
 )
 def test_replay_producer_uses_the_full_stage_and_matched_checkpoints(tmp_path, model_id, stage):
     from environments.shared.config import load_stage_config
+    from environments.shared.evaluation import stance_camera_views
     from environments.shared.plant_contract import attach_plant_identity, current_plant_identity
     from environments.shared.reporting.stage_artifacts import _record_stage_replays
     from environments.shared.species_registry import get_species_config
@@ -84,12 +85,7 @@ def test_replay_producer_uses_the_full_stage_and_matched_checkpoints(tmp_path, m
             continue
         assert call["collect_stance_diagnostics"] is True
         assert set(call["camera_views"]) == {"side", "front"}
-        # Other species retain their own camera distance, rather than the
-        # 3.4 m framing that makes the small Compsognathus barely visible.
-        if model_id.species not in ("tyrannosaurus_rex", "brachiosaurus_altithorax"):
-            assert all("distance" not in preset for preset in call["camera_views"].values())
-        if model_id.species == "brachiosaurus_altithorax":
-            assert call["camera_views"]["front"]["distance"] > call["env_class"]._camera_distance
+        assert call["camera_views"] == stance_camera_views(model_id)
 
 
 class TestGenerateTrialArtifacts:

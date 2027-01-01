@@ -60,16 +60,18 @@ logger = logging.getLogger(__name__)
 DEFAULT_EVAL_SEED = 2000
 
 STANCE_CAMERA_VIEWS: dict[str, dict[str, float]] = {
-    # Fixed view angles make stance comparisons repeatable while preserving
-    # each model's own tracking body and camera distance.
+    # Hold and Recover share these angles and the default tracking body.
     "side": {"azimuth": 90.0, "elevation": -8.0},
     "front": {"azimuth": 180.0, "elevation": -8.0},
 }
 _STANCE_CAMERA_OVERRIDES: dict[ModelId, dict[str, dict[str, float]]] = {
+    # The default needs room for a turn. Keep the closer stance views where
+    # they fit, allowing for the long Compsognathus tail and tall Brachiosaurus neck.
+    ModelId("velociraptor_mongoliensis", "anatomical"): {"side": {"distance": 2.2}, "front": {"distance": 2.2}},
     ModelId("tyrannosaurus_rex", "anatomical"): {"side": {"distance": 3.4}, "front": {"distance": 3.4}},
-    # Its tall neck fits the default oblique and side views, but is cropped
-    # when viewed head-on at the default 5 m distance.
     ModelId("brachiosaurus_altithorax", "anatomical"): {"front": {"distance": 9.0}},
+    ModelId("dibothrosuchus_elaphros", "anatomical"): {"side": {"distance": 1.6}, "front": {"distance": 1.6}},
+    ModelId("compsognathus_longipes", "anatomical"): {"side": {"distance": 1.62}, "front": {"distance": 1.15}},
 }
 
 

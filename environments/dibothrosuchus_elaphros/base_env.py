@@ -91,7 +91,7 @@ class DibothrosuchusElaphrosEnv(QuadrupedLocomotionEnv):
     # (interface_implementations.sb3_sensor_cache) as it does for every
     # SB3-only species.
     supported_training_backends = ("stable-baselines3",)
-    _camera_distance = 1.6
+    _camera_distance = 1.75
     _camera_azimuth = 135
     _camera_elevation = -15
     _camera_track_body = "torso"
