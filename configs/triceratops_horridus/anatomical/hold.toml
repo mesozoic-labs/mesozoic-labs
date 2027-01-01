@@ -3,6 +3,9 @@ name = "hold"
 description = "Hold a level, four-footed stance for ten seconds"
 
 [env]
+# Absolute actuator work in units of body weight times home height.
+# At the adult's nominal size, 100 J costs about 0.041 reward points.
+hold_work_weight = 40.0
 drift_penalty_weight = 0.5
 smoothness_weight = 0.1
 spin_penalty_weight = 0.1

@@ -20,7 +20,7 @@ certification panel's size, whose seeds are checked disjoint from the
 certification panel's, judged by the gate and ranked by the kind's
 selection key (``command_tracking_gate.handoff_selection_key``,
 ``stance_heading_gate.handoff_selection_key``, :func:`recovery_selection_key`:
-passed first, then the certifying bound). Hold stages that price actuator
+passed first, then the certifying bound). Biped Hold stages that price actuator
 work break ties with the selection panel's survival and motion measurements.
 Remaining ties keep the candidate order. The hold
 and recover choosers roll candidates that are one policy once
@@ -303,12 +303,14 @@ def choose_stance_heading_handoff(
     headings, seeds per heading and statue references, the statue grid
     rolled once and shared), judged by the certificate's own gate and ranked
     by ``curriculum.stance_heading_gate.handoff_selection_key``. A positive
-    ``hold_work_weight`` adds the selection panel's quietness tie-break. Raises
+    ``hold_work_weight`` adds the selection panel's quietness tie-break
+    unless the model opts out with ``HOLD_WORK_TIEBREAK = False``. Raises
     :class:`HandoffChoiceError` (writing nothing) when the stage is not of
     the kind, its certificate rolls no episode, the selection seeds meet the
     certification panel's, or no candidate could be rolled.
     """
     from ..curriculum.stance_heading_gate import HANDOFF_SELECTION_RULE, handoff_selection_key
+    from ..species_registry import env_class
     from .stance_report import roll_stance_heading_grid
 
     curriculum = stage_config["curriculum_kwargs"]
@@ -335,7 +337,9 @@ def choose_stance_heading_handoff(
             "certification draws would certify the best of several, so no handoff is chosen"
         )
     statue_cache: dict[Any, Any] = {}
-    quiet_hold = stage_config["env_kwargs"].get("hold_work_weight", 0.0) > 0
+    quiet_hold = stage_config["env_kwargs"].get("hold_work_weight", 0.0) > 0 and getattr(
+        env_class(model_id), "HOLD_WORK_TIEBREAK", True
+    )
     rule = HANDOFF_SELECTION_RULE
     if quiet_hold:
         rule = (

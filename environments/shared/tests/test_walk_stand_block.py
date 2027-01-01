@@ -59,7 +59,7 @@ WEIGHT_DIFFERENCES: dict[ModelId, dict[str, str]] = {
     COMPSOGNATHUS_LONGIPES: {"hold_work_weight": "Only Hold prices supported work"},
     COMPSOGNATHUS_LONGIPES_ROBOT: {},
     ALLOSAURUS_FRAGILIS: {"hold_work_weight": "Only Hold prices supported work"},
-    TRICERATOPS_HORRIDUS_ANATOMICAL: {},
+    TRICERATOPS_HORRIDUS_ANATOMICAL: {"hold_work_weight": "Only Hold prices absolute actuator work"},
     TRICERATOPS_HORRIDUS_ROBOT: {},
 }
 

@@ -193,6 +193,7 @@ CAPTURE_OVERRIDES: dict[tuple[ModelId, str], dict[str, float | str | None]] = {
     (ModelId(species, "anatomical"), "hold"): {"hold_command_scale": 1.0, "hold_work_weight": 0.0}
     for species in ("tyrannosaurus_rex", "velociraptor_mongoliensis", "allosaurus_fragilis", "compsognathus_longipes")
 }
+CAPTURE_OVERRIDES[ModelId("triceratops_horridus", "anatomical"), "hold"] = {"hold_work_weight": 0.0}
 # The archived 100 Hz rollout used the four-second width latch. The current
 # one-second latch is covered by the physical push test and the v6 measurement.
 CAPTURE_OVERRIDES[ModelId("compsognathus_longipes", "anatomical"), "recover"] = {"stance_width_settle_steps": 400}

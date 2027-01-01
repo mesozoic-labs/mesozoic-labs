@@ -193,7 +193,11 @@ def test_a_single_distinct_pair_is_chosen_without_a_selection_grid(tmp_path, mon
     assert select_handoff_checkpoint(models)[0] == "stage1_final"
 
 
-@pytest.mark.parametrize("model_id", [TYRANNOSAURUS_REX, ModelId("compsognathus_longipes", "robot")], ids=str)
+@pytest.mark.parametrize(
+    "model_id",
+    [TYRANNOSAURUS_REX, ModelId("compsognathus_longipes", "robot"), ModelId("triceratops_horridus", "anatomical")],
+    ids=str,
+)
 def test_a_stance_tie_hands_on_what_the_reward_rule_did(tmp_path, monkeypatch, model_id):
     models = _models(tmp_path)
     config = _stance_config() if model_id == TYRANNOSAURUS_REX else load_stage_config(model_id, 1)
