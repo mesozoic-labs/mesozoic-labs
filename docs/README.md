@@ -44,6 +44,8 @@ past a couple of files get their own subdirectory (`investigations/`,
 - [SPECIES_CATALOG.md](SPECIES_CATALOG.md) lists the **registered training environments**, with their
   specifications, stage budgets, gates, success definitions and historical run summaries.
   `python -m environments.shared.species_catalog` generates the whole file.
+- The [flight experiment](../examples/quetzalcoatlus_northropi/README.md) explains the free-flight
+  reference, the [shared air model](../examples/shared/README.md#add-another-glider) and local training.
 - [Aquatic modeling guide](https://mesozoiclabs.com/docs/aquatic-models) covers marine animals and the physics
   of their simulated tasks. [*Nanaimoteuthis*](../examples/nanaimoteuthis_haggarti/README.md) uses paired fins.
   [*Keuppia*](../examples/keuppia_levante/OPEN_WATER.md) uses a modeled jet and arm tendons.
@@ -180,6 +182,7 @@ preserves the original evidence and any dated follow-ups.
 | [TRICERATOPS_ADULT_PROPORTIONS_2026_12.md](reviews/TRICERATOPS_ADULT_PROPORTIONS_2026_12.md) | 2026-12-24 | The current adult Triceratops body: the evidence-based proportions of an adult at life size, their sources, the springs and motors, the zero-torque stand and the reference walk (physics r2, visual r2) |
 | [NANAIMOTEUTHIS_PROPORTIONS_2026_12.md](reviews/NANAIMOTEUTHIS_PROPORTIONS_2026_12.md) | 2026-12-23 | The current *Nanaimoteuthis* body: what its fossil jaws do and do not tell, the proportions taken from living finned octopuses with their ranges and sources, the scripted swims on the earlier and the present body, and the limits of the model |
 | [KEUPPIA_PROPORTIONS_2026_12.md](reviews/KEUPPIA_PROPORTIONS_2026_12.md) | 2026-12-26 | The current *Keuppia* body: the lengths read from its holotype, what is estimated and what is chosen, the tabletop trial and the swimmer on the earlier and the present body, and the limits of the model |
+| [QUETZALCOATLUS_GLIDE.md](reviews/QUETZALCOATLUS_GLIDE.md) | 2027-01-01 | Wing reconstruction, control and load measurements, sensitivity to mass and balance, and a first PPO trial |
 | [STEGOSAURUS_PROPORTIONS_2026_12.md](reviews/STEGOSAURUS_PROPORTIONS_2026_12.md) | 2026-12-27 | The current *Stegosaurus* body: the scanned skeleton that it follows, what is bone, replica, estimated and chosen, the weights of its parts, the scripted walk on the first and the present body, and the limits of the model |
 | [BRACHIOSAURUS_ANATOMICAL_REFERENCE.md](reviews/BRACHIOSAURUS_ANATOMICAL_REFERENCE.md) | 2026-12-09 | Brachiosaurus fossil scale, skin evidence, standing loads and reference walk (physics r7), with the earlier stance and browsing trials |
 | [DIBOTHROSUCHUS_ANATOMICAL_REFERENCE.md](reviews/DIBOTHROSUCHUS_ANATOMICAL_REFERENCE.md) | 2026-12-09 | Dibothrosuchus specimen measurements, reconstructed body carriage, matched renders, stand-to-walk replay and command-tracking trials |

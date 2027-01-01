@@ -22,8 +22,9 @@ WIDTH, HEIGHT = 800, 450
 FPS, SECONDS = 24, 30
 # The sRGB light and dark specimen panels in the site stylesheet.
 LIGHT, DARK = (243, 243, 235), (34, 46, 39)
-# Elevated three-quarter views keep the fins and the arms visible on small cards.
-CEPHALOPOD_VIEWS = {
+# Elevated three-quarter views keep the wings, fins and arms visible on small cards.
+ELEVATED_VIEWS = {
+    "quetzalcoatlus_northropi-anatomical": (155, -28),
     "nanaimoteuthis_haggarti-anatomical": (226, -24),
     "keuppia_levante-robot": (113, -32),
 }
@@ -46,7 +47,7 @@ def subjects(triceratops_xml):
             else:
                 yield f"{species}-{version}", path
     yield "stegosaurus_stenops-anatomical", ROOT / "examples/stegosaurus_stenops/model.xml"
-    for name in CEPHALOPOD_VIEWS:
+    for name in ELEVATED_VIEWS:
         yield name, ROOT / "examples" / name.rsplit("-", 1)[0] / "model.xml"
 
 
@@ -94,6 +95,10 @@ def orbit_camera(model, data, scene, options, elevation, fit_full_orbit=False):
     low, high = points.min(axis=0), points.max(axis=0)
     camera = mujoco.MjvCamera()
     camera.lookat[:] = (low + high) / 2
+    if model.names.split(b"\0", 1)[0] == b"quetzalcoatlus_northropi":
+        # Centre the turn on the shoulders. The long bill would otherwise
+        # displace the extended wings far to one side in the opening view.
+        camera.lookat[:] = data.body("torso").xpos
     camera.elevation = elevation
     # Fit the broadside view and the longest diagonal at this camera elevation.
     centered = points - camera.lookat
@@ -287,25 +292,30 @@ def render(path, name, site):
     # preserves published assets and cannot expose intermediate files.
     with TemporaryDirectory(dir=site) as temp:
         stage = Path(temp)
-        view = CEPHALOPOD_VIEWS.get(name, (102, -11))
+        view = ELEVATED_VIEWS.get(name, (102, -11))
         oversample = OVERSAMPLE.get(name, 1)
         model.vis.global_.offwidth, model.vis.global_.offheight = oversample * WIDTH, oversample * HEIGHT
         plates = []
         for background, suffix in ((LIGHT, ""), (DARK, "-dark")):
             set_background(model, background)
             clip = stage / f"{name}{suffix}.mp4"
-            plates.append(render_orbit(model, data, options, clip, *view, name in CEPHALOPOD_VIEWS, oversample))
+            plates.append(render_orbit(model, data, options, clip, *view, name in ELEVATED_VIEWS, oversample))
 
         poster = transparent_plate(*(plate.astype(float) for plate in plates))
         poster.reduce(oversample).save(stage / f"{name}.webp", quality=92, method=6)
         card_dir = site / "static" / "img" / "animals"
-        if name in CEPHALOPOD_VIEWS or name in {"dibothrosuchus_elaphros-anatomical", "triceratops-anatomical"}:
+        wide = (
+            "quetzalcoatlus_northropi-anatomical",
+            "stegosaurus_stenops-anatomical",
+            "tyrannosaurus_rex-anatomical",
+            "velociraptor_mongoliensis-anatomical",
+        )
+        if name in wide:
+            render_wide_card(model, data, options, view, card_dir / f"{name}.webp")
+        elif name in ELEVATED_VIEWS or name in {"dibothrosuchus_elaphros-anatomical", "triceratops-anatomical"}:
             # Cards also need a static image. Fit the opening view to the card independently
             # of the larger margins that keep all angles of the orbit inside its frame.
             save_card(poster, (WIDTH, HEIGHT), card_dir / f"{name}.webp")
-        wide = "stegosaurus_stenops-anatomical", "tyrannosaurus_rex-anatomical", "velociraptor_mongoliensis-anatomical"
-        if name in wide:
-            render_wide_card(model, data, options, view, card_dir / f"{name}.webp")
         if name == "triceratops-anatomical":
             render_adult_profile(model, data, options, card_dir)
         for asset in stage.iterdir():

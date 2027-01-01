@@ -1,1 +1,1 @@
-"""Walking courses, swimming tasks and measurements for standalone MuJoCo examples."""
+"""Walking courses, swimming tasks, wing loads and measurements for standalone MuJoCo examples."""
