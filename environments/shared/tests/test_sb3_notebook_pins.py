@@ -4234,7 +4234,7 @@ class TestNotebookBehaviorSelection:
         config = _cell(CONFIG_CELL_MARKER)
         behavior_line = next(line for line in config.splitlines() if line.startswith("BEHAVIOR ="))
         options, trailing = json.JSONDecoder().raw_decode(behavior_line.split("# @param ", 1)[1])
-        assert options == ["hold", "recover", "locomote", "follow_direction"]
+        assert options == ["hold", "recover", "locomote", "follow_direction", "glide"]
         assert not set(options) & set(self.PILOT_BEHAVIORS), "keep the legacy runner out of the curriculum"
         assert json.loads(behavior_line.split("# @param ", 1)[1][trailing:].strip()) == {"allow-input": True}
         for source in (_cell("REPO_REF ="), config):
