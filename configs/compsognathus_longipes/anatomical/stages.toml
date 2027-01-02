@@ -14,32 +14,4 @@
 # hold -> recover.
 
 schema = "mesozoic.stage-manifest/v2"
-
-[[stages]]                       # quiet stance
-id = "hold"
-config = "hold.toml"
-legacy_number = 1
-recipe = "hold"
-deliverable = true               # the six-heading certificate (D-D32; v2 since D-D26)
-
-[[stages]]                       # balance under pushes
-id = "recover"
-config = "recover.toml"
-warm_start_from = "hold"
-recipe = "recover"
-deliverable = true               # recover_quality/v1, judged against a per-run frozen resolution
-
-[[stages]]
-id = "locomote"
-config = "locomote.toml"
-legacy_number = 2
-warm_start_from = "recover"
-recipe = "locomote"
-deliverable = true
-
-[[stages]]
-id = "follow_direction"
-config = "follow_direction.toml"
-warm_start_from = "locomote"
-recipe = "follow"
-deliverable = true
+template = "standard"

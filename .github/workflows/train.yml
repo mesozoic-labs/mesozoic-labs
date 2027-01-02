@@ -44,9 +44,24 @@ on:
       total_timesteps:
         description: Training steps (leave blank for the model budget, which can exceed the runner time limit)
         type: string
+      run_kind:
+        description: Swimming only. Certify in order or screen one independent task.
+        type: choice
+        default: certify
+        options:
+          - certify
+          - screen
+      parent_run:
+        description: Previous swimming Actions run ID from /actions/runs/ for prerequisites or seed history. Optional for Hold.
+        type: string
+      trunk_from:
+        description: Swimming certification only. Use auto or the prerequisite's run ID inside that artifact.
+        type: string
+        default: auto
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   train:
@@ -62,11 +77,15 @@ jobs:
       BEHAVIOR: ${{ inputs.behavior }}
       SEED: ${{ inputs.seed }}
       TOTAL_TIMESTEPS: ${{ inputs.total_timesteps }}
+      RUN_KIND: ${{ inputs.run_kind }}
+      PARENT_RUN: ${{ inputs.parent_run }}
+      TRUNK_FROM: ${{ inputs.trunk_from }}
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
           sparse-checkout: |
+            .github/scripts
             configs
             environments
             notebook_support
@@ -82,6 +101,7 @@ jobs:
           python - <<'PY'
           import os
           import re
+          from environments.shared import swimmer_config
           from environments.shared.motion.aerial_config import BEHAVIORS, ROLLOUT, SPECIES
           from environments.shared.species_names import require_model_id
 
@@ -91,9 +111,28 @@ jobs:
               "BEHAVIOR": "[a-z0-9_]*",
               "SEED": "[0-9]+",
               "TOTAL_TIMESTEPS": "[0-9]*",
+              "RUN_KIND": "certify|screen",
+              "PARENT_RUN": "(?:[1-9][0-9]{0,19})?",
+              "TRUNK_FROM": "[A-Za-z0-9][A-Za-z0-9_.-]{0,127}",
           }.items():
               if not re.fullmatch(pattern, os.environ[key]):
                   raise SystemExit(f"Invalid {key}")
+          swimmer = os.environ["SPECIES"] in swimmer_config.SPECIES
+          kind, trunk, parent = os.environ["RUN_KIND"], os.environ["TRUNK_FROM"], os.environ["PARENT_RUN"]
+          if swimmer:
+              behavior = os.environ["BEHAVIOR"] or "hold"
+              if behavior not in swimmer_config.BEHAVIORS:
+                  raise SystemExit("Choose hold, recover, locomote or follow_direction")
+              if os.environ["TOTAL_TIMESTEPS"] and int(os.environ["TOTAL_TIMESTEPS"]) < 1:
+                  raise SystemExit("Choose a positive swimming budget or leave blank")
+              if kind == "screen" and (parent or trunk != "auto"):
+                  raise SystemExit("Independent screens start without a parent")
+              if behavior == "hold" and trunk != "auto":
+                  raise SystemExit("Hold always trains from scratch")
+              if kind == "certify" and behavior != "hold" and not parent:
+                  raise SystemExit("Set PARENT_RUN to the prerequisite's Actions run ID")
+          elif kind != "certify" or parent or trunk != "auto":
+              raise SystemExit("Leave the swimming controls at their defaults for this model")
           if os.environ["SPECIES"] in SPECIES:
               if os.environ["BEHAVIOR"] not in ("", "glide", *BEHAVIORS):
                   raise SystemExit("Choose glide, hold, recover, locomote or follow_direction")
@@ -103,6 +142,36 @@ jobs:
               if int(os.environ["SEED"]) >= 2**32:
                   raise SystemExit("Choose a seed below 2**32")
           PY
+
+      # SB3 can deserialize Python objects. Trust only this workflow's main-branch runs.
+      - name: Verify the prerequisite workflow
+        if: inputs.parent_run != ''
+        id: parent
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python .github/scripts/training_parent.py
+
+      - name: Download the verified training artifact
+        if: steps.parent.outputs.artifact != ''
+        uses: actions/download-artifact@v8
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.parent_run }}
+          name: ${{ steps.parent.outputs.artifact }}
+          path: ${{ runner.temp }}/prior-training
+
+      - name: Restore only this model's certification tree
+        if: steps.parent.outputs.artifact != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          prior="$RUNNER_TEMP/prior-training"
+          model="$SPECIES/$EMBODIMENT"
+          test -d "$prior/$model/ppo"
+          test -z "$(find "$prior" -type l -print -quit)"
+          mkdir -p "$RUNNER_TEMP/mesozoic-logs/$model"
+          # Include every ancestor and prior training seed for lineage and replication checks.
+          mv "$prior/$model/ppo" "$RUNNER_TEMP/mesozoic-logs/$model/"
 
       - name: Install CPU training and headless rendering dependencies
         run: |
@@ -120,6 +189,7 @@ jobs:
           set -euo pipefail
           mkdir -p "$MESOZOIC_LOGS_ROOT"
           args=(--species "$SPECIES" --embodiment "$EMBODIMENT" run --mode "$MODE" --seed "$SEED")
+          args+=(--run-kind "$RUN_KIND" --trunk-from "$TRUNK_FROM")
           if [[ -n "$BEHAVIOR" ]]; then args+=(--behavior "$BEHAVIOR"); fi
           if [[ -n "$TOTAL_TIMESTEPS" ]]; then args+=(--total-timesteps "$TOTAL_TIMESTEPS"); fi
           python -m environments.shared.train "${args[@]}" 2>&1 | tee "$MESOZOIC_LOGS_ROOT/console.log"

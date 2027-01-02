@@ -49,6 +49,7 @@ class DriveScan:
     """A fresh set of rows, audit records and migration notices for one scan."""
 
     rows: list[Row] = field(default_factory=list)
+    marine_certifications: list[Row] = field(default_factory=list)
     screens: list[Row] = field(default_factory=list)
     audits: dict[str, Row] = field(default_factory=dict)
     quarantined: list[Row] = field(default_factory=list)
@@ -81,13 +82,54 @@ def scan_logs(logs_dir: Path) -> DriveScan:
     species = {model.species for model in models}
     scan.skipped_dirs = sorted(path.name for path in logs_dir.iterdir() if path.is_dir() and path.name not in species)
     for model in models:
-        if model_entry(model)["workflow"] != "curriculum":
+        workflow = model_entry(model)["workflow"]
+        if workflow == "swim":
+            _scan_swimming_certifications(scan, model, logs_dir)
+        if workflow != "curriculum":
             _scan_screens(scan, model, logs_dir)
             continue
         model_dir = model.path(logs_dir)
         for run in discover_runs(model_dir, max_depth=6, strict=True):
             _scan_run(scan, model, run, run.relative_to(model_dir).as_posix())
     return scan
+
+
+def _scan_swimming_certifications(scan: DriveScan, model: ModelId, logs_dir: Path) -> None:
+    """Verify recorded outcomes without loading policies or requiring the current simulator."""
+    from notebook_support.sb3.marine_curriculum import verify
+
+    base = model.path(logs_dir.resolve())
+    tree = base / "ppo"
+    if not tree.is_dir() or tree.resolve() != tree:
+        return
+    for run in sorted(tree.iterdir()):
+        marker = run / "run.json"
+        if run.is_symlink() or marker.is_symlink() or not marker.is_file():
+            continue
+        row = {**model.record(), "run_path": run.relative_to(base).as_posix()}
+        try:
+            behavior = (read_json_object(marker) or {}).get("behavior")
+            if behavior not in SWIM_BEHAVIORS:
+                raise ValueError("Unknown swimming behavior")
+            record = verify(run, model, behavior)
+        except (ValueError, OSError) as error:
+            scan.quarantined.append({**row, "status": "swim-conflict", "errors": [str(error)]})
+            continue
+        scan.marine_certifications.append(
+            {
+                **row,
+                "algorithm": "PPO",
+                "run_kind": CERTIFY,
+                "behavior": behavior,
+                "seed": record["seed"],
+                "steps": record["steps"],
+                "parent_run": (record["parent"] or {}).get("run_id"),
+                "panel_passed": record["passed"],
+                "certification_status": record["certification_status"],
+                "passing_seeds_at_completion": len(record["passing_seeds"]),
+                "plant_sha256": record["plant_sha256"],
+            }
+        )
 
 
 def _scan_screens(scan: DriveScan, model: ModelId, logs_dir: Path) -> None:

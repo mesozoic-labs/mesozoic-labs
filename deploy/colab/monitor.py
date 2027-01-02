@@ -48,9 +48,17 @@ def _sample(receipt, read):
             stage not in swimmer_config.BEHAVIORS
             or receipt.get("behavior", stage) != stage
             or receipt.get("embodiment", "anatomical") != "anatomical"
-            or path.parent not in (_LOGS / marine_training.run_tree(species, stage), _LOGS / "marine" / species / stage)
-            or not re.fullmatch(r"\d{8}_\d{6}_\d{6}", path.name)
         ):
+            raise ValueError("Unexpected swimmer identity")
+        model = require_model_id(species, "anatomical")
+        if path == model.path(_LOGS) / "ppo" / receipt["run_id"]:
+            from notebook_support.sb3.marine_curriculum import stage_dir
+
+            path = stage_dir(path, stage)
+        elif path.parent not in (
+            _LOGS / marine_training.run_tree(species, stage),
+            _LOGS / "marine" / species / stage,
+        ) or not re.fullmatch(r"\d{8}_\d{6}_\d{6}", path.name):
             raise ValueError("Unexpected swimmer directory")
         settings = read(path / "settings.json")
         if settings is None:

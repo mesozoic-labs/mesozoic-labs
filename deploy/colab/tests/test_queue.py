@@ -285,7 +285,7 @@ def test_hardware_and_resume_validation():
     for limits in [dict(max_sessions=4), dict(min_units=float("nan")), dict(hardware=("T4", "T4"))]:
         with pytest.raises(ValueError):
             Limits(**limits)
-    job = Campaign(["keuppia_levante"], [42]).jobs(REVISION)[0]
+    job = Campaign(["keuppia_levante"], [42], run_kind="screen").jobs(REVISION)[0]
     with pytest.raises(ValueError, match="relative"):
         job.script(SOURCE[1], 2, checkpoint="../other.zip")
     assert "hold-5120.zip" in job.script(SOURCE[1], 2, checkpoint="checkpoints/hold-5120.zip")

@@ -3,32 +3,4 @@
 # The hardware build's steering, heading estimate and heat costs remain separate.
 
 schema = "mesozoic.stage-manifest/v2"
-
-[[stages]]                       # quiet stance on four feet
-id = "hold"
-config = "hold.toml"
-legacy_number = 1
-recipe = "hold"
-deliverable = true
-
-[[stages]]
-id = "recover"
-config = "recover.toml"
-warm_start_from = "hold"
-recipe = "recover"
-deliverable = true
-
-[[stages]]                       # the command-driven locomote stage (D-D62), at a 0.275 m/s cruise
-id = "locomote"
-config = "locomote.toml"
-legacy_number = 2
-warm_start_from = "recover"
-recipe = "locomote"
-deliverable = true
-
-[[stages]]
-id = "follow_direction"
-config = "follow_direction.toml"
-warm_start_from = "locomote"
-recipe = "follow"
-deliverable = true
+template = "standard"

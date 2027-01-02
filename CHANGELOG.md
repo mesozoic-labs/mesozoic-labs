@@ -17,14 +17,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Species manifest schema 4 requires a training workflow. Public catalog schema 7
   adds the workflow and screen budgets and allows a null curriculum plant contract.
 - [Colab and GitHub Actions](docs/SB3_TRAINING.md) train all thirteen models.
-  Stegosaurus learns torque corrections to its walk and Quetzalcoatlus uses its
-  existing glide task. Their runs and both swimmers' runs now use
-  `<species>/anatomical/ppo_screen/<run_id>/`. The Drive summary lists these
-  separately from certified stages. Existing files stay in place. For Batch
-  swimmer uploads, [authorize the new folder](deploy/batch/README.md).
+  Stegosaurus learns torque corrections to its walk and Quetzalcoatlus can train its glide.
+  Their runs and independent swimming screens use `<species>/anatomical/ppo_screen/<run_id>/`.
+  Existing files stay in place. For Batch swimmer uploads,
+  [authorize the new folder](deploy/batch/README.md).
+- [Swimming PPO](environments/shared/motion/SWIMMING.md#certify-a-swimmer) now defaults to
+  certification in order from Hold through Recover, Locomote and Follow Direction. Each
+  run under `<species>/anatomical/ppo/<run_id>/` tests the selected policy on eight held-out
+  starts at both 2 ms and 1 ms. A verified pass unlocks the next stage. Two distinct passing
+  training seeds with the same recipe and parent establish replication. Keep runs together
+  on Drive or supply the prior workflow ID as `parent_run` in Actions. To train a task
+  independently, choose `RUN_KIND = "screen"`. Direct `train_marine` and Batch runs remain screens.
 
 - Recover now checks whether a perfect policy can meet both frozen controls'
-  confidence bounds before training. Across all nine staged models, the
+  confidence bounds before training. Across all nine land curriculum models, the
   [Recover reports and replays](docs/SB3_TRAINING.md#reading-a-recover-result)
   distinguish scored pushes, stable returns, missed windows and early falls.
   The new movement measurements and comparison with the moving Hold parent
@@ -62,16 +68,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The *Nanaimoteuthis* swimmer has a new body (decision D-D88). Only lower jaws of the animal are known, so its body now
   follows living finned octopuses. It weighs 3,162 kg, up from 2,842 kg, and swims about a fifth faster. Every checkpoint
   of the earlier body is refused, so start fresh runs. Locomote and Follow command 0.16–0.32 m/s, up from
-  0.135–0.27 m/s. The heading pilot uses goals up to ±4.3° and pushes up to ±250 N·m, up from ±4° and ±200 N·m. No policy
-  has trained on this body yet. See the [review](docs/reviews/NANAIMOTEUTHIS_PROPORTIONS_2026_12.md).
+  0.135–0.27 m/s. The heading pilot uses goals up to ±4.3° and pushes up to ±250 N·m, up from ±4° and ±200 N·m. See the
+  [review](docs/reviews/NANAIMOTEUTHIS_PROPORTIONS_2026_12.md).
 - The *Keuppia* octopus has a new body (decision D-D90). Its lengths follow the holotype, a flattened fossil, and its
   width is an estimate for the living animal. The body is longer and narrower than before and the arms are shorter. The
   swimmer weighs 186 g, down from 239 g. Every checkpoint of the earlier body is refused, so start fresh runs. The
-  commanded speeds and the limits are unchanged. No policy has trained on this body yet. See the
+  commanded speeds and the limits are unchanged. See the
   [review](docs/reviews/KEUPPIA_PROPORTIONS_2026_12.md).
 - The *Stegosaurus* model has a new body (decision D-D89). It follows the scanned skeleton NHMUK PV R36730. The
   shoulder joints stand 0.84 m high, down from 0.95 m. When it stands, the hind feet carry 66% of the weight, down
-  from 80%. It still weighs 1,560 kg. No training task uses this model, so no checkpoint is refused. Joint angles,
+  from 80%. It still weighs 1,560 kg. At the time of the rebuild, no training task used this model. Joint angles,
   states and walks saved for the first body do not fit this one. See the
   [review](docs/reviews/STEGOSAURUS_PROPORTIONS_2026_12.md).
 - The anatomical T. rex has a new body, the evidence-based proportions of an adult the size of "Sue" at 21% scale
@@ -217,7 +223,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Land checkpoint loading requires plant identity on the policy and its
   normalization file. Resuming, warm-starting and widening require a valid
   v3 task fingerprint. The old overrides for missing identity are gone.
-- Marine checkpoints require species, behavior and plant identity. Run the
+- Marine checkpoints require species, behavior and plant identity. Screen the
   fin swimmer with `python -m environments.shared.motion.train_marine nanaimoteuthis_haggarti --behavior hold`.
 - The Drive summary exports audited results only. Unversioned runs remain
   visible in the audit. Replay discovery and cleanup use only `replays/`.
@@ -335,8 +341,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   continue locomote with changing planar commands through the notebook or
   `curriculum --target follow`. The two swimmers now track
   ascents and dives as well as turns. Their reports show 3D target and
-  measured motion. Start a new marine follow run from scratch or Hold
-  because older horizontal-only follow checkpoints use a different command.
+  measured motion. Older horizontal-only Follow checkpoints use a different
+  command. Start a new screen or certify Follow Direction from a passing Locomote run.
 
 - **Land training diagnostics in the SB3 notebook.** Review the active hold
   requirements before training. The 0° preflight shows how each foot carries
@@ -345,9 +351,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   [reading the hold results](docs/TRAINING_ARTIFACT_PRESENTATION.md#reading-the-hold-results-in-the-sb3-notebook).
 
 - **Marine training in the SB3 notebook.** Both *Keuppia levante* and
-  *Nanaimoteuthis haggarti* can train Hold, Locomote, Follow Direction and
-  Recover in open water. The same runner saves checkpoints, compares a policy
-  with neutral controls at 4 ms and 1 ms and displays reports. The dry
+  *Nanaimoteuthis haggarti* can train Hold, Recover, Locomote and Follow Direction
+  in open water. The original screens compared policies with neutral controls at
+  4 ms and 1 ms. Current runs use 2 ms and 1 ms. The dry
   fixed-base tendon task has been retired from training. The original
   arm demonstration remains reproducible. See [swimming tasks](environments/shared/motion/SWIMMING.md)
   and [the jet and tendon model](environments/keuppia_levante/OPEN_WATER.md).

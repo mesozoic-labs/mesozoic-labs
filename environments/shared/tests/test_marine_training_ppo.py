@@ -263,7 +263,11 @@ def test_hold_intermediate_screen_and_rebuild_without_training(tmp_path, monkeyp
             assert len(list(csv.DictReader(f))) == n
     middle = first / "checkpoints/hold-8"
     assert json.loads((middle / "screen.json").read_text())["total_decisions"] == 8
-    assert (first / "reports/summary.md").read_text().startswith("# Swimmer")
+    assert (
+        (first / "reports/summary.md")
+        .read_text()
+        .startswith("# Nanaimoteuthis haggarti (Anatomical) · Swimming diagnostics")
+    )
     with (first / "reports/episodes.csv").open() as handle:
         row = next(r for r in csv.DictReader(handle) if r["phase"] == "policy")
     assert row["positive_actuator_work_J"] and row["physics_failure"] == "True"
@@ -305,7 +309,7 @@ def test_notebook_ppo_defaults_match_installed_sb3(tmp_path, monkeypatch):
 
     monkeypatch.setattr(marine_training, "preflight", lambda *args, **kwargs: {})
     session = TrainingSession(tmp_path)
-    session.configure(TrainingConfig(species="keuppia_levante", embodiment="anatomical"))
+    session.configure(TrainingConfig(species="keuppia_levante", embodiment="anatomical", run_kind="screen"))
     session.open_run()
     (stage,) = session.resolve()
     session.preflight()
@@ -567,3 +571,113 @@ def test_swimmer_ledger_flushes_bounded_blocks_before_screen_and_at_exit(tmp_pat
     for i, row in enumerate(writes[-1], 1):
         assert row["episode"] == row["seed"] == row["total_decisions"] == str(i)
         assert row["passed"] == "1"
+
+
+@pytest.mark.parametrize("species", train_marine.SPECIES)
+@pytest.mark.parametrize(
+    ("source", "target", "new_inputs"),
+    [("hold", "recover", []), ("recover", "locomote", [-3, -2, -1]), ("locomote", "follow_direction", [-2])],
+)
+def test_transfer_to_next_swimming_stage(tmp_path, tiny_ppo, monkeypatch, species, source, target, new_inputs):
+    from stable_baselines3 import PPO
+
+    parent = train_marine.Task(species, source)
+    child = train_marine.Task(species, target)
+    checkpoint = train_marine.train(tmp_path / source, 8, 42, task=parent)
+    original = train_marine._load_policy(checkpoint.read_bytes(), parent)
+    # Nonzero sentinels make the reset test sensitive even for previously constant inputs.
+    for branch in ("policy_net", "value_net"):
+        weight = original.policy.get_submodule(f"mlp_extractor.{branch}.0").weight
+        for moment in ("exp_avg", "exp_avg_sq"):
+            original.policy.optimizer.state[weight][moment][:, -3:] = 0.125
+    original.save(checkpoint)
+    archive = checkpoint.read_bytes()
+    with pytest.raises(ValueError, match="cannot be used"):
+        train_marine._load_policy(archive, child)
+    with child.factory() as env:
+        policy = train_marine._load_policy(archive, child, env=env).policy
+    for branch in ("policy_net", "value_net"):
+        name = f"mlp_extractor.{branch}.0"
+        before = original.policy.get_submodule(name).weight
+        after = policy.get_submodule(name).weight
+        for key in ("weight", "exp_avg", "exp_avg_sq"):
+            previous = before if key == "weight" else original.policy.optimizer.state[before][key]
+            transferred = after if key == "weight" else policy.optimizer.state[after][key]
+            expected = previous.clone()
+            expected[:, new_inputs] = 0
+            torch.testing.assert_close(transferred, expected, rtol=0, atol=0)
+
+    original_learn = PPO.learn
+
+    def learn(model, *args, **kwargs):
+        assert model.num_timesteps == model._n_updates == 0
+        assert not model.policy.optimizer.state
+        torch.testing.assert_close(model.policy.state_dict(), policy.state_dict(), rtol=0, atol=0)
+        return original_learn(model, *args, **kwargs)
+
+    monkeypatch.setattr(PPO, "learn", learn)
+    output = tmp_path / target
+    trained = train_marine.train(output, 8, 43, checkpoint, task=child, reset_num_timesteps=True, checkpoint_every=4)
+    loaded = train_marine._load_policy(trained.read_bytes(), child)
+    assert loaded.num_timesteps == 8 and loaded._n_updates == 2
+    assert (output / "checkpoints" / f"{target}-4.zip").is_file()
+    settings = json.loads((output / "settings.json").read_text())
+    assert settings["initial_decisions"] == 0 and settings["parent_checkpoint_sha256"]
+    assert settings["reset_num_timesteps"] is True and settings["parent_behavior"] == source
+    assert checkpoint.read_bytes() == archive
+    with parent.factory() as env, pytest.raises(ValueError, match="cannot be used"):
+        train_marine._load_policy(trained.read_bytes(), parent, env=env)
+    if source == "recover":
+        skipped = train_marine.Task(species, "follow_direction")
+        with skipped.factory() as env, pytest.raises(ValueError, match="cannot be used"):
+            train_marine._load_policy(archive, skipped, env=env)
+
+
+@pytest.mark.parametrize(
+    "args", [[], ["--checkpoint", "parent", "--timesteps", "0"], ["--checkpoint", "parent", "--resume-steps", "4"]]
+)
+def test_stage_reset_cannot_replace_a_screen_or_resume(capsys, args):
+    with pytest.raises(SystemExit):
+        train_marine.main([train_marine.FIN, "--reset-timesteps", *args])
+    assert "--reset-timesteps requires --checkpoint" in capsys.readouterr().err
+
+
+def test_gate_uses_frozen_archive_and_records_both_clock_faults(tmp_path, tiny_ppo, monkeypatch):
+    import hashlib
+
+    from environments.shared.motion import swim_gate
+
+    task = train_marine.Task("keuppia_levante", "recover")
+    checkpoint = train_marine.train(tmp_path / "parent", 4, 42, task=task)
+    archive = checkpoint.read_bytes()
+    output = tmp_path / "gate"
+    original_step = train_marine.SwimmingEnv.step
+
+    def fault(env, action):
+        if env.steps == 1:
+            env.data.warning.number[0] = 1
+        return original_step(env, action)
+
+    monkeypatch.setattr(train_marine.SwimmingEnv, "step", fault)
+    result = swim_gate.evaluate(task, checkpoint, output, workers=1)
+    assert result["checkpoint_sha256"] == hashlib.sha256(archive).hexdigest()
+    assert result["physics_failures"] == 2 * len(swim_gate.SEEDS)
+    assert result["passed_both"] == 0 and result["passed"] is False
+    assert not swim_gate.passes(json.loads(json.dumps(result, allow_nan=False)), task.behavior)
+    assert {path.name for path in output.glob("*.json")} == {
+        f"policy-{seed}-{ms}ms.json" for seed in swim_gate.SEEDS for ms in (2, 1)
+    }
+    policy = train_marine._load_policy(archive, task)
+    seed = swim_gate.SEEDS[0]
+    with task.factory() as env:
+        observation, _ = env.reset(seed=seed)
+        action, _ = policy.predict(observation, deterministic=True)
+    for ms in (2, 1):
+        trace = json.loads((output / f"policy-{seed}-{ms}ms.json").read_text())
+        assert trace["actions"][0] == action.tolist()
+    with pytest.raises(ValueError, match="cannot be used"):
+        swim_gate.evaluate(train_marine.Task(task.species, "locomote"), checkpoint, tmp_path / "wrong", workers=1)
+    policy.seed = seed
+    policy.save(checkpoint)
+    with pytest.raises(ValueError, match="overlaps"):
+        swim_gate.evaluate(task, checkpoint, tmp_path / "overlap", workers=1)

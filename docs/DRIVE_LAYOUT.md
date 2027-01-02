@@ -23,7 +23,9 @@ deletes with the runtime. The Drive summary notebook
 │   ├── reports/                        model index and older runs' reports
 │   ├── <algo>/<run_id>/                the certification tree (RUN_KIND = "certify")
 │   │   ├── stages/                     records and checkpoints for each trained stage
-│   │   ├── publication/                result CSV, summary when certified, manifest
+│   │   ├── publication/                land result CSV, summary when certified, manifest
+│   │   ├── certification.json          swimming verdict and prerequisite
+│   │   ├── policy.zip                  selected swimming policy on a pass
 │   │   └── reports/                    run page, file index and stage media
 │   ├── <algo>_screen/<run_id>/         screens on land, in water and in flight
 │   └── <algo>_quick_test/<run_id>/     pipeline checks (RUN_KIND = "quick_test")
@@ -44,14 +46,13 @@ quetzalcoatlus_northropi/anatomical/ppo_screen/<run_id>/
 
 ## PPO screens
 
-All species use the same `USE_GOOGLE_DRIVE` setting and log root. Training
-[Stegosaurus](../environments/stegosaurus_stenops/README.md), the
-[two swimmers](../environments/shared/motion/SWIMMING.md) or
-[Quetzalcoatlus](../environments/quetzalcoatlus_northropi/README.md) defaults to
-`<species>/anatomical/ppo_screen/<run_id>/`. The `run.json` file records
-the species, embodiment and behavior. The Drive summary lists these runs
-separately from audited curriculum bundles. A screen measures performance and
-carries no certification.
+All species use the same `USE_GOOGLE_DRIVE` setting and log root.
+[Stegosaurus](../environments/stegosaurus_stenops/README.md) and
+[Quetzalcoatlus](../environments/quetzalcoatlus_northropi/README.md) save runs under
+`<species>/anatomical/ppo_screen/<run_id>/`. The [two swimmers](../environments/shared/motion/SWIMMING.md)
+use that tree for independent screens. The `run.json` file records the species, embodiment
+and behavior. The Drive summary lists these runs separately from audited curriculum bundles.
+A screen cannot certify a policy or unlock another behavior.
 
 For Stegosaurus and Quetzalcoatlus, keep `policy.zip` and `observation.pkl`
 together. Their trainers save the final policy and its observation statistics
@@ -66,12 +67,50 @@ Follow Direction. Select `USE_GOOGLE_DRIVE` for persistent storage. The
 `mesozoic-labs/colab-runs/<run_id>/1.json`. Keep the two JSON files, policy and observation
 statistics together. Load only trusted checkpoints.
 
-### Swimming runs
+## Swimming runs
 
-Completed swimming runs include evaluation traces, `reports/summary.md` and charts.
-Training also saves a checkpoint. To reopen a swimming report, set `MODE = "view"`,
-paste the absolute run directory into `REPORT_DIR` and select **Run all**.
-Older swimmer runs used `marine/<species>/<behavior>/<stamp>/`.
+The [swimming curriculum](../environments/shared/motion/SWIMMING.md#certify-a-swimmer)
+uses `RUN_KIND = "certify"` by default. Each attempt trains one stage in a fresh directory.
+
+```text
+<LOG_BASE>/<species>/anatomical/ppo/<run_id>/
+├── run.json                       completion record and hash of certification.json
+├── certification.json             gate verdict, parent, passing seeds and replication status
+├── policy.zip                     selected checkpoint, only on a pass
+├── progress.json                  completed training progress
+├── reports/summary.md             verdict and link to checkpoint selection
+├── reports/summary.json           selection details and verdict
+└── stages/01_hold/                one numbered directory for the requested behavior
+    ├── reports/summary.md         selection, evaluation and training plots
+    └── gate/                      held-out trials when a checkpoint was selected
+```
+
+Later stages use `02_recover`, `03_locomote` or `04_follow_direction`. Keep the preceding
+runs under the same model's `ppo/` folder. The trainer verifies the parent chain and
+checkpoint before reuse. The Drive summary lists verified swimming verdicts separately
+and quarantines inconsistent records. [GitHub Actions](SB3_TRAINING.md#train-with-github-actions)
+restores this folder from the prior workflow artifact.
+
+`RUN_KIND = "screen"`, the direct `train_marine` command and Batch use
+`<species>/anatomical/ppo_screen/<run_id>/` by default. Their reports, checkpoints and
+traces live directly under the run directory. Older swimmer runs used
+`marine/<species>/<behavior>/<stamp>/`. Leave those records in place.
+
+To reopen either kind of report in Colab, set `MODE = "view"`, paste the absolute
+run directory into `REPORT_DIR` and select **Run all**.
+
+### Submit a swimming result for review
+
+Check the full run in the Drive summary before sharing it. For a passing run, include
+only `run.json` and `certification.json` together in
+`results/<species>/anatomical/ppo/<run_id>/`. Keep the original run ID. Add the
+repository-relative path to `certification.json` to that model's `result_summary_paths`
+in `configs/species_manifest.toml`. Include each prerequisite and each passing seed
+you want counted. Run `python -m environments.shared.species_catalog` and review the
+generated changes with the evidence. The catalog rechecks the paired outcomes and
+parent references, compares plant fingerprints, and counts distinct compatible seeds.
+The website imports the reviewed catalog. It cannot use these two files to resume a
+policy. Keep the full logs and policy archives in trusted storage.
 
 The rest of this page covers the land curriculum. Choose run settings in section 2
 of the SB3 notebook. The [training guide](SB3_TRAINING.md#advanced-settings)

@@ -43,6 +43,8 @@ def _check_screen(root: Path, model_id: ModelId, behavior: str) -> dict:
             raise ValueError(
                 f"This report is for {screen.get('species')} / {screen.get('behavior')}. Check your selection."
             )
+        if screen.get("run_kind") == "certify" and not _artifact(root / "certification.json").is_file():
+            raise ValueError("Missing certification verdict for the selected report.")
 
         plant = screen.get("plant", {})
         if not isinstance(plant, dict):
@@ -61,6 +63,21 @@ def _check_screen(root: Path, model_id: ModelId, behavior: str) -> dict:
         elif "selected" in screen:
             metrics = screen["selected"] if isinstance(screen["selected"], dict) else {}
     return metrics
+
+
+def marine_verdict(root: Path, model_id: ModelId, behavior: str) -> dict:
+    """Verify the saved evidence and lineage without deserializing any policy."""
+    from notebook_support.sb3 import marine_curriculum
+
+    verdict = marine_curriculum.verify(root.resolve(), model_id, behavior)
+    return {
+        "publication_gate_passed": verdict["passed"],
+        "certification_status": verdict["certification_status"],
+        "gate": verdict.get("gate"),
+        "passing_seeds": verdict.get("passing_seeds"),
+        "certification_seeds": verdict.get("certification_seeds"),
+        "replicated": verdict.get("replicated"),
+    }
 
 
 @dataclass(frozen=True)
@@ -132,8 +149,15 @@ def _report(directory: Path, model_id: ModelId, behavior: str) -> _Report:
         if not summary.is_file():
             raise ValueError("Choose a completed run directory containing reports/summary.md.")
         record = _check_screen(root, model_id, behavior)
-        charts = [reports / "report.png", reports / "learning.png"]
-        replays = _saved_files(sorted(_artifact(root / "evaluation").glob("policy-*.png")))
+        selection = root
+        if _artifact(root / "certification.json").is_file():
+            from notebook_support.sb3.marine_curriculum import checkpoint, stage_dir
+
+            record.update(marine_verdict(root, model_id, behavior))
+            record["checkpoint"] = str(checkpoint(root)) if record["publication_gate_passed"] else None
+            selection = _artifact(stage_dir(root, behavior))
+        charts = [selection / "reports" / name for name in ("report.png", "learning.png")]
+        replays = _saved_files(sorted(_artifact(selection / "evaluation").glob("policy-*.png")))
     else:
         provenance = _artifact(root / DEFAULT_PROVENANCE_NAME)
         if not provenance.is_file():

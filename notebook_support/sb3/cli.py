@@ -18,8 +18,8 @@ def add_behavior_argument(parser: argparse.ArgumentParser) -> None:
         help=(
             "Behavior (default hold, locomote for Stegosaurus, glide for Quetzalcoatlus). "
             "Staged models require hold → recover → locomote → follow_direction in order. "
-            "Swimmers and the four named aerial tasks can train independently. "
-            "Use --trunk-from with a trusted preceding aerial run ID to transfer weights and statistics."
+            "Swimmers follow the same order for certification. Use a screen for independent training. "
+            "Named aerial tasks can train independently or transfer from a trusted preceding run ID."
         ),
     )
 
@@ -54,7 +54,7 @@ def _parser(species: str, embodiment: str) -> argparse.ArgumentParser:
     parser.add_argument("--seed", type=int, help=f"Training seed (default {TrainingConfig.seed})")
     parser.add_argument("--total-timesteps", help="Budget per trained stage. Omit to use the model's recipe.")
     add_interval_arguments(parser)
-    parser.add_argument("--checkpoint-path", help="Trusted policy archive for a manual stage or a swimmer")
+    parser.add_argument("--checkpoint-path", help="Trusted policy archive for a manual stage or a swimmer screen")
     parser.add_argument("--report-dir", help="Absolute path of the saved run for view mode")
 
     land = parser.add_argument_group("staged runs")
@@ -66,7 +66,7 @@ def _parser(species: str, embodiment: str) -> argparse.ArgumentParser:
     land.add_argument("--run-kind", choices=RUN_KINDS, help=f"Run tree (default {TrainingConfig.run_kind})")
     land.add_argument("--run-id", help="Name this run or reopen an existing one")
     land.add_argument("--run-label", help="Label for a new run")
-    land.add_argument("--trunk-from", help="Prerequisite run ID, auto, or an empty string to disable reuse")
+    land.add_argument("--trunk-from", help="Prerequisite run ID or auto. A swimmer certification requires its parent.")
     land.add_argument("--retrain-from", help="Train from this stage through the target, e.g. hold for the full chain")
     land.add_argument("--stage-override", help="Stage ID or number for resume or manual mode")
     land.add_argument("--manual-vecnorm-path", help="Normalization file paired with a manual checkpoint")

@@ -40,11 +40,10 @@ def validate(config: TrainingConfig) -> None:
     run_tree(config.species, config.behavior)
     if config.embodiment != "anatomical":
         raise ValueError(f"{config.species} has no {config.embodiment!r} embodiment. Choose anatomical.")
-    # The shared form defaults to "certify". A swimming run always records a screen.
-    if config.run_kind not in (CERTIFY, SCREEN):
-        raise ValueError("Use RUN_KIND = screen or leave the default for a swimming run.")
-    if config.mode == "view":
+    if config.mode == "view" and config.run_kind in (CERTIFY, SCREEN):
         return
+    if config.run_kind != SCREEN:
+        raise ValueError("Independent swimming runs require RUN_KIND = screen. Use TrainingSession to certify.")
     if config.mode != "train":
         raise ValueError("Choose train or view.")
     if config.algorithm.lower() != "ppo" or config.critic_phase:
@@ -271,6 +270,7 @@ def train(
     on_progress: ProgressObserver | None = None,
     output: Path | None = None,
     resume_steps: int = 0,
+    reset_timesteps: bool = False,
 ) -> Path:
     """Start a new run or evaluate a checkpoint into a fresh output directory."""
     validate(config)
@@ -299,6 +299,8 @@ def train(
     args.append("--record-forces" if config.record_forces else "--no-record-forces")
     if resume_steps:
         args.extend(["--resume-steps", str(resume_steps)])
+    if reset_timesteps:
+        args.append("--reset-timesteps")
     if config.allow_plant_change:
         args.append("--allow-plant-change")
     if on_progress is None:

@@ -74,8 +74,8 @@ and the executable environments. Regenerate this block after changing a model. -
 | <a id="triceratops_horridus-anatomical"></a>[Triceratops horridus (Anatomical)](https://mesozoiclabs.com/docs/models/triceratops_horridus/anatomical) | Quadrupedal | 71 | 26 | [README](environments/triceratops_horridus/README.md) · [Training](docs/SPECIES_CATALOG.md#triceratops_horridus-anatomical) |
 | <a id="triceratops_horridus-robot"></a>[Triceratops horridus (Robot)](https://mesozoiclabs.com/docs/models/triceratops_horridus/robot) | Quadrupedal | 59 | 12 | [README](environments/triceratops_horridus/README.md) · [Training](docs/SPECIES_CATALOG.md#triceratops_horridus-robot) |
 | <a id="stegosaurus_stenops-anatomical"></a>[Stegosaurus stenops (Anatomical)](https://mesozoiclabs.com/animals/stegosaurus_stenops) | Quadrupedal | 64 | 16 | [README](environments/stegosaurus_stenops/README.md) · [Training](docs/SPECIES_CATALOG.md#stegosaurus_stenops-anatomical) |
-| <a id="nanaimoteuthis_haggarti-anatomical"></a>[Nanaimoteuthis haggarti (Anatomical)](https://mesozoiclabs.com/animals/nanaimoteuthis_haggarti) | Fin swimming | 124 | 4 | [README](environments/nanaimoteuthis_haggarti/README.md) · [Training](docs/SPECIES_CATALOG.md#nanaimoteuthis_haggarti-anatomical) |
-| <a id="keuppia_levante-anatomical"></a>[Keuppia levante (Anatomical)](https://mesozoiclabs.com/animals/keuppia_levante) | Jet swimming | 340 | 4 | [README](environments/keuppia_levante/README.md) · [Training](docs/SPECIES_CATALOG.md#keuppia_levante-anatomical) |
+| <a id="nanaimoteuthis_haggarti-anatomical"></a>[Nanaimoteuthis haggarti (Anatomical)](https://mesozoiclabs.com/docs/models/nanaimoteuthis_haggarti/anatomical) | Fin swimming | 124 | 4 | [README](environments/nanaimoteuthis_haggarti/README.md) · [Training](docs/SPECIES_CATALOG.md#nanaimoteuthis_haggarti-anatomical) |
+| <a id="keuppia_levante-anatomical"></a>[Keuppia levante (Anatomical)](https://mesozoiclabs.com/docs/models/keuppia_levante/anatomical) | Jet swimming | 340 | 4 | [README](environments/keuppia_levante/README.md) · [Training](docs/SPECIES_CATALOG.md#keuppia_levante-anatomical) |
 | <a id="quetzalcoatlus_northropi-anatomical"></a>[Quetzalcoatlus northropi (Anatomical)](https://mesozoiclabs.com/animals/quetzalcoatlus_northropi) | Gliding | 18 | 2 | [README](environments/quetzalcoatlus_northropi/README.md) · [Training](docs/SPECIES_CATALOG.md#quetzalcoatlus_northropi-anatomical) |
 
 The [species catalog](docs/SPECIES_CATALOG.md) lists each model's training budgets and pass criteria.
@@ -91,7 +91,10 @@ and [adult Triceratops](environments/triceratops_horridus/anatomical/reference/R
 
 Compare the paired fins of [Nanaimoteuthis](environments/nanaimoteuthis_haggarti/README.md)
 with the jet and tendon-driven arm of [Keuppia](environments/keuppia_levante/OPEN_WATER.md).
-Both can [hold position, recover, swim forward or follow 3D commands](environments/shared/motion/SWIMMING.md).
+Both use the same four [training stages](environments/shared/motion/SWIMMING.md) as the land curriculum.
+Start with **Hold → Recover → Locomote → Follow Direction**. A passing policy unlocks
+the next task. Each swimmer uses its own controls to meet the open-water targets.
+Use `RUN_KIND = "screen"` to practice any behavior independently.
 
 ### Aerial
 

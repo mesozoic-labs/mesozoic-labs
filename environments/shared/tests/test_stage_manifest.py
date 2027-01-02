@@ -116,6 +116,41 @@ def _write_manifest(tmp_path, model_id, body):
     return tmp_path
 
 
+def test_standard_template_can_be_extended_or_replaced(tmp_path):
+    base = V2 + 'template = "standard"\n'
+    extra = '[[stages]]\nid = "follow_direction_speed"\nconfig = "follow_direction_speed.toml"\nwarm_start_from = "recover"\ndeliverable = true\n'
+    _write_manifest(tmp_path, PROBE, base + extra)
+    manifest = load_stage_manifest(PROBE, tmp_path)
+    assert _edges(manifest) == [
+        ("hold", None),
+        ("recover", "hold"),
+        ("locomote", "recover"),
+        ("follow_direction", "locomote"),
+        ("follow_direction_speed", "recover"),
+    ]
+    assert manifest.by_id("follow_direction_speed").position == 5
+    _write_manifest(tmp_path, PROBE, UNLABELLED_BODY)
+    assert _edges(load_stage_manifest(PROBE, tmp_path)) == [
+        ("hold", None),
+        ("locomote", "hold"),
+        ("behavior", "locomote"),
+    ]
+
+
+def test_template_validates_names_configs_and_duplicates(tmp_path):
+    _write_manifest(tmp_path, PROBE, V2 + 'template = "unknown"\n')
+    with pytest.raises(StageManifestError, match="unknown stage template"):
+        load_stage_manifest(PROBE, tmp_path)
+    base = V2 + 'template = "standard"\n'
+    _write_manifest(tmp_path, PROBE, base + '[[stages]]\nid = "hold"\nconfig = "hold.toml"\n')
+    with pytest.raises(StageManifestError, match="duplicate"):
+        load_stage_manifest(PROBE, tmp_path)
+    _write_manifest(tmp_path, PROBE, base)
+    (PROBE.path(tmp_path) / "recover.toml").unlink()
+    with pytest.raises(StageManifestError, match="recover.toml"):
+        load_stage_manifest(PROBE, tmp_path)
+
+
 class TestTyrannosaurusRexManifest:
     def test_four_stages_in_curriculum_order(self):
         """Each stage continues the previous stage."""
@@ -1008,6 +1043,7 @@ def _toml_key_paths(value: Any, path: tuple[str, ...] = ()) -> Iterator[tuple[st
 
 #: Committed config values that equal a retired name in another sense, by (key path, value), with the reason.
 _OTHER_SENSE_CONFIG_VALUES: dict[tuple[str, str], str] = {
+    ("species.stegosaurus_stenops.embodiments.anatomical.workflow", "walk"): "independent Stegosaurus task",
     ("curriculum.profile", "walk"): (
         "a command_tracking/v1 gate profile names how a body is graded, not the behavior (decision D-D82 (3))"
     ),
@@ -1058,6 +1094,18 @@ def _library_string_constants(root: Path) -> Iterator[tuple[str, int, str]]:
 
 #: Library string constants that equal a retired name in another sense, by (path, value), with the reason.
 _OTHER_SENSE_CONSTANTS: dict[tuple[str, str], str] = {
+    ("environments/shared/species_names.py", "walk"): "Stegosaurus workflow identifier",
+    ("environments/shared/motion/ppo.py", "walk"): "Stegosaurus standalone PPO behavior",
+    ("environments/stegosaurus_stenops/anatomical/validate.py", "walk"): "scripted walk report",
+    **{
+        (f"environments/triceratops_horridus/anatomical/reference/{script}.py", field): "reference gait report"
+        for script, field in [
+            ("check_anatomy", "stance"),
+            ("check_anatomy", "walk"),
+            ("check_terrain", "stance"),
+            ("render_review", "walk"),
+        ]
+    },
     **{
         (path, "stand"): "the walk profile's stand command family (decision D-D62), not the retired label"
         for path in (

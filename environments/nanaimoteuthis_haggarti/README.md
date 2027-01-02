@@ -7,7 +7,8 @@ pitch amplitude on the inside fin to one quarter steers the animal toward that s
 
 Only lower jaws of this animal have been found. Its body follows living finned octopuses, enlarged
 to 8 m, and was rebuilt on 2026-12-23. The [proportions review](../../docs/reviews/NANAIMOTEUTHIS_PROPORTIONS_2026_12.md)
-says what is known, what was wrong before and what changed. No policy has trained on this body yet.
+says what is known, what was wrong before and what changed.
+[Train the swimmer to hold station](#train-the-swimmer-to-hold-station).
 
 [Animal profile](https://mesozoiclabs.com/animals/nanaimoteuthis_haggarti) · [Aquatic modeling guide](https://mesozoiclabs.com/docs/aquatic-models)
 
@@ -257,21 +258,23 @@ and the failure does not recur, the replay reports that the actions ran out.
 
 ### Train the swimmer to hold station
 
-[FinHoldEnv](anatomical/hold.py) is a standalone Gymnasium screen for the first stage of the
+[FinHoldEnv](anatomical/hold.py) implements the first stage of the
 [marine training plan](../../docs/MARINE_TRAINING_PLAN_2026_12.md#47-hold-hold_trimv1-and-the-swimmers-weight-in-water).
-The [PPO runner](../shared/motion/train_marine.py) uses the same added-mass solver as the scripted studies. It runs
-from a checkout with the project's `train` extra installed. Nobody has shown yet that a policy can learn
-to hold station with the body of 2026-12-23.
+The [PPO runner](../shared/motion/train_marine.py) uses the same added-mass solver as the scripted
+studies. For local training, install the project's `train` extra.
 
-In the [SB3 notebook](../../notebooks/sb3_training.ipynb), select
+In the [Colab notebook](../../notebooks/sb3_training.ipynb), choose
 `SPECIES = "nanaimoteuthis_haggarti"`, `EMBODIMENT = "anatomical"` and `BEHAVIOR = "hold"`.
-For one PPO update, set `TOTAL_TIMESTEPS = 5120` and select **Run all**.
-Leaving the budget blank or omitting `--timesteps` from the Hold command below
-requests 11,000,000 steps and can take hours.
-The [shared swimming guide](../shared/motion/SWIMMING.md) explains how to train either animal on
-cruise, directional and recovery commands. These screens do not certify a policy. By default
-the trainer writes `logs/nanaimoteuthis_haggarti/anatomical/ppo_screen/<run_id>/`. Use `--output`
-to choose your own directory.
+Keep `RUN_KIND = "certify"` and Drive enabled. Run `MODE = "preflight"`, then `MODE = "train"`.
+[GitHub Actions](../../docs/SB3_TRAINING.md#train-with-github-actions) offers the same stages.
+Read `reports/summary.md` under `logs/nanaimoteuthis_haggarti/anatomical/ppo/<run_id>/`.
+A verified pass unlocks the next [swimming task](../shared/motion/SWIMMING.md#certify-a-swimmer)
+in order from Hold to Recover, Locomote and Follow Direction.
+
+A blank Hold budget requests 11,000,000 steps and can take hours. For one independent PPO
+update, choose `RUN_KIND = "screen"` and `TOTAL_TIMESTEPS = 5120` or run the command below.
+The direct trainer only screens policies. Its default directory is
+`logs/nanaimoteuthis_haggarti/anatomical/ppo_screen/<run_id>/`. Use `--output` to choose another.
 
 ```bash
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
@@ -286,7 +289,7 @@ saved checkpoint, applies deterministic actions and compares it against neutral 
 same starts at 2 ms and 1 ms. Each simulation feeds its own observations back into the policy.
 `--workers` parallelizes evaluation starts only. Choose a fresh output directory for each run.
 
-Use only a trusted Hold checkpoint. To evaluate it on the full panel without further training,
+Use only a trusted Hold checkpoint. To screen it on a larger selection panel without further training,
 run the following command.
 
 ```bash
@@ -385,8 +388,8 @@ at both timesteps. Any physics fault in a policy or neutral trial excludes that
 checkpoint. The tables show these fault counts separately. Rank eligible checkpoints by
 paired passes, then worst hold time, then mean hold time. For each start use the earlier
 first violation across timesteps, or 10 seconds if both pass. Exact ties favor the
-earlier checkpoint. A leading checkpoint can have zero passes. Selection is for
-continued testing only. Use separate unseen starts for any later certification.
+earlier checkpoint. A leading checkpoint can have zero passes. A certification run tests
+the selected checkpoint on a separate held-out panel before it can unlock Recover.
 
 **Diagnosing a miss.** Compare training and deterministic play separately. In
 `learning.csv`, `action_clip_fraction` counts samples outside the action space and

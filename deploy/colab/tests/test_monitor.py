@@ -153,11 +153,16 @@ def test_reject_local_symlink_outside_drive(tmp_path):
     assert training_health(RECEIPT, drive=drive)["issues"] == ["check_training_evidence"]
 
 
-@pytest.mark.parametrize("tree", ["keuppia_levante/anatomical/ppo_screen", "marine/keuppia_levante/hold"])
+@pytest.mark.parametrize(
+    "tree", ["keuppia_levante/anatomical/ppo_screen", "marine/keuppia_levante/hold", "keuppia_levante/anatomical/ppo"]
+)
 def test_swimmer_requires_matching_settings_and_latest_relative_checkpoint(tmp_path, tree):
     species = "keuppia_levante"
-    path = LOGS / tree / "20261010_112233_111111"
+    certifying = tree.endswith("/ppo")
+    path = LOGS / tree / (RECEIPT["run_id"] if certifying else "20261010_112233_111111")
     receipt = dict(RECEIPT, species=species, path=str(path))
+    if certifying:
+        path = path / "stages/01_hold"
     settings = dict(species=species, seed=43, behavior="hold")
     row = dict(state="checkpoint", total_decisions=256, latest_checkpoint="checkpoints/hold-256.zip")
     read = {str(path / "progress.json"): row, str(path / "settings.json"): settings}.get

@@ -36,9 +36,11 @@ def test_batch_agrees_with_cli_and_notebook(monkeypatch, tmp_path, species, beha
     spec = launch.job(DEPLOY, species, seed, "screen", "trial", behavior=behavior)
     monkeypatch.setattr(sys, "argv", launch._commands(spec)[1:])
     worker.main()
-    cli.run(species, "anatomical", ["--behavior", behavior, "--seed", str(seed)])
+    cli.run(species, "anatomical", ["--run-kind", "screen", "--behavior", behavior, "--seed", str(seed)])
     notebook = TrainingSession(tmp_path, in_colab=True)
-    notebook.configure_form({}, species=species, embodiment="anatomical", behavior=behavior, seed=seed)
+    notebook.configure_form(
+        {}, species=species, embodiment="anatomical", behavior=behavior, seed=seed, run_kind="screen"
+    )
     batch, terminal = seen
     assert batch == terminal == replace(notebook.config, use_google_drive=False, auto_disconnect=False)
     assert batch.checkpoint_interval == 16_384

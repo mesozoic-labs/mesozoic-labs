@@ -6,20 +6,21 @@
 bend the forward arm. The other seven arms remain flexible. The [open-water model](OPEN_WATER.md)
 describes the hydrodynamics and the assumptions behind the propulsion system.
 
-The animal got a new body on December 26, 2026. No policy has been trained on it. Training and
-evaluation refuse checkpoints saved before that day, because they belong to the earlier body.
-[Review of the new body](../../docs/reviews/KEUPPIA_PROPORTIONS_2026_12.md)
+The [2026-12-26 body revision](../../docs/reviews/KEUPPIA_PROPORTIONS_2026_12.md)
+changed the arm layout. Start a fresh run. Checkpoints from the earlier body are incompatible.
 
-In the [SB3 notebook](../../notebooks/sb3_training.ipynb), select
-`SPECIES = "keuppia_levante"` and `EMBODIMENT = "anatomical"`. Choose `hold`, `locomote`,
-`follow_direction` or `recover` for `BEHAVIOR`. For a short check, set
-`TOTAL_TIMESTEPS = 5120` and select **Run all**. A blank budget for Hold
-requests 11,000,000 steps and can take hours.
-To read the report of a saved run again, set `MODE = "view"`, paste its absolute directory path into
-`REPORT_DIR` and select **Run all** again.
+In the [Colab notebook](../../notebooks/sb3_training.ipynb), choose
+`SPECIES = "keuppia_levante"`, `EMBODIMENT = "anatomical"` and `BEHAVIOR = "hold"`.
+Keep `RUN_KIND = "certify"` and Drive enabled. Run `MODE = "preflight"`, then `MODE = "train"`.
+[GitHub Actions](../../docs/SB3_TRAINING.md#train-with-github-actions) offers the same stages.
+Read `reports/summary.md` under `logs/keuppia_levante/anatomical/ppo/<run_id>/`.
+A verified pass unlocks the next [swimming task](../shared/motion/SWIMMING.md#certify-a-swimmer)
+in order from Hold to Recover, Locomote and Follow Direction.
 
-For one PPO update, run these commands from the repository root. By default the trainer writes
-`logs/keuppia_levante/anatomical/ppo_screen/<run_id>/`. Use `--output` to choose your own directory.
+A blank Hold budget requests 11,000,000 steps and can take hours. For one independent PPO
+update, choose `RUN_KIND = "screen"` and `TOTAL_TIMESTEPS = 5120` or run the command below.
+The direct trainer only screens policies. Its default directory is
+`logs/keuppia_levante/anatomical/ppo_screen/<run_id>/`. Use `--output` to choose another.
 
 ```bash
 python -m pip install -c constraints.txt -e ".[train]"

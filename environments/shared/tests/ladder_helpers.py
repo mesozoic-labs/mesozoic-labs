@@ -62,9 +62,14 @@ def install_three_stage_ladder(configs_root: Path, monkeypatch: pytest.MonkeyPat
         walk = command_free_walk((model_dir / "locomote.toml").read_text())
         (model_dir / "locomote.toml").write_text(walk)
         (model_dir / f"{LADDER_LEAF_ID}.toml").write_text(walk)
-        sections = manifest.read_text(encoding="utf-8").split("[[stages]]")
-        header, hold, recover, locomote, follow = sections
-        assert 'id = "recover"' in recover and 'id = "follow_direction"' in follow
+        # Exercise the explicit graph override instead of editing the shared template.
+        header = f'schema = "{stage_manifest_module.STAGE_MANIFEST_SCHEMA_V2}"\n'
+        hold, recover, locomote, follow = (
+            f'\nid = "{entry.id}"\nconfig = "{entry.config_file}"\nrecipe = "{entry.recipe}"\ndeliverable = true\n'
+            + (f"legacy_number = {entry.legacy_number}\n" if entry.legacy_number else "")
+            + (f'warm_start_from = "{entry.warm_start_from}"\n' if entry.warm_start_from else "")
+            for entry in stage_manifest_module.load_stage_manifest_file(manifest).stages
+        )
         locomote = locomote.replace('warm_start_from = "recover"', 'warm_start_from = "hold"')
         ladder = (header, hold, locomote, _LEAF_ENTRY, recover)
         manifest.write_text("[[stages]]".join(ladder), encoding="utf-8")

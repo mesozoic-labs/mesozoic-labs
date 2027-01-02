@@ -23,6 +23,7 @@ from environments.nanaimoteuthis_haggarti.anatomical.motion import save_trace
 from environments.nanaimoteuthis_haggarti.anatomical.motion_metrics import summarize_motion
 from environments.nanaimoteuthis_haggarti.anatomical.physics import NET_WEIGHT_FRACTION as FIN_NET_WEIGHT_FRACTION
 from environments.shared import swimmer_config
+from environments.shared.behaviors import predecessor
 from environments.shared.episode_ledger import PanelLedger
 from environments.shared.file_io import atomic_write_json, read_json_object
 from environments.shared.mechanical_work import validate_work_weight
@@ -128,9 +129,10 @@ def check_checkpoint(
     if data.get("marine_embodiment", "anatomical") != task.model_id.embodiment:
         raise ValueError(f"Checkpoint embodiment does not match {task.model_id}.")
     # The CLI and the report loader can define Task in __main__ and in the package.
-    # Match the stored fields across both entry points. Only training can switch tasks from Hold.
-    from_hold = training and source.behavior == "hold"
-    if source.species != task.species or (source.behavior != task.behavior and not from_hold):
+    # Match fields across both entry points. Independent training still accepts a
+    # Hold initializer, while staged training can transfer from the preceding task.
+    transfer = training and source.behavior in ("hold", predecessor(task.behavior))
+    if source.species != task.species or (source.behavior != task.behavior and not transfer):
         raise ValueError(f"Checkpoint for {source} cannot be used for {task}")
     if source.behavior == "follow_direction" and data.get("marine_command_schema") != FOLLOW_COMMAND_SCHEMA:
         raise ValueError("Checkpoint lacks the current 3D follow_direction commands. Start fresh or train from Hold.")
@@ -139,7 +141,7 @@ def check_checkpoint(
     if training and data.get("marine_decision_s") != DECISION_S:
         raise ValueError("Checkpoint has a different or unknown decision interval. Start fresh for training.")
     if training and source.behavior == task.behavior:
-        # Earlier archives have no price. A Hold transfer starts a new objective.
+        # Earlier archives have no price. A transfer starts a new objective.
         if work_weight is None:
             work_weight = swimmer_config.mechanical_work_weight(task.species, task.behavior)
         previous = validate_work_weight(data.get("marine_mechanical_work_weight", 0.0))
@@ -163,10 +165,14 @@ def _load_checked_policy(archive: bytes, source: Task, task: Task, **kwargs):
         path = Path(tmp) / "hold.zip"
         path.write_bytes(archive)
         model = load_sb3_model(path, algorithm="ppo", device="cpu", **kwargs)
-    if source.behavior == "hold" and task.behavior in ("locomote", "follow_direction"):
-        # Hold's three command inputs never varied. Do not turn random initial
-        # columns or stale Adam moments into a response to the first turn or dive.
-        neutralize_command_columns(model, observation_dim=model.observation_space.shape[0])
+    if source.behavior != task.behavior and task.behavior in ("locomote", "follow_direction"):
+        # Hold and Recover used no commands. Locomote already trained the speed
+        # and turn inputs, so only clear the newly active vertical input.
+        neutralize_command_columns(
+            model,
+            observation_dim=model.observation_space.shape[0],
+            command_index=1 if source.behavior == "locomote" else None,
+        )
     return model
 
 
@@ -179,10 +185,13 @@ def train(
     task: Task = Task(),
     checkpoint_every: int = swimmer_config.CHECKPOINT_EVERY,
     resume_steps: int = 0,
+    reset_num_timesteps: bool = False,
     on_checkpoint: Callable[[Path, int], None] | None = None,
     allow_plant_change: bool = False,
 ) -> Path:
     """Log every completed training episode, including those without a saved failure trace."""
+    if reset_num_timesteps and (checkpoint is None or resume_steps):
+        raise ValueError("Resetting timesteps requires an initializer and a fresh training run.")
     # Reject an incompatible parent before Monitor creates episodes.monitor.csv.
     archive = checkpoint.read_bytes() if checkpoint is not None else None
     work_weight = swimmer_config.mechanical_work_weight(task.species, task.behavior)
@@ -273,6 +282,12 @@ def train(
             model = _load_checked_policy(archive, source, task, env=env, seed=seed)
             parent_digest = hashlib.sha256(archive).hexdigest()
             parent_plant = model.marine_plant["sha256"]
+            if reset_num_timesteps:
+                # A new stage inherits policy and value weights, with a fresh
+                # optimizer, learning schedule and stage-local checkpoint names.
+                weights = model.policy.state_dict()
+                model = PPO("MlpPolicy", env, device="cpu", seed=seed, **PPO_KWARGS)
+                model.policy.load_state_dict(weights)
         else:
             parent_digest = None
             parent_plant = None
@@ -286,7 +301,7 @@ def train(
         if work_weight:
             model.marine_mechanical_work_weight = work_weight
         else:
-            # A warm start from a priced Hold must not carry its price into the next task.
+            # A transfer from a priced task must not carry its price into the next one.
             vars(model).pop("marine_mechanical_work_weight", None)
         if task.behavior == "follow_direction":
             model.marine_command_schema = FOLLOW_COMMAND_SCHEMA
@@ -303,8 +318,10 @@ def train(
                 "initial_decisions": before,
                 "requested_decisions": timesteps,
                 "checkpoint_every": checkpoint_every,
+                "parent_behavior": source.behavior if archive is not None else None,
                 "parent_checkpoint_sha256": parent_digest,
                 "parent_plant_sha256": parent_plant,
+                "reset_num_timesteps": reset_num_timesteps,
                 "python": platform.python_version(),
                 "packages": {
                     name: version(name) for name in ("mujoco", "gymnasium", "numpy", "torch", "stable-baselines3")
@@ -456,6 +473,11 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--resume-steps", type=int, default=0, help=argparse.SUPPRESS)
     parser.add_argument("--checkpoint", type=Path, help="Trusted swimming PPO archive to continue or screen")
     parser.add_argument(
+        "--reset-timesteps",
+        action="store_true",
+        help="Initialize from --checkpoint weights with a fresh optimizer and stage-local decision count",
+    )
+    parser.add_argument(
         "--checkpoint-every",
         type=int,
         default=swimmer_config.CHECKPOINT_EVERY,
@@ -474,6 +496,8 @@ def main(argv: list[str] | None = None) -> None:
         help="Continue or screen a --checkpoint whose recorded plant fingerprint differs from this checkout's",
     )
     args = parser.parse_args(argv)
+    if args.reset_timesteps and (not args.checkpoint or args.resume_steps or args.timesteps == 0):
+        parser.error("--reset-timesteps requires --checkpoint and a fresh training run")
     if args.behavior == "heading_pilot":
         if args.species != FIN or args.checkpoint or args.output:
             parser.error("The separate heading pilot requires the fin swimmer and uses --motion-dir")
@@ -552,6 +576,7 @@ def main(argv: list[str] | None = None) -> None:
             checkpoint_every=args.checkpoint_every,
             on_checkpoint=intermediate,
             resume_steps=args.resume_steps,
+            reset_num_timesteps=args.reset_timesteps,
             allow_plant_change=args.allow_plant_change,
         )
         atomic_write_json(

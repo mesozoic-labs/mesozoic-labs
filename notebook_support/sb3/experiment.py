@@ -31,10 +31,12 @@ def _policy_recipe(session: TrainingSession) -> dict:
     from environments.shared.hold_timing import SWIM_TIMESTEPS_MS
     from environments.shared.motion.train_marine import PPO_KWARGS, Task
 
-    config = session._settings()
+    config = session._swimmer_settings()
     task = Task(config.species, config.behavior)
     if checkpoint := config.checkpoint_path.strip():
         source = "PPO checkpoint (recorded numeric settings only)"
+        if session._policy_parent:
+            source = f"Certified PPO policy from {session._policy_parent.name}"
         params = _checkpoint_parameters(session.repo_root / checkpoint)
     else:
         source = "New PPO policy"
@@ -143,6 +145,12 @@ def stage_settings(session: TrainingSession, stage: Stage) -> dict[str, Any]:
             recipe["source"] = f"PPO weights and observation statistics from {config.trunk_from}"
     elif driver is None:
         recipe = _policy_recipe(session)
+        if config.marine_certification:
+            from environments.shared.motion import swim_gate
+
+            recipe["evaluation"].update(
+                gate=stage.gate, criteria=swim_gate.CRITERIA[stage.id], held_out_seeds=swim_gate.SEEDS
+            )
     else:
         load_mode = config.manual_load_mode if config.checkpoint_path else None
         if session.action == "resume" and config.stage_override is not None:

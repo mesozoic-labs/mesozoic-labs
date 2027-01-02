@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 from environments.shared import swimmer_config
 from environments.shared.motion import aerial_config, ppo
 from environments.shared.replay_settings import replay_dashboard, replay_dashboard_enabled
+from environments.shared.run_tree import CERTIFY, SCREEN
 from notebook_support.sb3 import marine_training, saved_reports
 
 if TYPE_CHECKING:
@@ -79,6 +80,10 @@ class TrainingConfig:
         if self.species in marine_training.SPECIES:
             return swimmer_config.CHECKPOINT_EVERY
         return 10_000 if self.quick_test else 100_000
+
+    @property
+    def marine_certification(self) -> bool:
+        return self.species in marine_training.SPECIES and self.run_kind == CERTIFY and self.mode != "view"
 
     def check_intervals(self) -> None:
         """Validate the save and evaluation settings before allocating storage or a worker."""
@@ -169,7 +174,7 @@ class TrainingSession:
 
     def _clear_run(self) -> None:
         self.run_dir: Path | None = None
-        self._screen_parent: Path | None = None
+        self._policy_parent: Path | None = None
         self._curriculum: Curriculum | None = None
         self.plan: tuple[Stage, ...] = ()
         self._on_progress: Callable[[str, dict], None] | None = None
@@ -206,7 +211,7 @@ class TrainingSession:
 
     def configure(self, config: TrainingConfig) -> None:
         """Refuse invalid choices before mounting Drive or creating a run."""
-        from environments.shared.run_tree import CERTIFY, RUN_KINDS, SCREEN
+        from environments.shared.run_tree import RUN_KINDS
         from environments.shared.species_names import model_display_name, require_model_id
 
         self._clear_run()
@@ -316,8 +321,14 @@ class TrainingSession:
                 raise ValueError(f"{config.species} supports train, resume from CHECKPOINT_PATH, preflight and view.")
             if self.action == "resume" and (not config.checkpoint_path or config.total_timesteps == 0):
                 raise ValueError("For resume, provide a trusted CHECKPOINT_PATH and positive TOTAL_TIMESTEPS.")
-            marine_training.validate(replace(config, mode="view" if self.action == "view" else "train"))
-            config = replace(config, run_kind=SCREEN)
+            if config.marine_certification:
+                from notebook_support.sb3 import marine_curriculum
+
+                if self.action == "resume":
+                    raise ValueError("Use RUN_KIND = screen to resume from CHECKPOINT_PATH.")
+                marine_curriculum.validate(config)
+            else:
+                marine_training.validate(replace(config, mode="view" if self.action == "view" else "train"))
         else:
             from environments.shared.stage_manifest import StageManifestError, load_stage_manifest
 
@@ -366,8 +377,10 @@ class TrainingSession:
         if self.action in ("train", "resume", "preflight"):
             if self.single_task:
                 print("PPO screen. The final policy and observation statistics are saved together.")
+            elif config.marine_certification:
+                print("PPO certification. Each new behavior requires its predecessor to pass.")
             elif self.species_config is None:
-                print("Use CHECKPOINT_PATH to continue a saved policy and EVAL_WORKERS for evaluation.")
+                print("Independent PPO screen. Use CHECKPOINT_PATH to continue a saved policy.")
             else:
                 print("Use RUN_ID to reopen an attempt and N_ENVS for training.")
 
@@ -396,6 +409,8 @@ class TrainingSession:
             saved_reports.validate_report(directory, self.model_id, config.behavior)
             self.run_dir = directory
         elif self.species_config is None:
+            if config.marine_certification and (self.swimmer_output is not None or self.swimmer_resume_steps):
+                raise ValueError("Reserved output and resume steps require RUN_KIND = screen.")
             self._log_base = log_directory(self.repo_root, in_colab=self.in_colab, use_drive=config.use_google_drive)
             if self.single_task and self.single_task.aerial:
                 from environments.shared.run_tree import ppo_screen_tree
@@ -404,8 +419,8 @@ class TrainingSession:
                 if config.run_id and (tree / config.run_id).exists():
                     raise FileExistsError(f"Choose a new aerial RUN_ID. Already exists: {tree / config.run_id}")
                 if config.trunk_from:
-                    self._screen_parent = tree / config.trunk_from
-                    if self._screen_parent.is_symlink():
+                    self._policy_parent = tree / config.trunk_from
+                    if self._policy_parent.is_symlink():
                         raise ValueError("TRUNK_FROM must name a trusted run directory directly.")
             print(f"Log root: {self._log_base}")
         else:
@@ -416,6 +431,13 @@ class TrainingSession:
         self._phase = "opened"
         if self._curriculum is not None:
             return self._curriculum.run_dir
+        if config.marine_certification and config.run_id:
+            from environments.shared.run_tree import run_tree_name
+
+            # Named attempts can be monitored before the trainer creates the directory.
+            return (
+                self.model_id.path(self._log_base) / run_tree_name(config.algorithm, run_kind=CERTIFY) / config.run_id
+            )
         return self.run_dir or self.swimmer_output
 
     def resolve(self) -> tuple[Stage, ...]:
@@ -442,7 +464,18 @@ class TrainingSession:
                 if self.single_task
                 else marine_training.timestep_budget(config)
             )
-            self.plan = (Stage(config.behavior, None, budget, unit, None),)
+            parent = gate = None
+            if config.marine_certification:
+                from notebook_support.sb3 import marine_curriculum
+
+                parent = marine_curriculum.predecessor(config.behavior)
+                gate = marine_curriculum.GATE_KIND
+                if parent:
+                    marine_training.ensure_sources(self.repo_root, in_colab=self.in_colab, species=config.species)
+                self._policy_parent = marine_curriculum.resolve(self._log_base, config)
+                if self._policy_parent is not None:
+                    print(f"Verified {parent} prerequisite: {self._policy_parent}")
+            self.plan = (Stage(config.behavior, parent, budget, unit, gate),)
         self._phase = "resolved"
         return self.plan
 
@@ -451,8 +484,8 @@ class TrainingSession:
         from environments.shared.stage_manifest import find_stage_dir
 
         config = self._settings()
-        if self._screen_parent is not None:
-            return {config.behavior: {"prerequisite": self._screen_parent}}
+        if self._policy_parent is not None:
+            return {config.behavior: {"prerequisite": self._policy_parent}}
         driver = self._curriculum
         if driver is None:
             return {}
@@ -465,6 +498,15 @@ class TrainingSession:
                 name: path for name, root in roots.items() if (path := find_stage_dir(root, node.reference)).is_dir()
             }
         return sources
+
+    def _swimmer_settings(self) -> TrainingConfig:
+        """Use the exact warm start that passed the prerequisite checks for this plan."""
+        config = self._settings()
+        if not config.marine_certification:
+            return replace(config, mode="train")
+        from notebook_support.sb3 import marine_curriculum
+
+        return marine_curriculum.screen_config(config, self._policy_parent)
 
     def preflight(self) -> dict | None:
         self._require("resolved")
@@ -482,19 +524,17 @@ class TrainingSession:
                         push = env.perturbation_manifest()
                         checks["recovery_force_n"] = float(push["force_n"]) if push else 0.0
             elif self.single_task:
-                if self._screen_parent is not None:
+                if self._policy_parent is not None:
                     from environments.shared.motion.aerial import Task
                     from environments.shared.motion.train_aerial import validate_parent
 
                     config = self._settings()
-                    validate_parent(self._screen_parent, Task(config.species, config.behavior))
+                    validate_parent(self._policy_parent, Task(config.species, config.behavior))
                 with self._selected_env() as env:
                     env.reset(seed=self._settings().seed)
                     checks = {"observations": env.observation_space.shape, "actions": env.action_space.shape}
             else:
-                checks = marine_training.preflight(
-                    self.repo_root, replace(self._settings(), mode="train"), in_colab=self.in_colab
-                )
+                checks = marine_training.preflight(self.repo_root, self._swimmer_settings(), in_colab=self.in_colab)
             if checks and "recovery_force_n" in checks:
                 force = checks["recovery_force_n"]
                 if not isfinite(force) or force <= 0:
@@ -603,7 +643,7 @@ class TrainingSession:
             directory = new_ppo_screen(self.model_id, self._log_base)
             if config.run_id:
                 directory = directory.with_name(config.run_id)
-            parent = self._screen_parent
+            parent = self._policy_parent
             print(f"Run directory: {directory}")
             metrics = ppo.train(
                 self.model_id, self.single_task, directory, stage.budget, config.seed, warm_start=parent
@@ -624,15 +664,27 @@ class TrainingSession:
 
             if self.in_colab and not config.use_google_drive:
                 self.runtime.vm_disk = True
-            directory = marine_training.train(
-                self.repo_root,
-                self._log_base,
-                replace(config, mode="train"),
-                in_colab=self.in_colab,
-                on_progress=self.progress_for(stage.id),
-                output=self.swimmer_output,
-                resume_steps=self.swimmer_resume_steps,
-            )
+            if config.marine_certification:
+                from notebook_support.sb3 import marine_curriculum
+
+                directory = marine_curriculum.train(
+                    self.repo_root,
+                    self._log_base,
+                    config,
+                    parent=self._policy_parent,
+                    in_colab=self.in_colab,
+                    on_progress=self.progress_for(stage.id),
+                )
+            else:
+                directory = marine_training.train(
+                    self.repo_root,
+                    self._log_base,
+                    self._swimmer_settings(),
+                    in_colab=self.in_colab,
+                    on_progress=self.progress_for(stage.id),
+                    output=self.swimmer_output,
+                    resume_steps=self.swimmer_resume_steps,
+                )
             if stage.budget:
                 progress = read_json_object(directory / "progress.json") or {}
                 decision = "continue" if config.checkpoint_path else "train"
@@ -643,12 +695,18 @@ class TrainingSession:
             # Keep saved telemetry intact and expose the common unit in the notebook.
             if "total_decisions" in progress:
                 progress["total_timesteps"] = progress["total_decisions"]
-            selected = progress.get("selected") or {}
+            checkpoint = (progress.get("selected") or {}).get("checkpoint")
+            if config.marine_certification:
+                progress.update(saved_reports.marine_verdict(directory, self.model_id, stage.id))
+                checkpoint = (
+                    str(marine_curriculum.checkpoint(directory)) if progress["publication_gate_passed"] else None
+                )
+                print(f"{stage.id} • {progress['certification_status']}")
             result = {
                 "decision": decision,
-                "source_run": None,
+                "source_run": self._policy_parent.name if self._policy_parent else None,
                 "normalization": None,
-                "checkpoint": selected.get("checkpoint"),
+                "checkpoint": checkpoint,
                 "reused": False,
                 "metrics": progress,
             }

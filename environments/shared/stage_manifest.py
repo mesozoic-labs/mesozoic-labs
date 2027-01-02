@@ -46,6 +46,10 @@ are unchanged.  Each entry may declare three more keys:
   wherever a stage id is taken, and a run folder named with one is
   explained, never read (decision D-D82 (5)).
 
+A model can opt into the standard behavior chain with ``template = "standard"``.
+The normal validation also applies to extra nodes appended with ``[[stages]]``.
+Omit the template and declare the graph explicitly to override the chain.
+
 **Recipes are derived from the edges, never declared in a second table**: a
 recipe is a deliverable plus its ``warm_start_from`` chain
 (:meth:`StageManifest.chain_for`).
@@ -81,6 +85,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
 from pathlib import Path
 
+from .behaviors import STANDARD_BEHAVIORS, predecessor
 from .model_id import ModelId
 from .run_layout import ReportLayoutError, RunLayout
 
@@ -533,6 +538,23 @@ def _legacy_meaning(stage_id: "str | None") -> str:
     return f"means {stage_id!r} (named {old!r} before decision {decision})"
 
 
+def standard_stages(*, config_file: str | None = None, numbered: bool = False) -> tuple[StageEntry, ...]:
+    """Expand the common chain. Only land manifests have historical stage numbers."""
+    numbers = {stage: n for n, stage in LEGACY_STAGE_IDS.items()} if numbered else {}
+    return tuple(
+        StageEntry(
+            id=behavior,
+            position=index,
+            config_file=config_file or f"{behavior}.toml",
+            legacy_number=numbers.get(behavior),
+            warm_start_from=predecessor(behavior),
+            recipe="follow" if behavior == "follow_direction" else behavior,
+            deliverable=True,
+        )
+        for index, behavior in enumerate(STANDARD_BEHAVIORS, 1)
+    )
+
+
 def load_stage_manifest(model_id: ModelId, configs_dir: "Path | str | None" = None) -> StageManifest:
     """Load the model's declared manifest, ``configs/<species>/<embodiment>/stages.toml``.
 
@@ -583,13 +605,22 @@ def load_stage_manifest_file(path: "Path | str") -> StageManifest:
             f"{manifest_path} declares schema {schema!r}. Expected {STAGE_MANIFEST_SCHEMA_V2!r}. "
             "Declare warm_start_from for each non-root stage and set deliverable = true on stages to publish."
         )
-    raw_stages = raw.get("stages")
-    if not isinstance(raw_stages, list) or not raw_stages:
+    raw_stages = raw.get("stages", [])
+    entries: list[StageEntry] = []
+    if "template" in raw:
+        if raw["template"] != "standard":
+            raise StageManifestError(f"{manifest_path}: unknown stage template {raw['template']!r}")
+        entries.extend(standard_stages(numbered=True))
+        for node in entries:
+            if not (model_dir / node.config_file).is_file():
+                raise StageManifestError(
+                    f"{manifest_path} stage {node.id!r}: config file {node.config_file!r} not found"
+                )
+    if not isinstance(raw_stages, list) or not (raw_stages or entries):
         raise StageManifestError(f"{manifest_path} must declare a non-empty [[stages]] list")
 
-    entries: list[StageEntry] = []
-    seen_ids: list[str] = []
-    for index, raw_stage in enumerate(raw_stages, start=1):
+    seen_ids = [node.id for node in entries]
+    for index, raw_stage in enumerate(raw_stages, start=len(entries) + 1):
         unknown_keys = sorted(set(raw_stage) - _ENTRY_KEYS)
         if unknown_keys:
             raise StageManifestError(

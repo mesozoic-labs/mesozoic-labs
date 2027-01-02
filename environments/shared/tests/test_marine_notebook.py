@@ -188,7 +188,7 @@ def test_one_form_and_workflow_for_every_model():
 @pytest.mark.parametrize(("budget", "expected"), [("", 11_000_000), (" 65536 ", 65_536), (1024, 1024)])
 def test_shared_budget_reaches_the_plan_and_the_trainer(notebook, species, budget, expected):
     ns, calls = notebook
-    _select(ns, SPECIES=species, TOTAL_TIMESTEPS=budget, USE_GOOGLE_DRIVE=False)
+    _select(ns, RUN_KIND="screen", SPECIES=species, TOTAL_TIMESTEPS=budget, USE_GOOGLE_DRIVE=False)
     _run(ns, OPEN)
     (stage,) = ns["PLAN"]
     assert (stage.budget, stage.unit) == (expected, "timesteps")
@@ -199,13 +199,115 @@ def test_shared_budget_reaches_the_plan_and_the_trainer(notebook, species, budge
 
 @pytest.mark.parametrize("species", SPECIES)
 @pytest.mark.parametrize("behavior", BEHAVIORS)
-def test_default_form_and_cli_launch_identical_runs(notebook, species, behavior, monkeypatch):
+def test_default_swimmer_preflight_requires_the_previous_pass(notebook, species, behavior):
+    from notebook_support.sb3 import marine_curriculum
+
+    ns, calls = notebook
+    session = _select(ns, SPECIES=species, BEHAVIOR=behavior, MODE="preflight", USE_GOOGLE_DRIVE=False)
+    assert session.config.run_kind == "certify"
+    prior = marine_curriculum.predecessor(behavior)
+    if prior:
+        with pytest.raises(ValueError, match=f"certified {prior}"):
+            _run(ns, OPEN)
+    else:
+        _run(ns, OPEN)
+        (stage,) = ns["PLAN"]
+        assert (stage.id, stage.parent, stage.gate) == (behavior, None, marine_curriculum.GATE_KIND)
+    assert session.run_dir is None and not calls and not list(ns["repo_root"].iterdir())
+
+
+@pytest.mark.parametrize(
+    "settings",
+    [
+        {"MODE": "resume", "CHECKPOINT_PATH": "hold.zip"},
+        {"CHECKPOINT_PATH": "hold.zip"},
+        {"ADVANCED": {"allow_plant_change": True}},
+        {"RETRAIN_FROM": "hold"},
+        {"TRUNK_FROM": "../ppo_screen/stale"},
+        {"TRUNK_FROM": ""},
+        {"EVAL_SEEDS": "8810 98"},
+    ],
+)
+def test_swimmer_certification_refuses_bypasses_before_storage(notebook, settings):
+    ns, calls = notebook
+    with pytest.raises(ValueError):
+        _select(ns, SPECIES=SPECIES[0], BEHAVIOR="recover", **settings)
+    assert not calls and ns["session"].config is None
+
+
+@pytest.mark.parametrize("passed", [True, False])
+def test_verified_parent_reaches_notebook_training_and_reports(notebook, monkeypatch, passed):
+    from zipfile import ZipFile
+
+    from notebook_support.sb3 import marine_curriculum
+
+    ns, calls = notebook
+    model = ModelId(SPECIES[0], "anatomical")
+    tree = model.path(ns["repo_root"] / "logs") / "ppo"
+    source = tree / "prior"
+    source.mkdir(parents=True)
+    with ZipFile(source / "policy.zip", "w") as archive:
+        archive.writestr("data", json.dumps({"n_steps": 1024}))
+
+    def resolve(log_base, config):
+        assert log_base == ns["repo_root"] / "logs" and config.trunk_from == "prior"
+        return source
+
+    def check(root, config, **kwargs):
+        assert config.checkpoint_path == str(source / "policy.zip")
+        assert config.run_kind == "screen" and not config.run_id and config.trunk_from == "auto"
+        return {"recovery_force_n": 1}
+
+    def train(root, log_base, config, *, parent, in_colab, on_progress):
+        assert config.run_kind == "certify" and config.run_id == "child" and parent == source
+        assert in_colab and callable(on_progress)
+        run = tree / config.run_id
+        reports = run / "reports"
+        reports.mkdir(parents=True)
+        identity = {**model.record(), "behavior": "recover", "run_kind": "certify"}
+        (run / "certification.json").write_text(json.dumps({**identity, "passed": passed}))
+        (run / "progress.json").write_text(json.dumps({"total_decisions": 5120}))
+        selected = {"checkpoint": "policy.zip"} if passed else None
+        (reports / "summary.json").write_text(json.dumps({**identity, "selected": selected}))
+        (reports / "summary.md").write_text("Recorded verdict")
+        stage = marine_curriculum.stage_dir(run, config.behavior)
+        for path in [stage / "reports/learning.png", stage / "evaluation/policy-1.png"]:
+            path.parent.mkdir(parents=True)
+            path.touch()
+        return run
+
+    monkeypatch.setattr(marine_curriculum, "resolve", resolve)
+    monkeypatch.setattr(marine_training, "preflight", check)
+    monkeypatch.setattr(marine_curriculum, "train", train)
+    status = "provisional" if passed else "failed"
+    monkeypatch.setattr(marine_curriculum, "verify", lambda *args: {"passed": passed, "certification_status": status})
+    session = _select(
+        ns, SPECIES=model.species, BEHAVIOR="recover", RUN_ID="child", TRUNK_FROM="prior", USE_GOOGLE_DRIVE=False
+    )
+    session.display_inline = False
+    _run(ns, OPEN, REPORT)
+    (stage,) = ns["PLAN"]
+    assert (stage.id, stage.parent, stage.gate) == ("recover", "hold", marine_curriculum.GATE_KIND)
+    assert ns["CHECKPOINT_SOURCES"] == {"recover": {"prerequisite": source}}
+    assert ns["RECIPES"]["recover"]["rollout_steps"] == 1024
+    assert ns["STAGE_RESULTS"]["recover"]["source_run"] == "prior"
+    assert ns["STAGE_RESULTS"]["recover"]["checkpoint"] == (str(tree / "child/policy.zip") if passed else None)
+    assert ns["STAGE_METRICS"]["recover"]["certification_status"] == status
+    assert ns["EVALUATION"]["metrics"]["certification_status"] == status
+    assert [plot.path.name for plot in ns["plots"]] == ["learning.png"]
+    assert [trial.path.name for trial in ns["replays"]] == ["policy-1.png"]
+    assert not calls and session.runtime.vm_disk
+
+
+@pytest.mark.parametrize("species", SPECIES)
+@pytest.mark.parametrize("behavior", BEHAVIORS)
+def test_screen_form_and_standalone_cli_launch_identical_runs(notebook, species, behavior, monkeypatch):
     from unittest.mock import Mock
 
     from environments.shared.motion import train_marine
 
     ns, calls = notebook
-    _select(ns, SPECIES=species, BEHAVIOR=behavior, USE_GOOGLE_DRIVE=False)
+    _select(ns, RUN_KIND="screen", SPECIES=species, BEHAVIOR=behavior, USE_GOOGLE_DRIVE=False)
     _run(ns, OPEN)
     (stage,) = ns["PLAN"]
     assert stage.budget == (11_000_000 if behavior == "hold" else 5120)
@@ -376,7 +478,7 @@ def test_every_land_model_supports_the_shared_behavior_menu(notebook, model):
 )
 def test_failed_reselection_cannot_launch_the_last_model(notebook, species, override):
     ns, calls = notebook
-    _select(ns, SPECIES=species, USE_GOOGLE_DRIVE=False)
+    _select(ns, RUN_KIND="screen", SPECIES=species, USE_GOOGLE_DRIVE=False)
     _run(ns, OPEN)
     assert ns["session"].run_dir is not None
     with pytest.raises(ValueError):
@@ -395,6 +497,7 @@ def test_launch_maps_all_free_swimming_tasks_and_protects_vm_results(notebook, s
     ns, calls = notebook
     session = _select(
         ns,
+        RUN_KIND="screen",
         SPECIES=species,
         BEHAVIOR=behavior,
         USE_GOOGLE_DRIVE=False,
@@ -418,7 +521,14 @@ def test_launch_maps_all_free_swimming_tasks_and_protects_vm_results(notebook, s
 def test_plant_change_override_reaches_the_swimming_trainer_only_when_set(notebook, allow):
     ns, calls = notebook
     advanced = {"allow_plant_change": True} if allow else {}
-    _select(ns, SPECIES=SPECIES[1], CHECKPOINT_PATH="/saved/policy.zip", USE_GOOGLE_DRIVE=False, ADVANCED=advanced)
+    _select(
+        ns,
+        RUN_KIND="screen",
+        SPECIES=SPECIES[1],
+        CHECKPOINT_PATH="/saved/policy.zip",
+        USE_GOOGLE_DRIVE=False,
+        ADVANCED=advanced,
+    )
     _run(ns, OPEN)
     [(_, _, args)] = calls
     assert ("--allow-plant-change" in args) is allow
@@ -457,7 +567,7 @@ def test_view_rechecks_identity_without_launch_or_disconnect(notebook, monkeypat
 def test_drive_disconnect_only_after_reporting(notebook, monkeypatch, auto):
     ns, calls = notebook
     _stub_saved_report(monkeypatch, calls)
-    session = _select(ns, SPECIES=SPECIES[1], AUTO_DISCONNECT=auto)
+    session = _select(ns, RUN_KIND="screen", SPECIES=SPECIES[1], AUTO_DISCONNECT=auto)
     _run(ns, OPEN)
     assert calls[0] == "/content/drive" and len(calls) == 2
     assert session.run_dir.is_relative_to(
@@ -487,7 +597,7 @@ def test_drive_mount_failure_cannot_silently_train_on_the_vm(notebook, monkeypat
 def test_failed_rerun_invalidates_the_previous_report(notebook, monkeypatch):
     ns, calls = notebook
     _stub_saved_report(monkeypatch, calls)
-    session = _select(ns, SPECIES=SPECIES[0])
+    session = _select(ns, RUN_KIND="screen", SPECIES=SPECIES[0])
     _run(ns, OPEN, REPORT)
 
     def fail(*args, **kwargs):
@@ -509,7 +619,7 @@ def test_switching_to_robot_curriculum_keeps_earlier_local_results(notebook, mon
 
     ns, calls = notebook
     _stub_saved_report(monkeypatch, calls)
-    _select(ns, SPECIES=SPECIES[0], USE_GOOGLE_DRIVE=False)
+    _select(ns, RUN_KIND="screen", SPECIES=SPECIES[0], USE_GOOGLE_DRIVE=False)
     _run(ns, OPEN, REPORT, FINISH)
 
     def open_run(curriculum):
@@ -795,6 +905,7 @@ def test_checkpoint_resume_and_independent_report_cells(notebook, monkeypatch):
     _stub_saved_report(monkeypatch, calls)
     _select(
         ns,
+        RUN_KIND="screen",
         SPECIES=SPECIES[1],
         MODE="resume",
         CHECKPOINT_PATH="/saved/policy.zip",
@@ -958,7 +1069,7 @@ def test_training_cells_keep_progress_and_explain_the_selected_policy(notebook, 
         )
 
     monkeypatch.setattr(marine_training, "run_swimming", train)
-    _select(ns, SPECIES=SPECIES[0], TOTAL_TIMESTEPS="512", USE_GOOGLE_DRIVE=False)
+    _select(ns, RUN_KIND="screen", SPECIES=SPECIES[0], TOTAL_TIMESTEPS="512", USE_GOOGLE_DRIVE=False)
     _run(ns, OPEN)
     assert ns["RECIPES"]["hold"]["rollout_steps"] == 5120
     assert [event["steps"] for event in ns["PROGRESS"]] == [0, 1, 256, 512]

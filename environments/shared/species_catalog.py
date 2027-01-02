@@ -567,6 +567,10 @@ def _advancement_gate(entry: Any, curriculum: dict[str, Any]) -> dict[str, Any]:
 
 def current_advancement_gates(model_id: ModelId, configs_dir: "Path | str | None" = None) -> dict[str, dict[str, Any]]:
     """The gate each of the model's stages declares TODAY, by stage id."""
+    from . import swimmer_config
+
+    if model_id.species in swimmer_config.SPECIES and model_id.embodiment == "anatomical":
+        return {stage["id"]: stage["advancement_gate"] for stage in _swimming_stages(model_id)}
     manifest, configs = _load_manifest_and_configs(model_id, configs_dir)
     return {
         entry.id: _advancement_gate(entry, configs[entry.reference]["curriculum_kwargs"]) for entry in manifest.stages
@@ -768,6 +772,11 @@ def current_gate_kinds(model_id: ModelId, configs_dir: "Path | str | None" = Non
     the catalog says so instead of re-serving the bare boolean beneath the
     current gate's description (review SS5).
     """
+    from . import swimmer_config
+    from .motion import swim_gate
+
+    if model_id.species in swimmer_config.SPECIES and model_id.embodiment == "anatomical":
+        return dict.fromkeys(swimmer_config.BEHAVIORS, swim_gate.GATE_KIND)
     manifest, configs = _load_manifest_and_configs(model_id, configs_dir)
     return {entry.id: configs[entry.reference]["curriculum_kwargs"].get("gate_kind") for entry in manifest.stages}
 
@@ -1102,6 +1111,170 @@ def _build_deliverable_metrics(
     return metrics
 
 
+def _swimming_stages(model_id: ModelId) -> list[dict[str, Any]]:
+    """Use the same graph as the trainer and keep the paired gate's own criteria."""
+    from environments.shared import swimmer_config
+    from environments.shared.motion import swim_gate
+    from environments.shared.stage_manifest import standard_stages
+
+    objectives = {
+        "hold": "Hold station in open water.",
+        "recover": "Regain station after an upward or downward push.",
+        "locomote": "Swim at the commanded speed or hold position.",
+        "follow_direction": "Track a three-dimensional velocity through turns, climbs and dives.",
+    }
+    stages = []
+    for entry in standard_stages(config_file="swim.toml"):
+        gate = _advancement_gate(
+            entry,
+            {"gate_kind": swim_gate.GATE_KIND, "min_eval_episodes": len(swim_gate.SEEDS), "required_consecutive": 1},
+        )
+        gate["swim_behavior"] = entry.id
+        stages.append(
+            {
+                "id": entry.id,
+                "position": entry.position,
+                "number": entry.legacy_number,
+                "label": entry.key,
+                "name": entry.id,
+                "title": entry.id.replace("_", " ").title(),
+                "description": objectives[entry.id],
+                "config_path": (model_id.path(Path("configs")) / entry.config_file).as_posix(),
+                "timesteps": swimmer_config.timestep_budget(model_id.species, entry.id, None),
+                "deliverable": entry.deliverable,
+                "warm_start_from": entry.warm_start_from,
+                "recipe": entry.recipe,
+                "certification_seeds": swimmer_config.certification_seeds(model_id.species, entry.id),
+                "advancement_gate": gate,
+                "pass_criteria": swim_gate.CRITERIA[entry.id],
+                "video": None,
+            }
+        )
+    return stages
+
+
+def _swimming_results(model: ModelId, paths: list[str], stages: list[dict]) -> list[dict]:
+    """Rejudge reviewed JSON records. Require the full chain and recount independent seeds."""
+    if not paths:
+        return []
+    from datetime import date
+
+    from .file_io import read_json_object
+    from .motion import swim_certificate, swim_gate
+    from .motion.marine_plant import current_plant
+
+    by_id = {stage["id"]: stage for stage in stages}
+    records: dict[str, dict] = {}
+    for relative in paths:
+        path = _repo_path(relative, field=f"{model} swimming certificate")
+        run = path.parent
+        behavior = (read_json_object(path) or {}).get("behavior")
+        if (
+            path.name != "certification.json"
+            or run.name in records
+            or not isinstance(behavior, str)
+            or behavior not in by_id
+        ):
+            raise CatalogError(f"Invalid or repeated swimming result: {relative}")
+        try:
+            record = swim_certificate.read_evidence(run, model, behavior)
+            date.fromisoformat(record.get("date", ""))
+        except (ValueError, TypeError) as exc:
+            raise CatalogError(f"Invalid swimming certificate {relative}: {exc}") from exc
+        if not record["passed"]:
+            raise CatalogError(f"Cannot publish a failed swimming gate: {relative}")
+        records[run.name] = record
+
+    plant = current_plant(model.species)["sha256"]
+    results = []
+    for relative, row in zip(paths, records.values(), strict=True):
+        stage = by_id[row["behavior"]]
+        previous = stage["warm_start_from"]
+        parent = row["parent"]
+        if previous:
+            parent_id = parent.get("run_id") if isinstance(parent, dict) else None
+            source = records.get(parent_id) if isinstance(parent_id, str) else None
+            if (
+                not source
+                or source["behavior"] != previous
+                or source["plant_sha256"] != row["plant_sha256"]
+                or swim_certificate.lineage(source) != parent
+            ):
+                raise CatalogError(f"Missing or incompatible {previous} prerequisite for {relative}")
+        elif parent is not None:
+            raise CatalogError(f"Unexpected parent for {relative}")
+        count = len({other["seed"] for other in records.values() if swim_certificate.same_recipe(row, other)})
+        required = stage["certification_seeds"]
+        status = swim_certificate.status(True, count, required)
+        gate = swim_gate.GATE_KIND
+        common = {key: stage[key] for key in ("id", "label", "recipe")}
+        result_stage = {
+            **common,
+            **{key: stage[key] for key in ("position", "number", "name", "description", "deliverable")},
+            "timesteps": row["steps"],
+            "stage_passed": True,
+            "gate_kind": gate,
+            "current_gate_kind": gate,
+            "gate_retired": False,
+            "best_eval_reward": None,
+            "selected_model_reward": None,
+            "final_eval_reward": None,
+            "avg_forward_vel": None,
+            "avg_episode_length": None,
+            "mean_success_rate": None,
+            "course_eligible_starts": None,
+            "course_completions": None,
+            "training_time": None,
+        }
+        result_deliverable = {
+            **common,
+            "stage_key": stage["id"],
+            "gate_kind": gate,
+            "source": "training",
+            "run_kind": row["run_kind"],
+            "panel_passed": True,
+            "pilot": False,
+            "certification_eligible": True,
+            "recorded_certified": True,
+            "certified": True,
+            "certification_status": status,
+            "model_hash": row["checkpoint_sha256"],
+            "replication_count": count,
+            "certification_seeds": required,
+            "provisional": status == "provisional",
+            "replicated": status == "replicated",
+            "headline": [],
+        }
+        results.append(
+            {
+                "summary_path": relative,
+                "algorithm": row["algorithm"],
+                "backend": "stable-baselines3",
+                "backend_version": None,
+                "date": row["date"],
+                "hardware": None,
+                "seed": row["seed"],
+                "parallel_envs": 1,
+                "total_timesteps": row["steps"],
+                "total_training_time": None,
+                "final_avg_reward": None,
+                "provenance": {
+                    "model_revision_status": "current" if plant == row["plant_sha256"] else "historical",
+                    "verification_status": "verified",
+                    "evaluation_episodes": 2 * len(swim_gate.SEEDS),
+                    "repository_commit": None,
+                    "model_hash": row["plant_sha256"],
+                    "config_hash": None,
+                },
+                "deliverables": [result_deliverable],
+                "primary_deliverable": stage["id"],
+                "target_deliverable": stage["id"],
+                "stages": [result_stage],
+            }
+        )
+    return results
+
+
 def _screen_budgets(model_id: ModelId, workflow: str) -> dict[str, int]:
     """Use the same independent task budgets as the managed session."""
     from environments.shared import swimmer_config
@@ -1217,6 +1390,25 @@ def build_catalog(
             raise CatalogError(f"result summaries are listed more than once: {sorted(duplicate_result_paths)}")
         manifested_result_paths.update(result_summary_paths)
 
+        stages = _build_stages(model_id, raw_model.get("stage_videos", [])) if staged else []
+        metrics = (
+            _build_deliverable_metrics(model_id, raw_model.get("deliverable_metrics", []), training_backends)
+            if staged
+            else []
+        )
+        if workflow == "swim":
+            stages = _swimming_stages(model_id)
+            metrics = [
+                {
+                    "deliverable": stage["recipe"],
+                    "stage_id": stage["id"],
+                    "backends": ["stable-baselines3"],
+                    "key": "passed_both",
+                    "label": "Paired swim trials",
+                    "definition": stage["pass_criteria"],
+                }
+                for stage in stages
+            ]
         species_display_name = str(species_table["display_name"])
         models.append(
             {
@@ -1236,13 +1428,13 @@ def build_catalog(
                 "success_metrics": _build_success_metrics(
                     model_id, raw_model.get("success_metrics"), training_backends
                 ),
-                "deliverable_metrics": _build_deliverable_metrics(
-                    model_id, raw_model.get("deliverable_metrics", []), training_backends
-                )
-                if staged
-                else [],
-                "stages": _build_stages(model_id, raw_model.get("stage_videos", [])) if staged else [],
-                "historical_results": [_build_result(model_id, result_path) for result_path in result_summary_paths],
+                "deliverable_metrics": metrics,
+                "stages": stages,
+                "historical_results": (
+                    _swimming_results(model_id, result_summary_paths, stages)
+                    if workflow == "swim"
+                    else [_build_result(model_id, result_path) for result_path in result_summary_paths]
+                ),
             }
         )
 
@@ -1458,6 +1650,10 @@ def _format_advancement_gate(gate: dict[str, Any]) -> str:
     # dress the placeholder up as a permissive gate.  Say what it is, and —
     # when the stage vocabulary knows its measured successor (recover →
     # recover_quality/v1) — what it is waiting on.
+    if gate.get("gate_kind") == "swim_paired_v1":
+        from environments.shared.motion.swim_gate import CRITERIA
+
+        return CRITERIA[gate["swim_behavior"]]
     if gate.get("gate_kind") == "none/v1":
         text = "non-advancing pilot (gate_kind none/v1); never advances"
         if gate.get("pending_gate_kind"):
@@ -1662,7 +1858,7 @@ def render_readme_species_summary(catalog: dict[str, Any]) -> str:
     for model in catalog["models"]:
         anchor = _anchor(model)
         page = SITE_MODEL_PAGE_URL.format(species=model["species"], embodiment=model["embodiment"])
-        if model["screen_budgets"]:
+        if not model["stages"]:
             page = f"https://mesozoiclabs.com/animals/{model['species']}"
         environment = model["environment"]
         lines.append(
@@ -1711,7 +1907,7 @@ def render_readme_species(catalog: dict[str, Any], *, page_dir: str = ".") -> st
                 f"| Model | `{model['path']}` |",
             ]
         )
-        if plant is None:
+        if not entry["stages"]:
             lines.extend(["", "| Independent PPO task | Default timesteps |", "|---|---:|"])
             for task, budget in entry["screen_budgets"].items():
                 lines.append(f"| `{task}` | {budget:,} |")
@@ -1720,12 +1916,15 @@ def render_readme_species(catalog: dict[str, Any], *, page_dir: str = ".") -> st
                 lines.append(f"**{metric['label']}.** {metric['definition']}")
             lines.extend(["", f"[Full documentation →]({_page_link(_species_readme(entry), page_dir)})"])
             continue
-        lines.extend(
-            [
+        if plant is not None:
+            lines.append(
                 "| Plant contract revisions | "
                 f"policy r{plant['policy_interface']['revision']}, "
                 f"physics r{plant['physics']['revision']}, visual r{plant['visual']['revision']} "
-                f"([details]({_page_link('docs/PLANT_CONTRACT.md', page_dir)})) |",
+                f"([details]({_page_link('docs/PLANT_CONTRACT.md', page_dir)})) |"
+            )
+        lines.extend(
+            [
                 "",
                 "| Current stage | Recipe | Warm-start from | Objective | SB3 configured budget | "
                 "Stage pass criteria |",
@@ -1744,7 +1943,7 @@ def render_readme_species(catalog: dict[str, Any], *, page_dir: str = ".") -> st
             lines.append(
                 f"| {stage_headings[stage['id']]} | {_format_recipe(stage)} | "
                 f"{_format_warm_start(stage, stage_headings)} | {stage['description']} | "
-                f"{_format_millions(stage['timesteps'])} | "
+                f"{format(stage['timesteps'], ',') if entry['workflow'] == 'swim' else _format_millions(stage['timesteps'])} | "
                 f"{stage['pass_criteria']} |"
             )
         lines.extend(["", "**Backend-specific success semantics:**"])

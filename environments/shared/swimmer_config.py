@@ -3,6 +3,7 @@
 import tomllib
 from pathlib import Path
 
+from environments.shared.behaviors import STANDARD_BEHAVIORS
 from environments.shared.hold_timing import HOLD_CONTROL_HZ
 from environments.shared.mechanical_work import validate_work_weight
 from environments.shared.model_id import ModelId
@@ -11,7 +12,7 @@ from environments.shared.paths import REPOSITORY_ROOT
 _CONFIGS = REPOSITORY_ROOT / "configs"
 FIN = "nanaimoteuthis_haggarti"
 SPECIES = (FIN, "keuppia_levante")
-BEHAVIORS = ("hold", "locomote", "follow_direction", "recover")
+BEHAVIORS = STANDARD_BEHAVIORS
 ROLLOUT_STEPS = round(51.2 * HOLD_CONTROL_HZ)
 NON_HOLD_TIMESTEPS = ROLLOUT_STEPS
 CHECKPOINT_EVERY = 16_384
@@ -54,7 +55,16 @@ def timestep_budget(species: str, behavior: str, requested: int | None) -> int:
     """An explicit zero screens a checkpoint. Only a blank budget uses the default."""
     if requested is not None:
         return requested
-    return hold_timesteps(species) if behavior == "hold" else NON_HOLD_TIMESTEPS
+    if behavior not in BEHAVIORS:
+        raise ValueError(f"Unknown swimming behavior: {behavior}")
+    if behavior == "hold":
+        return hold_timesteps(species)
+    with _config_path(species).open("rb") as source:
+        settings = tomllib.load(source).get(behavior, {})
+    budget = settings.get("timesteps", NON_HOLD_TIMESTEPS)
+    if type(budget) is not int or budget <= 0:
+        raise ValueError(f"Expected a positive integer for {species}.{behavior}.timesteps")
+    return budget
 
 
 def validate_run(
@@ -85,3 +95,12 @@ def checkpoint_file(path: Path) -> Path:
     if not archive.is_file():
         raise ValueError(f"CHECKPOINT_PATH (--checkpoint) does not name a file: {path}")
     return archive
+
+
+def certification_seeds(species: str, behavior: str) -> int:
+    """Publication bar for independent passing runs, separate from advancement."""
+    from environments.shared.curriculum.gate_schema import declared_certification_seeds as read_seeds
+
+    with _config_path(species).open("rb") as source:
+        settings = tomllib.load(source).get(behavior, {})
+    return read_seeds({"certification_seeds": settings.get("certification_seeds", 2)}, stage=behavior)
