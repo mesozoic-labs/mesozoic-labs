@@ -25,12 +25,12 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from environments.shared.model_id import ModelId
-from environments.shared.species_names import model_ids
+from environments.shared.species_names import curriculum_model_ids
 from environments.shared.stage_manifest import StageManifestError, load_stage_manifest
 
 from .notebook_cells import REPO_ROOT
 
-MODEL_IDS = model_ids()
+MODEL_IDS = curriculum_model_ids()
 TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
 
 

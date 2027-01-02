@@ -69,7 +69,7 @@ from environments.shared.policy_loading import ACTION_DELTA_ATOL, PolicyLoadErro
 from environments.shared.reporting import generate_stage_artifacts  # noqa: E402
 from environments.shared.reporting.gates import command_tracking_report_refusals  # noqa: E402
 from environments.shared.result_bundle import sha256_file  # noqa: E402
-from environments.shared.species_names import model_ids  # noqa: E402
+from environments.shared.species_names import curriculum_model_ids  # noqa: E402
 from environments.shared.species_registry import get_species_config  # noqa: E402
 from environments.shared.stage_manifest import load_stage_manifest  # noqa: E402
 from environments.shared.task_fingerprint import (  # noqa: E402
@@ -78,7 +78,7 @@ from environments.shared.task_fingerprint import (  # noqa: E402
     stage_task_fingerprint,
 )
 
-MODEL_IDS = model_ids(backend="stable-baselines3")
+MODEL_IDS = curriculum_model_ids()
 ALGORITHMS = ("ppo", "sac")
 STANCE_TIMESTEPS = 64
 WALK_TIMESTEPS = 256

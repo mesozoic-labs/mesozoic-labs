@@ -1,6 +1,6 @@
 # Keuppia levante at the lengths of its holotype
 
-**December 26, 2026 · MuJoCo 3.10.0 · experimental model without a plant revision**
+**December 26, 2026 · MuJoCo 3.10.0 · model without a plant revision**
 
 The small octopus has a new body. Its lengths follow the holotype, the only fossil of this species known to us that shows the outline of body and arms. From the rear end to the eyes it measures 112 mm (98 mm before), and its arms measure 188 mm from the mouth (218.5 mm). The body is 50 mm wide (63 mm), an estimate for the living animal, which was narrower than the flattened fossil. Eight arms stand in four mirrored pairs, and each carries 196 suckers in two rows (102). The simulated swimmer weighs 186 g (239 g). In the tabletop trial the tip of the arm moves 124 mm (107 mm) and ends 1.7 mm from its start (1.3 mm). No policy has been trained on this body. Decision D-D90 in the [recipes plan](../BEHAVIOR_RECIPES_PLAN.md) records the change.
 
@@ -102,7 +102,7 @@ The arms are counted from the back of the animal to its belly. `arm0` to `arm3` 
 
 The arms keep their thickness of 10 mm at the first joint and their even taper to a tenth of it. Lids, lips and the profile of a sucker are chosen after living octopuses (for the sucker, Tramacere et al. 2013). The colors are an artistic choice, and the curls of the resting arms are a display pose.
 
-The lengths stand in one table, [`proportions.py`](../../examples/keuppia_levante/proportions.py). The simulated body and the drawn one both read it. [`test_keuppia_proportions.py`](../../environments/shared/tests/test_keuppia_proportions.py) measures both and holds them to the ranges of the evidence. Where the evidence gives no range, as for the ring on which the arms stand, it holds them to the value chosen here. The model has no plant revision. Its record is [`validation.json`](../../examples/keuppia_levante/validation.json), and a test now compares that file with a fresh run.
+The lengths stand in one table, [`proportions.py`](../../environments/keuppia_levante/anatomical/proportions.py). The simulated body and the drawn one both read it. [`test_keuppia_proportions.py`](../../environments/shared/tests/test_keuppia_proportions.py) measures both and holds them to the ranges of the evidence. Where the evidence gives no range, as for the ring on which the arms stand, it holds them to the value chosen here. The model has no plant revision. Its record is [`validation.json`](../../environments/keuppia_levante/anatomical/assets/validation.json), and a test now compares that file with a fresh run.
 
 ![Both bodies from above, from the left, from the front and at an angle from above, then the head and eye, and the suckers around the mouth from below](keuppia_levante_2026_12/views.webp)
 
@@ -153,7 +153,7 @@ The 1.73 mm are a reading of a tip that still moves by about 1 mm/s. The tip pas
 | The same on lines B and C | 69.8° | 55.5° |
 | Scripted push of the sensitivity sweep: way in 5 s | 181.6 mm | 204.6 mm |
 
-The three lines along which the jet acts follow the rule written in [`swim.py`](../../examples/keuppia_levante/swim.py), and their numbers were computed again for this body. The stiffer joints make the arm bend 17 to 20% less at the same pull.
+The three lines along which the jet acts follow the rule written in [`swim.py`](../../environments/keuppia_levante/anatomical/swim.py), and their numbers were computed again for this body. The stiffer joints make the arm bend 17 to 20% less at the same pull.
 
 **The scripted push now leaves the drift limit.** `swim_sensitivity` plays one fixed sequence of commands for five seconds to compare force models. It steers nothing and was never a trial of station keeping. In the reference case it now crosses the limit of 200 mm after 4.91 s. On the earlier body only ten times the weight crossed a limit. The limit stays as it is. None of the 76 trials of the sweep, which covers both swimmers, had a physics fault.
 
@@ -171,7 +171,7 @@ The three lines along which the jet acts follow the rule written in [`swim.py`](
 
 - **Checkpoints of the earlier body are refused,** because the plant fingerprint changed. `--allow-plant-change` would load one, but it could not work as before. Of its 340 inputs, 280 describe the seven passive arms, which now stand in other places.
 - **Older measurements describe the earlier body.** Among them are the [physics review](CEPHALOPOD_PHYSICS_REVIEW_2026_12.md) and the [hold experiments](../investigations/swimmer_hydrodynamics_2026_12/HOLD_PILOTS.md). Check out `5394b859` to repeat their numbers. It has the earlier bodies of both swimmers.
-- **`build.py` needs SciPy.** It comes with the test extra: `python -m pip install -c constraints.txt -e ".[test]"`. The committed `model.xml` loads without it.
+- **`build.py` needs SciPy.** It comes with the test extra: `python -m pip install -c constraints.txt -e ".[test]"`. The committed [`keuppia_levante_anatomical.xml`](../../environments/keuppia_levante/anatomical/assets/keuppia_levante_anatomical.xml) loads without it.
 
 ## What has not been trained
 
@@ -184,13 +184,13 @@ Run these from the repository root, with the test and viz extras installed (`pyt
 ```bash
 export PYTHONPATH=. OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
 python -m pytest environments/shared/tests/test_keuppia_proportions.py
-python -m examples.keuppia_levante.validate
-python -m examples.keuppia_levante.validate_jet
-python -m examples.shared.swim_sensitivity > /tmp/swim-sensitivity.csv
-MUJOCO_GL=egl python -m examples.keuppia_levante.render_review comparison anatomy views
+python -m environments.keuppia_levante.anatomical.validate
+python -m environments.keuppia_levante.anatomical.validate_jet
+python -m environments.shared.motion.swim_sensitivity > /tmp/swim-sensitivity.csv
+MUJOCO_GL=egl python -m environments.keuppia_levante.anatomical.render_review comparison anatomy views
 ```
 
-The last command draws both figures and the comparison in the README of the example. `MUJOCO_GL=egl` lets it draw on a Linux machine without a display. The table of both bodies, the friction, joint angles, overlaps, drag, trim, constant command and bend of the arm were measured with scratch scripts that are not in the repository.
+The last command draws both figures and the comparison in the species README. `MUJOCO_GL=egl` lets it draw on a Linux machine without a display. The table of both bodies, the friction, joint angles, overlaps, drag, trim, constant command and bend of the arm were measured with scratch scripts that are not in the repository.
 
 ## Sources
 

@@ -4,9 +4,9 @@ import mujoco
 import numpy as np
 import pytest
 
-from examples.keuppia_levante.swim import JET_N, apply_action, load_swimmer
-from examples.keuppia_levante.validate_jet import NormalizedLift, lift, single_nozzle
-from examples.shared.hydrodynamics import AddedMass
+from environments.keuppia_levante.anatomical.swim import JET_N, apply_action, load_swimmer
+from environments.keuppia_levante.anatomical.validate_jet import NormalizedLift, lift, single_nozzle
+from environments.shared.motion.hydrodynamics import AddedMass
 
 
 @pytest.mark.parametrize("motion", ["rest", "tow", "articulated"])

@@ -92,6 +92,18 @@ def test_offline_all_species(tmp_path, monkeypatch, capsys):
 
 
 @pytest.mark.parametrize(
+    ("behavior", "species", "count"),
+    [("glide", "quetzalcoatlus_northropi", 1), ("locomote", "stegosaurus_stenops", 10)],
+)
+def test_offline_all_eligible_species(ctx, behavior, species, count, capsys):
+    launch.main(["--species", "all", "--behavior", behavior, "--seeds", "42"])
+    jobs = json.loads(capsys.readouterr().out)["jobs"]
+    assert len(jobs) == count
+    assert species in {job["settings"]["SPECIES"] for job in jobs}
+    assert all(job["settings"]["BEHAVIOR"] == behavior for job in jobs)
+
+
+@pytest.mark.parametrize(
     "overrides",
     [
         {"species": ["unknown"]},
@@ -104,6 +116,11 @@ def test_offline_all_species(tmp_path, monkeypatch, capsys):
         {"checkpoint_every": 0},
         {"behavior": "mystery"},
         {"species": ["keuppia_levante"], "run_kind": "quick_test"},
+        {"species": ["all"], "behavior": "mystery"},
+        {"species": ["stegosaurus_stenops"], "behavior": "hold"},
+        {"species": ["stegosaurus_stenops"], "algorithm": "sac"},
+        {"species": ["quetzalcoatlus_northropi"], "total_timesteps": 799},
+        {"species": ["quetzalcoatlus_northropi"], "checkpoint_every": 800},
     ],
 )
 def test_bad_campaign(overrides):

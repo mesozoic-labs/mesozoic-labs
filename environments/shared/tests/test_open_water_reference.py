@@ -7,10 +7,15 @@ import mujoco
 import numpy as np
 import pytest
 
-from examples.nanaimoteuthis_haggarti import validate
-from examples.nanaimoteuthis_haggarti.physics import load_swimmer
-from examples.nanaimoteuthis_haggarti.validate import MODES, RECORD_PATH, record_differences, run_validation
-from examples.shared.open_water import SwimTrace
+from environments.nanaimoteuthis_haggarti.anatomical import validate
+from environments.nanaimoteuthis_haggarti.anatomical.physics import load_swimmer
+from environments.nanaimoteuthis_haggarti.anatomical.validate import (
+    MODES,
+    RECORD_PATH,
+    record_differences,
+    run_validation,
+)
+from environments.shared.motion.open_water import SwimTrace
 
 
 def test_metrics_respect_starting_heading_and_the_yaw_wrap():
@@ -121,7 +126,7 @@ def test_check_reads_the_record_before_output_replaces_it(tmp_path, monkeypatch,
     stale = copy.deepcopy(record)
     stale["metrics"]["straight"]["forward_m"] += 0.5
     # A checkout whose record is stale, with run_validation's result standing in for this one.
-    path = tmp_path / "examples" / "nanaimoteuthis_haggarti" / RECORD_PATH.name
+    path = tmp_path / "environments" / "nanaimoteuthis_haggarti" / "anatomical" / "assets" / RECORD_PATH.name
     path.parent.mkdir(parents=True)
     path.write_text(json.dumps(stale), encoding="utf-8")
     monkeypatch.setattr(validate, "MODEL_PATH", path.with_name("model.xml"))

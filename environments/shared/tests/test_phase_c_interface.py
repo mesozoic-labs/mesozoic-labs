@@ -78,7 +78,7 @@ from environments.shared.model_id import ModelId
 from environments.shared.plant_contract import current_plant_identity, load_plant_versions
 from environments.shared.plant_contract.digests import _canonical_float
 from environments.shared.plant_contract.policy_layer import _policy_interface_payload
-from environments.shared.species_names import model_ids
+from environments.shared.species_names import curriculum_model_ids
 from environments.shared.species_registry import get_species_config
 from environments.shared.stage_manifest import load_stage_manifest
 from environments.shared.task_fingerprint import (
@@ -305,7 +305,7 @@ def test_zero_action_trajectories_match_the_pre_bump_golden(key):
 def test_model_envs_lists_every_model():
     """The every-model tests below run on :data:`MODEL_ENVS`, so it names every model of the manifest, each once."""
     listed = [param.values[1] for param in MODEL_ENVS]
-    assert len(listed) == len(set(listed)) and set(listed) == set(model_ids())
+    assert len(listed) == len(set(listed)) and set(listed) == set(curriculum_model_ids())
 
 
 @pytest.mark.parametrize(("env_class", "model_id"), MODEL_ENVS)
@@ -667,7 +667,7 @@ def _fingerprint(**overrides):
 
 def test_only_live_stages_carry_command_keys_and_a_command_section():
     """Both movement stages keep their live commands in the task fingerprint. Hold and recover stay command-free."""
-    for model_id in model_ids():
+    for model_id in curriculum_model_ids():
         identity = current_plant_identity(model_id, verify_generated=False).to_dict()
         for stage_key, stage_config in load_all_stages(model_id).items():
             live = stage_config["name"] in {"locomote", "follow_direction"}
@@ -793,7 +793,7 @@ _COMPSOGNATHUS_LONGIPES_PUSH_KEYS = (
 #: A record written before PR-9 ran command_mode "none". Only hold and recover still do.
 _STAGES = [
     pytest.param(model_id, entry.id, id=f"{model_id.species}-{model_id.embodiment}-{entry.id}")
-    for model_id in model_ids()
+    for model_id in curriculum_model_ids()
     for entry in load_stage_manifest(model_id).stages
     if entry.id in {"hold", "recover"}
 ]
@@ -1052,10 +1052,10 @@ def test_restamp_recovery_calibration_is_idempotent_and_refuses_a_physics_change
 
     # An unknown model is a refusal (the function's RestampError; the CLI's usage error, exit 2), not a traceback.
     # (The function checks the profile names the model before it reads the model's stage config.)
-    with pytest.raises(tool.RestampError, match="is not a recovery calibration of stegosaurus_stenops/anatomical"):
-        tool.restamp_recovery_calibration(ModelId("stegosaurus_stenops", "anatomical"), path=path)
+    with pytest.raises(tool.RestampError, match="is not a recovery calibration of unknown_animal/anatomical"):
+        tool.restamp_recovery_calibration(ModelId("unknown_animal", "anatomical"), path=path)
     with pytest.raises(SystemExit) as usage:
-        tool.main(["--model-id", "stegosaurus_stenops", "anatomical", "--configs-root", str(root)])
+        tool.main(["--model-id", "unknown_animal", "anatomical", "--configs-root", str(root)])
     assert usage.value.code == 2
 
 

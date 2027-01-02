@@ -29,7 +29,7 @@ import pytest
 
 from environments.shared.harnesses import digest_snapshot
 from environments.shared.model_id import ModelId
-from environments.shared.species_names import model_ids
+from environments.shared.species_names import curriculum_model_ids
 from environments.shared.stage_manifest import load_stage_manifest
 
 from .ci_workflow_helpers import ci_code, glob_matches, job_block, job_steps, path_filters
@@ -50,7 +50,7 @@ _FIELDS = {
     "reward": 6,
 }
 #: The order of every section: the manifest models, sorted (species, then embodiment).
-_MODELS = sorted(model_ids())
+_MODELS = sorted(curriculum_model_ids())
 #: The lines of one stage, in order: _stage_lines emits them.
 _STAGE_NAMES = [
     "config_file",
@@ -168,7 +168,7 @@ _ROLL_STANDS = {ModelId("triceratops_horridus", "robot")}
 @pytest.mark.parametrize("name", ["_SUCCESS", "_POSE_REASONS"])
 def test_the_per_model_tables_cover_every_model(name: str) -> None:
     """A new model fails here, naming the table, instead of going unpinned (review M4)."""
-    assert set(globals()[name]) == set(model_ids()), f"{name} must pin every manifest model"
+    assert set(globals()[name]) == set(curriculum_model_ids()), f"{name} must pin every manifest model"
 
 
 @pytest.mark.parametrize("model_id", _MODELS, ids=str)
@@ -503,7 +503,7 @@ def test_state_probes_keep_clear_of_the_thresholds() -> None:
             if nosedive is not None:
                 assert abs(info["forward_z"] - (env._natural_forward_z - nosedive)) > 1e-3, (model_id, stage, part)
             probes += 1
-    stages = sum(len(load_stage_manifest(model_id).stages) for model_id in model_ids())
+    stages = sum(len(load_stage_manifest(model_id).stages) for model_id in curriculum_model_ids())
     assert not out.kept and stages and probes == len(digest_snapshot.REWARD_POSES) * stages
 
 

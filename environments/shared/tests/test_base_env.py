@@ -13,7 +13,7 @@ from environments.brachiosaurus_altithorax.anatomical.env import BrachiosaurusAl
 from environments.dibothrosuchus_elaphros.anatomical.env import DibothrosuchusElaphrosAnatomicalEnv
 from environments.shared import reward_functions as rf
 from environments.shared.base_env import BaseDinoEnv
-from environments.shared.species_names import model_ids
+from environments.shared.species_names import curriculum_model_ids
 from environments.tyrannosaurus_rex.anatomical.env import TyrannosaurusRexAnatomicalEnv
 from environments.velociraptor_mongoliensis.anatomical.env import VelociraptorMongoliensisAnatomicalEnv
 
@@ -608,7 +608,7 @@ class TestResetDrawsOnlyTheJointJitter:
     height knob that fed the removed draw is refused.
     """
 
-    @pytest.mark.parametrize("model_id", model_ids(), ids=str)
+    @pytest.mark.parametrize("model_id", curriculum_model_ids(), ids=str)
     def test_a_seeded_reset_consumes_exactly_the_two_jitter_draws(self, model_id):
         from gymnasium.utils import seeding
 
@@ -645,7 +645,7 @@ class TestTheReferenceHeadingIsTheSpawnHeading:
     #: (reset seed, keyframe yaw in degrees, keyframe planar position)
     SPAWNS = ((3043, 30.0, (1.5, -2.0)), (3044, -135.0, (0.0, 0.0)), (3045, 180.0, (-3.0, 0.25)))
 
-    @pytest.mark.parametrize("model_id", model_ids(), ids=str)
+    @pytest.mark.parametrize("model_id", curriculum_model_ids(), ids=str)
     def test_a_turned_spawn_turns_the_reference_heading(self, model_id):
         from environments.shared.species_registry import env_class
 
@@ -1145,7 +1145,7 @@ class TestCacheHomeKeyframe:
 
 #: One hold env per model, every registered plant: the substep foot-force block and the species
 #: substep hook live in the shared step loop.
-_SUBSTEP_MODELS = model_ids()
+_SUBSTEP_MODELS = curriculum_model_ids()
 
 
 @pytest.mark.parametrize("model_id", _SUBSTEP_MODELS, ids=lambda m: f"{m.species}-{m.embodiment}")

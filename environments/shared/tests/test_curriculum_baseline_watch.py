@@ -186,11 +186,11 @@ class TestBuilder:
 
     def test_only_quiet_hold_uses_the_baseline_watch(self, tmp_path, monkeypatch):
         from environments.shared.config import load_all_stages
-        from environments.shared.species_names import model_ids
+        from environments.shared.species_names import curriculum_model_ids
         from environments.shared.stage_manifest import resolve_stage_key
 
         monkeypatch.setattr(baseline_watch, "BaselineProgressCallback", lambda *args, **kwargs: "callback")
-        for model_id in model_ids():
+        for model_id in curriculum_model_ids():
             _write_baseline(tmp_path, model_id=model_id)
             for stage, config in load_all_stages(model_id).items():
                 built = build_baseline_progress_callback(

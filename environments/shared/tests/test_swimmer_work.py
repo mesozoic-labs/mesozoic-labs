@@ -8,8 +8,8 @@ import numpy as np
 import pytest
 
 from environments.shared import swimmer_config
-from examples.shared.marine_plant import current_plant
-from examples.shared.train_marine import DECISION_S, FIN, Task, check_checkpoint
+from environments.shared.motion.marine_plant import current_plant
+from environments.shared.motion.train_marine import DECISION_S, FIN, Task, check_checkpoint
 
 JET = "keuppia_levante"
 
@@ -49,9 +49,13 @@ def test_swimmer_price_matches_substeps_without_changing_physics_or_screen(task,
 
 
 def test_swimmer_work_price_is_scoped_to_training_and_same_behavior_resume(tmp_path, monkeypatch):
-    path = tmp_path / "swimmer_training.toml"
-    monkeypatch.setattr(swimmer_config, "_CONFIG", path)
-    path.write_text(f"[{FIN}.hold]\nmechanical_work_weight = 1e6\n")
+    monkeypatch.setattr(swimmer_config, "_CONFIGS", tmp_path)
+    path = swimmer_config._config_path(FIN)
+    path.parent.mkdir(parents=True)
+    jet = swimmer_config._config_path(JET)
+    jet.parent.mkdir(parents=True)
+    jet.write_text("")
+    path.write_text("[hold]\nmechanical_work_weight = 1e6\n")
     assert swimmer_config.mechanical_work_weight(JET, "hold") == 0
     assert swimmer_config.mechanical_work_weight(FIN, "recover") == 0
     weight = swimmer_config.mechanical_work_weight(FIN, "hold")
@@ -79,6 +83,6 @@ def test_swimmer_work_price_is_scoped_to_training_and_same_behavior_resume(tmp_p
     assert check() == Task(FIN)
     with pytest.raises(ValueError, match="mechanical_work_weight"):
         check(marine_mechanical_work_weight=weight)
-    path.write_text(f"[{FIN}.hold]\nmechanical_work_weight = true\n")
+    path.write_text("[hold]\nmechanical_work_weight = true\n")
     with pytest.raises(ValueError, match="mechanical_work_weight"):
         swimmer_config.mechanical_work_weight(FIN, "hold")

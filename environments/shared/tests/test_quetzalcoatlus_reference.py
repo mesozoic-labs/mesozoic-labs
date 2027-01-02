@@ -1,4 +1,4 @@
-"""Check the airborne start, reference descents and experimental glide controls."""
+"""Check the airborne start, reference descents and glide controls."""
 
 import json
 
@@ -7,10 +7,10 @@ import mujoco
 import numpy as np
 import pytest
 
-from examples.quetzalcoatlus_northropi.audit import audit, strip_model
-from examples.quetzalcoatlus_northropi.env import GlideEnv
-from examples.quetzalcoatlus_northropi.glide import MODEL_PATH, WINGS, motion
-from examples.quetzalcoatlus_northropi.validate import run_trial
+from environments.quetzalcoatlus_northropi.anatomical.audit import audit, strip_model
+from environments.quetzalcoatlus_northropi.anatomical.env import GlideEnv
+from environments.quetzalcoatlus_northropi.anatomical.glide import MODEL_PATH, WINGS, motion
+from environments.quetzalcoatlus_northropi.anatomical.validate import run_trial
 
 
 def test_free_flying_skeleton_and_quarter_chord_sites():

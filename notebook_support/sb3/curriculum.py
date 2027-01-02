@@ -112,7 +112,7 @@ class Curriculum:
             run_tree_names,
             trunk_id_hint,
         )
-        from environments.shared.species_names import model_display_name, model_ids
+        from environments.shared.species_names import curriculum_model_ids, model_display_name
 
         _runs_root = MODEL_ID.path(LOG_BASE) / run_tree_name(ALGORITHM, run_kind=RUN_KIND)
 
@@ -168,7 +168,7 @@ class Curriculum:
                 f"SPECIES = {_model.species!r}, EMBODIMENT = {_model.embodiment!r}, ALGORITHM = {_algorithm!r}, "
                 + TREE_KNOBS[run_kind_of(Path(_tree, RUN_ID))],
             )
-            for _model in dict.fromkeys((MODEL_ID, *model_ids()))
+            for _model in dict.fromkeys((MODEL_ID, *curriculum_model_ids()))
             for _algorithm in dict.fromkeys((ALGORITHM.lower(), "ppo", "sac"))
             for _tree in run_tree_names(_algorithm)
             if RUN_ID and (_model.path(LOG_BASE) / _tree / RUN_ID).is_dir()

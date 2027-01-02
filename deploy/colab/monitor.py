@@ -9,6 +9,7 @@ from environments.shared import swimmer_config
 from environments.shared.run_tree import RUN_TREES
 from environments.shared.species_names import require_model_id
 from environments.shared.stage_manifest import load_stage_manifest, stage_dirname, stage_label
+from notebook_support.sb3 import marine_training
 
 _DRIVE = Path("/content/drive/MyDrive")
 _LOGS = _DRIVE / "mesozoic-labs/logs"
@@ -46,7 +47,8 @@ def _sample(receipt, read):
         if (
             stage not in swimmer_config.BEHAVIORS
             or receipt.get("behavior", stage) != stage
-            or path.parent != _LOGS / "marine" / species / stage
+            or receipt.get("embodiment", "anatomical") != "anatomical"
+            or path.parent not in (_LOGS / marine_training.run_tree(species, stage), _LOGS / "marine" / species / stage)
             or not re.fullmatch(r"\d{8}_\d{6}_\d{6}", path.name)
         ):
             raise ValueError("Unexpected swimmer directory")
@@ -54,9 +56,16 @@ def _sample(receipt, read):
         if settings is None:
             raise FileNotFoundError
         _match(settings, species=species, seed=seed, behavior=stage)
+        if settings.get("embodiment", "anatomical") != "anatomical":
+            raise ValueError("Unexpected swimmer embodiment")
         row = read(path / "progress.json")
         if row is None:
             raise FileNotFoundError
+        if any(
+            row.get(k, value) != value
+            for k, value in (("species", species), ("embodiment", "anatomical"), ("behavior", stage))
+        ):
+            raise ValueError("Inconsistent swimmer progress identity")
         if row["state"] in ("trained", "screening", "complete"):
             return None  # Screening and publication can take longer than the warning interval.
         if row["state"] not in ("training", "checkpoint"):

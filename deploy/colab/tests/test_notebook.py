@@ -18,7 +18,7 @@ from deploy.colab.notebook import build_script, validate_land_checkpoint
 from deploy.colab.plan import Campaign
 from environments.shared.model_id import ModelId
 from environments.shared.result_bundle import record_trunk_run
-from environments.shared.run_tree import run_tree_name
+from environments.shared.run_tree import new_ppo_screen, run_tree_name
 from notebook_support import sb3
 from notebook_support.sb3 import experiment, session
 
@@ -220,6 +220,34 @@ def test_run_all(vm):
     vm.trainer.finish.assert_called_once()
 
 
+@pytest.mark.parametrize(
+    ("species", "behavior"),
+    [("stegosaurus_stenops", "locomote"), ("quetzalcoatlus_northropi", "glide")],
+)
+def test_single_task_screen(vm, species, behavior):
+    (job,) = Campaign([species], [43]).jobs(REVISION)
+    assert job.settings["BEHAVIOR"] == behavior
+    assert job.settings["RUN_KIND"] == "screen"
+    vm.trainer.resolve.return_value = (session.Stage(behavior, None, 100, "timesteps", None),)
+    vm.trainer.open_run.side_effect = None
+    vm.trainer.open_run.return_value = None
+
+    def train(stage):
+        assert not vm.trainer.config.run_id
+        vm.trainer.run_dir = new_ppo_screen(vm.trainer.model_id, vm.receipts.parents[1] / "logs")
+        return dict(decision="train", checkpoint=None, normalization=None, metrics={})
+
+    vm.trainer.run_stage.side_effect = train
+    vm.run(job.settings)
+    status = json.loads((vm.receipts / "1.json").read_text())
+    assert status["event"] == "verified"
+    assert status["embodiment"] == "anatomical" and status["behavior"] == behavior
+    assert f"/logs/{species}/anatomical/ppo_screen/" in status["path"]
+    vm.trainer.finish.assert_called_once()
+    with pytest.raises(ValueError, match="final policy"):
+        job.script(NOTEBOOK, attempt=2)
+
+
 def test_halt_before_runtime_release(vm, monkeypatch):
     def halt():
         assert json.loads((vm.receipts / "1.json").read_text())["error"] == "CurriculumHalt"
@@ -369,6 +397,9 @@ def test_resume_rejects_changed_artifacts(vm, changed):
 
 def test_swimmer_continues_in_new_directory_with_remaining_budget(vm):
     previous = vm.interrupt(MARINE)
+    old_receipt = json.loads((vm.receipts / "1.json").read_text())
+    old_receipt.pop("embodiment")  # Earlier deployments only recorded it through the settings hash.
+    (vm.receipts / "1.json").write_text(json.dumps(old_receipt))
     saved = dict(species="keuppia_levante", behavior="hold", seed=43, initial_decisions=0, requested_decisions=100000)
     relative = "checkpoints/hold-16384.zip"
     progress = dict(latest_checkpoint=relative, target_decisions=100000, total_decisions=20480, state="training")

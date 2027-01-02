@@ -420,9 +420,9 @@ class TestThresholdsFromConfigs:
         advance.
         """
         from environments.shared.config import _CONFIGS_DIR, load_all_stages
-        from environments.shared.species_names import model_ids
+        from environments.shared.species_names import curriculum_model_ids
 
-        registered = model_ids()
+        registered = curriculum_model_ids()
         # A committed embodiment omitted from the registry would skip the gate checks below.
         assert {model_id.path(_CONFIGS_DIR) / "stages.toml" for model_id in registered} == set(
             _CONFIGS_DIR.glob("*/*/stages.toml")
@@ -469,7 +469,7 @@ class TestThresholdsFromConfigs:
             RETIRED_GATE_KINDS,
             retired_gate_declarations,
         )
-        from environments.shared.species_names import model_ids
+        from environments.shared.species_names import curriculum_model_ids
 
         assert set(RETIRED_GATE_KINDS) == {"task_success/v1"}
         assert set(RETIRED_CURRICULUM_KEYS) == {"min_success_rate", "min_success_lcb", "task_success_panel_episodes"}
@@ -495,7 +495,7 @@ class TestThresholdsFromConfigs:
         # A retired name is no longer registered, so nothing can declare it as live.
         assert not set(RETIRED_GATE_KINDS) & set(GATE_KINDS)
         assert not set(RETIRED_CURRICULUM_KEYS) & frozenset().union(*GATE_KINDS.values())
-        for model_id in model_ids():
+        for model_id in curriculum_model_ids():
             for stage, cfg in load_all_stages(model_id).items():
                 assert retired_gate_declarations(cfg["curriculum_kwargs"]) == [], (model_id, stage)
 
@@ -544,11 +544,11 @@ class TestPublicationKeys:
         )
         from environments.shared.curriculum.stance_gate_v2 import STANCE_GATE_V2_KIND, STANCE_V2_REQUIRED_KEYS
         from environments.shared.curriculum.stance_heading_gate import STANCE_HEADING_GATE_KIND
-        from environments.shared.species_names import model_ids
+        from environments.shared.species_names import curriculum_model_ids
         from environments.shared.tests.stance_v1_helpers import legacy_hold_curriculum
 
         seen = set()
-        for model_id in model_ids():
+        for model_id in curriculum_model_ids():
             for stage, cfg in load_all_stages(model_id).items():
                 block = {**cfg["curriculum_kwargs"], "certification_seeds": 3}
                 kind = validate_gate_config(stage, block, advancement_enabled=isinstance(stage, int))
@@ -622,7 +622,7 @@ class TestPublicationKeys:
         Each hold stage's gate digest AND its recipe digest are exactly what they were without the key, so a certified
         hold trunk stays reusable."""
         from environments.shared.config import hyperparameters_sha256, load_all_stages
-        from environments.shared.species_names import model_ids
+        from environments.shared.species_names import curriculum_model_ids
 
         declaring = {
             (ModelId("tyrannosaurus_rex", "anatomical"), 1),
@@ -638,7 +638,7 @@ class TestPublicationKeys:
             assert hyperparameters_sha256(stance, "PPO") == hyperparameters_sha256(
                 {**stance, "curriculum_kwargs": without}, "PPO"
             )
-        models = model_ids()
+        models = curriculum_model_ids()
         assert models, "the manifest lists no model"
         for model_id in models:
             for stage, cfg in load_all_stages(model_id).items():

@@ -348,11 +348,11 @@ def test_the_ppo_symmetry_keys_select_mirror_kl_ppo_on_fresh_and_resumed_models(
 
 def test_recover_inherits_both_symmetric_hold_recipes_while_locomote_uses_stock_ppo():
     """Only T. rex and Velociraptor train Hold and Recover with mirror symmetry."""
-    from environments.shared.species_names import model_ids
+    from environments.shared.species_names import curriculum_model_ids
     from environments.shared.stage_manifest import load_stage_manifest
 
     enabled = {}
-    for model_id in model_ids():
+    for model_id in curriculum_model_ids():
         for entry in load_stage_manifest(model_id).stages:
             ppo = dict(load_stage_config(model_id, entry.reference).get("ppo_kwargs", {}))
             config = SY.pop_symmetry_config(ppo)

@@ -9,7 +9,7 @@ from dataclasses import fields
 import pytest
 
 from environments.shared import train
-from environments.shared.species_names import model_ids
+from environments.shared.species_names import curriculum_model_ids
 from environments.shared.swimmer_config import ROLLOUT_STEPS
 from environments.shared.swimmer_config import SPECIES as SWIMMERS
 from notebook_support.sb3.cli import _parser, add_behavior_argument
@@ -19,7 +19,9 @@ from .notebook_cells import REPO_ROOT
 from .test_marine_notebook import _select
 
 LAND = "compsognathus_longipes"
-MODELS = [(model.species, model.embodiment) for model in model_ids()] + [(name, "anatomical") for name in SWIMMERS]
+MODELS = [(model.species, model.embodiment) for model in curriculum_model_ids()] + [
+    (name, "anatomical") for name in SWIMMERS
+]
 
 
 def _launch(monkeypatch, species, embodiment, *args):
@@ -142,7 +144,7 @@ def test_recover_preflight_and_plan_agree_on_every_model(tmp_path, monkeypatch, 
     assert actual == [(plan, force)]
 
 
-@pytest.mark.parametrize("model", model_ids(), ids=str)
+@pytest.mark.parametrize("model", curriculum_model_ids(), ids=str)
 def test_every_land_model_can_select_sac_through_follow(tmp_path, model):
     session = TrainingSession(tmp_path, display_inline=False)
     session.configure(TrainingConfig(**model.record(), behavior="follow_direction", algorithm="sac"))

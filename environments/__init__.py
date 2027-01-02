@@ -1,4 +1,4 @@
-"""Mesozoic Labs -- dinosaur locomotion environments.
+"""Mesozoic Labs -- locomotion environments for prehistoric animals.
 
 Every model is a (species, embodiment) pair (decision D-D33), and every one
 in ``configs/species_manifest.toml`` is registered with Gymnasium on import,
@@ -13,8 +13,8 @@ Each environment class can also be imported from its one module::
     from environments.velociraptor_mongoliensis.anatomical.env import VelociraptorMongoliensisAnatomicalEnv
     env = VelociraptorMongoliensisAnatomicalEnv()
 
-No registration sets ``max_episode_steps``: every environment truncates at its
-own (``BaseDinoEnv``).  Shared utilities (config, curriculum, metrics) are
+Each task controls its own episode length, so no registration sets
+``max_episode_steps``. Shared utilities (config, curriculum, metrics) are
 available even when gymnasium/mujoco are not installed::
 
     from environments.shared.curriculum import RewardRampCallback

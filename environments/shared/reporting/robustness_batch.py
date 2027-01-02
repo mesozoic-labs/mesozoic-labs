@@ -30,7 +30,7 @@ def _run(
     directory = suite.model_id.path(root) if root is not None else None
     if suite.model_id.species in SWIMMERS:
         if marine_runner is None:
-            raise ValueError("Use python -m examples.shared.robustness_report for swimming models")
+            raise ValueError("Use python -m environments.shared.motion.robustness_report for swimming models")
         return marine_runner(suite, controller="zero", panel=panel, out_dir=directory, dry_run=dry_run)
     return run_suite(suite, controller="zero", panel=panel, out_dir=directory, dry_run=dry_run)
 

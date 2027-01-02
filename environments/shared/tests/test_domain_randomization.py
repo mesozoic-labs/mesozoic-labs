@@ -16,14 +16,14 @@ from environments.shared.reporting.domain_randomization import (
     setting_text,
     stage_randomization,
 )
-from environments.shared.species_names import model_ids
+from environments.shared.species_names import curriculum_model_ids
 from environments.shared.species_registry import env_class
 from environments.shared.task_fingerprint import stage_task_fingerprint
 
 TRIKE = ModelId("triceratops_horridus", "robot")
 
 
-@pytest.mark.parametrize("model", model_ids(), ids=str)
+@pytest.mark.parametrize("model", curriculum_model_ids(), ids=str)
 def test_recorded_settings_and_fingerprints_round_trip_for_every_land_model(tmp_path, model):
     config = load_stage_config(model, "follow_direction")
     task = stage_task_fingerprint(model, "follow_direction", stage_config=config)

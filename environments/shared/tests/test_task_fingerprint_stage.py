@@ -24,7 +24,7 @@ from environments.shared import task_fingerprint
 from environments.shared.config import load_all_stages, load_stage_config
 from environments.shared.model_id import ModelId
 from environments.shared.plant_contract import PlantIdentity, current_plant_identity
-from environments.shared.species_names import model_ids
+from environments.shared.species_names import curriculum_model_ids
 from environments.shared.stage_manifest import load_stage_manifest
 
 from .notebook_cells import code_cells, strip_magics
@@ -53,7 +53,7 @@ def _golden_task_digests() -> dict[tuple[ModelId, str], str]:
 
 
 GOLDEN_TASKS = _golden_task_digests()
-STAGES = [(model_id, entry.id) for model_id in model_ids() for entry in load_stage_manifest(model_id).stages]
+STAGES = [(model_id, entry.id) for model_id in curriculum_model_ids() for entry in load_stage_manifest(model_id).stages]
 
 
 @cache
@@ -119,7 +119,7 @@ def test_the_golden_names_every_manifest_stage():
     """The equality test below covers every manifest stage exactly once with a committed digest."""
     assert len(STAGES) == len(set(STAGES)) == len(GOLDEN_TASKS)
     assert set(STAGES) == set(GOLDEN_TASKS)
-    assert {model_id for model_id, _ in STAGES} == set(model_ids())
+    assert {model_id for model_id, _ in STAGES} == set(curriculum_model_ids())
 
 
 @pytest.mark.parametrize(("model_id", "stage_id"), STAGES, ids=[f"{m.species}-{m.embodiment}-{i}" for m, i in STAGES])

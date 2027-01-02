@@ -4,9 +4,9 @@ import mujoco
 import numpy as np
 import pytest
 
-from examples.keuppia_levante.swim import load_swimmer as load_keuppia
-from examples.nanaimoteuthis_haggarti.physics import load_swimmer
-from examples.shared.hydrodynamics import AddedMass
+from environments.keuppia_levante.anatomical.swim import load_swimmer as load_keuppia
+from environments.nanaimoteuthis_haggarti.anatomical.physics import load_swimmer
+from environments.shared.motion.hydrodynamics import AddedMass
 
 
 @pytest.mark.parametrize("integrator", ["Euler", "implicitfast"])
@@ -329,7 +329,7 @@ def test_rolled_swimmer_has_negative_buoyancy_but_no_righting_moment_about_its_c
 
 
 def test_home_and_mantle_imu_use_water_acceleration_at_decision_boundaries():
-    from examples.nanaimoteuthis_haggarti.training import FinHeadingEnv
+    from environments.nanaimoteuthis_haggarti.anatomical.training import FinHeadingEnv
 
     env = FinHeadingEnv()
     model, data = env.model, env.data

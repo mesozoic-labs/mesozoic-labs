@@ -44,7 +44,7 @@ from environments.shared.direction_commands import (
     windowed_tracking_metrics,
 )
 from environments.shared.model_id import ModelId
-from environments.shared.species_names import model_ids
+from environments.shared.species_names import curriculum_model_ids
 from environments.shared.species_registry import env_class
 from environments.shared.task_fingerprint import stage_task_fingerprint
 
@@ -298,9 +298,7 @@ def test_every_committed_walk_declares_its_window(key):
 
 
 def test_the_windows_cover_every_walk():
-    assert set(WALK_WINDOWS) == {
-        f"{model_id.species}/{model_id.embodiment}" for model_id in model_ids(backend="stable-baselines3")
-    }
+    assert set(WALK_WINDOWS) == {f"{model_id.species}/{model_id.embodiment}" for model_id in curriculum_model_ids()}
 
 
 # ---------------------------------------------------------------------------

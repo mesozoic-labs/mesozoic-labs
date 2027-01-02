@@ -85,7 +85,7 @@ Run selection and certification before using a checkpoint as a parent. Keep
 `models/handoff_choice.json`, the checkpoint and its matching normalization
 file, `hold_heading_report.json` and `hold_heading_panel_selected.csv` together.
 
-The published adult replay and measurements come from the [scripted reference controller](../../examples/triceratops_horridus/README.md).
+The published adult replay and measurements come from the [scripted reference controller](anatomical/reference/README.md).
 
 ## Robot derivation
 

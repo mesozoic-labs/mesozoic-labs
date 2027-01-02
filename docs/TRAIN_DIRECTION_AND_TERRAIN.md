@@ -2,7 +2,7 @@
 
 ## Follow direction on flat ground
 
-All nine registered land models share the chain `hold → recover → locomote → follow_direction`.
+All nine models in the land curriculum share the chain `hold → recover → locomote → follow_direction`.
 In [the SB3 notebook](../notebooks/sb3_training.ipynb), set `BEHAVIOR = "follow_direction"`
 in section 2. The notebook normally trains one stage per session. First train
 Hold, then Recover, then Locomote. Reuse that chain for Follow Direction. On the
@@ -37,11 +37,11 @@ checkpoints and older paths.
 
 ## Follow direction in open water
 
-Both experimental swimmers use `BEHAVIOR = "follow_direction"` in
+Both swimmers use `BEHAVIOR = "follow_direction"` in
 the same form. Choose a swimmer, keep `anatomical` and select **Runtime → Run all**.
 A command specifies one world-fixed 3D
 direction and speed per episode. The vertical component sets a rising or
-falling reference. [Swimming runs](../examples/shared/SWIMMING.md) have their
+falling reference. [Swimming runs](../environments/shared/motion/SWIMMING.md) have their
 own checkpoints, reports and paired numerical checks. Start from scratch
 or a matching Hold checkpoint when moving from the old planar task.
 
@@ -69,7 +69,7 @@ taken. Until both are decided, no terrain pilot should start
 
 Each behavior is a recipe that the command-line runner below takes as
 `--recipe configs/<species>/<embodiment>/behaviors/<behavior>.toml`, for any
-registered model, with PPO.
+land model in the curriculum, with PPO.
 
 For general terrain training, use **`difficult_terrain`** or
 **`follow_direction_difficult_terrain`**. Each trains one policy across five of

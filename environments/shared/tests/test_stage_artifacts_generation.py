@@ -6,13 +6,13 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from environments.shared.model_id import ModelId
-from environments.shared.species_names import model_ids
+from environments.shared.species_names import curriculum_model_ids
 
 
 @pytest.mark.parametrize(
     "model_id,stage",
-    [(model_id, 1) for model_id in model_ids()]
-    + [(model_id, "recover") for model_id in model_ids(backend="stable-baselines3")]
+    [(model_id, 1) for model_id in curriculum_model_ids()]
+    + [(model_id, "recover") for model_id in curriculum_model_ids()]
     + [(ModelId("compsognathus_longipes", "anatomical"), stage) for stage in ("locomote", "follow_direction")],
     ids=lambda value: f"{value.species}-{value.embodiment}" if isinstance(value, ModelId) else str(value),
 )

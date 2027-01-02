@@ -9,7 +9,7 @@ from environments.shared.config import load_stage_config
 from environments.shared.episode_physics import animal_bodies
 from environments.shared.model_id import ModelId
 from environments.shared.plant_contract import current_plant_identity
-from environments.shared.species_names import model_ids
+from environments.shared.species_names import curriculum_model_ids
 from environments.shared.species_registry import env_class
 from environments.shared.task_fingerprint import stage_task_fingerprint
 
@@ -17,7 +17,7 @@ ADULT = ModelId("triceratops_horridus", "anatomical")
 ROBOT = ModelId("triceratops_horridus", "robot")
 
 
-@pytest.mark.parametrize("model", model_ids(), ids=str)
+@pytest.mark.parametrize("model", curriculum_model_ids(), ids=str)
 def test_work_is_the_integral_of_absolute_actuator_power(model):
     options = {"randomize_body_mass_scale": (0.9, 1.1)} if model == ROBOT else {}
     cls = env_class(model)

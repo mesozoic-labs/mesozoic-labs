@@ -9,12 +9,12 @@ from multiprocessing import get_context
 import mujoco
 import pytest
 
-from examples.nanaimoteuthis_haggarti import evaluate_hold, physics
-from examples.nanaimoteuthis_haggarti.hold import FinHoldEnv
-from examples.shared import marine_plant, zero_cache
-from examples.shared.swimming import FIN, SwimmingEnv
-from examples.shared.train_marine import Task
-from examples.shared.zero_cache import ROLLOUT_SOURCES, SPECIES_SOURCES, ZeroCache, pair_key, rollout_sources
+from environments.nanaimoteuthis_haggarti.anatomical import evaluate_hold, physics
+from environments.nanaimoteuthis_haggarti.anatomical.hold import FinHoldEnv
+from environments.shared.motion import marine_plant, zero_cache
+from environments.shared.motion.swimming import FIN, SwimmingEnv
+from environments.shared.motion.train_marine import Task
+from environments.shared.motion.zero_cache import ROLLOUT_SOURCES, SPECIES_SOURCES, ZeroCache, pair_key, rollout_sources
 
 from .notebook_cells import REPO_ROOT
 
@@ -93,7 +93,7 @@ def test_any_changed_key_component_misses_the_cache(tmp_path, monkeypatch):
 
     def comment(patch):
         sources = _import_from_copy(patch, tmp_path / "sources", rollout_sources(FIN))
-        hold = sources / "examples/nanaimoteuthis_haggarti/hold.py"
+        hold = sources / "environments/nanaimoteuthis_haggarti/anatomical/hold.py"
         hold.write_text(hold.read_text() + "# A comment\n")
         patch.setattr(zero_cache, "LOADED_SOURCES", zero_cache.source_digests())
 
@@ -138,7 +138,7 @@ def test_a_fin_key_reads_none_of_keuppias_sources(tmp_path, monkeypatch):
     """A fin-swimmer run on Colab has a sparse checkout without Keuppia's folder."""
     base = pair_key(Task(FIN), 9001, False)
     _import_from_copy(monkeypatch, tmp_path, rollout_sources(FIN))
-    assert not (tmp_path / "examples/keuppia_levante").exists()
+    assert not (tmp_path / "environments/keuppia_levante/anatomical").exists()
     assert pair_key(Task(FIN), 9001, False) == base
     with pytest.raises(FileNotFoundError, match="keuppia_levante"):
         pair_key(Task(KEUPPIA), 9001, False)
@@ -149,7 +149,7 @@ def test_a_checkout_changed_under_a_running_process_is_simulated_and_never_store
     task = Task(FIN)
     cache = ZeroCache(tmp_path / "cache")
     sources = _import_from_copy(monkeypatch, tmp_path / "sources", rollout_sources(FIN))
-    judge = sources / "examples/shared/swim_screen.py"
+    judge = sources / "environments/shared/motion/swim_screen.py"
     imported = judge.read_bytes()
     judge.write_bytes(imported.replace(b"DEPTH_M = 0.5", b"DEPTH_M = 0.001"))
     assert judge.read_bytes() != imported
@@ -163,7 +163,9 @@ def test_a_checkout_changed_under_a_running_process_is_simulated_and_never_store
 
     def edit_during(*args, **kwargs):
         result = original(*args, **kwargs)
-        model = sources / "examples/nanaimoteuthis_haggarti/model.xml"
+        model = (
+            sources / "environments/nanaimoteuthis_haggarti/anatomical/assets/nanaimoteuthis_haggarti_anatomical.xml"
+        )
         model.write_text(model.read_text() + "<!-- edited -->\n")
         return result
 
@@ -213,9 +215,9 @@ from pathlib import Path
 
 import numpy as np
 
-import examples.nanaimoteuthis_haggarti.evaluate_hold
-from examples.nanaimoteuthis_haggarti.hold import FinHoldEnv
-from examples.shared.swimming import BEHAVIORS, FIN, SwimmingEnv
+import environments.nanaimoteuthis_haggarti.anatomical.evaluate_hold
+from environments.nanaimoteuthis_haggarti.anatomical.hold import FinHoldEnv
+from environments.shared.motion.swimming import BEHAVIORS, FIN, SwimmingEnv
 
 species = sys.argv[1]
 envs = [FinHoldEnv(on_episode=lambda trace: None, record_forces=True)] if species == FIN else []
@@ -226,6 +228,10 @@ for env in envs:
         env.step(np.zeros(4, np.float32))
 root = Path.cwd().resolve()
 files = {Path(m.__file__).resolve() for m in list(sys.modules.values()) if getattr(m, "__file__", None)}
+# A virtual environment can live inside the checkout. Only trace project modules.
+venv = Path(sys.prefix).resolve()
+if venv.is_relative_to(root):
+    files = {path for path in files if not path.is_relative_to(venv)}
 print(json.dumps(sorted(str(path.relative_to(root)) for path in files if path.is_relative_to(root))))
 """
 
@@ -237,9 +243,9 @@ def test_the_listed_sources_cover_every_module_a_zero_pair_imports(species):
         [sys.executable, "-c", _TRACE, species], cwd=REPO_ROOT, capture_output=True, text=True, check=True
     )
     imported = set(json.loads(result.stdout))
-    assert "examples/shared/swimming.py" in imported
+    assert "environments/shared/motion/swimming.py" in imported
     # Each species' own files are listed for it alone.
-    assert ("examples/keuppia_levante/swim.py" in imported) == (species == KEUPPIA)
+    assert ("environments/keuppia_levante/anatomical/swim.py" in imported) == (species == KEUPPIA)
     assert imported <= set(rollout_sources(species))
     assert not set(ROLLOUT_SOURCES) & {name for names in SPECIES_SOURCES.values() for name in names}
     assert all((REPO_ROOT / name).is_file() for name in rollout_sources(species))

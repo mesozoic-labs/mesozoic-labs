@@ -24,7 +24,7 @@ from environments.shared.plant_contract import (
 )
 from environments.shared.plant_contract.physics_layer import _option_payload
 from environments.shared.plant_contract.policy_layer import _policy_interface_payload
-from environments.shared.species_names import model_ids
+from environments.shared.species_names import curriculum_model_ids
 from environments.shared.species_registry import env_class
 from environments.tyrannosaurus_rex.anatomical.env import TyrannosaurusRexAnatomicalEnv
 from environments.velociraptor_mongoliensis.anatomical.env import VelociraptorMongoliensisAnatomicalEnv
@@ -408,7 +408,7 @@ def test_human_revision_counters_do_not_change_semantic_fingerprints(velocirapto
     assert revised == original
 
 
-@pytest.mark.parametrize("model_id", model_ids(), ids=str)
+@pytest.mark.parametrize("model_id", curriculum_model_ids(), ids=str)
 def test_model_policy_fingerprints_include_shared_methods_and_species_hooks(model_id):
     with env_class(model_id)(reset_noise_scale=0.0) as env:
         version = load_plant_versions()[1][model_id]

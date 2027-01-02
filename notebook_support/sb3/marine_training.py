@@ -9,12 +9,13 @@ import sys
 import tempfile
 from contextlib import closing
 from dataclasses import fields
-from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from environments.shared import swimmer_config
-from environments.shared.swimmer_config import BEHAVIORS, SPECIES
+from environments.shared.model_id import ModelId
+from environments.shared.run_tree import CERTIFY, SCREEN, new_ppo_screen, ppo_screen_tree
+from environments.shared.swimmer_config import BEHAVIORS, FIN, SPECIES
 
 if TYPE_CHECKING:
     from environments.shared.live_progress import ProgressObserver
@@ -31,7 +32,7 @@ def run_tree(species: str, behavior: str) -> Path:
         raise ValueError(f"Unknown marine species: {species}")
     if behavior not in BEHAVIORS:
         raise ValueError(f"Choose a behavior for {species} from {', '.join(BEHAVIORS)}.")
-    return Path("marine") / species / behavior
+    return ppo_screen_tree(ModelId(species, "anatomical"))
 
 
 def validate(config: TrainingConfig) -> None:
@@ -39,6 +40,9 @@ def validate(config: TrainingConfig) -> None:
     run_tree(config.species, config.behavior)
     if config.embodiment != "anatomical":
         raise ValueError(f"{config.species} has no {config.embodiment!r} embodiment. Choose anatomical.")
+    # The shared form defaults to "certify". A swimming run always records a screen.
+    if config.run_kind not in (CERTIFY, SCREEN):
+        raise ValueError("Use RUN_KIND = screen or leave the default for a swimming run.")
     if config.mode == "view":
         return
     if config.mode != "train":
@@ -54,7 +58,6 @@ def validate(config: TrainingConfig) -> None:
         "retrain_from",
         "run_label",
         "run_id",
-        "run_kind",
         "stage_override",
         "manual_vecnorm_path",
         "manual_load_mode",
@@ -88,15 +91,18 @@ def validate(config: TrainingConfig) -> None:
 
 def ensure_sources(root: Path, *, in_colab: bool, species: str) -> None:
     """Expand only a sparse Colab checkout. Never replace its cone or switch revisions."""
-    swimmer = "examples/nanaimoteuthis_haggarti"
-    shared = "examples/shared"
     if species not in SPECIES:
         raise ValueError(f"Unknown marine species: {species}")
-    folders = [swimmer, shared]
-    required = [root / swimmer / "model.xml", root / shared / "train_marine.py", root / shared / "still_seawater.xml"]
-    if species == "keuppia_levante":
-        folders.append("examples/keuppia_levante")
-        required.extend(root / folders[-1] / name for name in ("swim.py", "model.xml"))
+    shared = Path("environments/shared/motion")
+    folders = [shared]
+    required = [root / shared / name for name in ("train_marine.py", "still_seawater.xml")]
+    # Both tasks use the fin swimmer's trial and reporting modules.
+    for name in dict.fromkeys((FIN, species)):
+        model = ModelId(name, "anatomical")
+        folders.append(model.path(Path("environments")))
+        required.append(model.asset_path(root / "environments"))
+    if species != FIN:
+        required.append(root / folders[-1] / "swim.py")
     if in_colab and not all(path.is_file() for path in required):
         sparse = subprocess.run(
             ["git", "config", "--bool", "--get", "core.sparseCheckout"], cwd=root, capture_output=True, text=True
@@ -118,9 +124,9 @@ def preflight(root: Path, config: TrainingConfig, *, in_colab: bool) -> dict:
         # The runner's working directory is the checkout, even when Jupyter starts in notebooks/.
         archive = inspect_sb3_archive(swimmer_config.checkpoint_file(root / checkpoint))
 
-    # The examples package becomes available only after expanding the sparse checkout.
-    from examples.shared.marine_plant import current_plant
-    from examples.shared.train_marine import Task, check_checkpoint
+    # Import the task after checking that a sparse checkout contains its assets.
+    from environments.shared.motion.marine_plant import current_plant
+    from environments.shared.motion.train_marine import Task, check_checkpoint
 
     task = Task(config.species, config.behavior)
     if archive is not None:
@@ -149,7 +155,7 @@ def baseline(config: TrainingConfig) -> dict:
     """Check one deterministic zero-action transition. Full neutral trials run with evaluation."""
     import numpy as np
 
-    from examples.shared.train_marine import Task
+    from environments.shared.motion.train_marine import Task
 
     with closing(Task(config.species, config.behavior).factory()) as env:
         observation, _ = env.reset(seed=config.seed)
@@ -177,7 +183,7 @@ def run_swimming(root: Path, output: Path, args: list[str], *, on_progress: Prog
     command = [
         sys.executable,
         "-m",
-        "examples.shared.train_marine",
+        "environments.shared.motion.train_marine",
         "--output",
         str(output),
         *args,
@@ -247,7 +253,7 @@ def run_swimming(root: Path, output: Path, args: list[str], *, on_progress: Prog
     print(f"Screen complete. Reports saved in {output / 'reports'}")
     # Report only: the latest policy episodes' most saturated commands (and motors or fin forces, where recorded).
     try:
-        from examples.shared.swim_saturation import saturation_block
+        from environments.shared.motion.swim_saturation import saturation_block
 
         summary = read_json_object(output / "reports" / "summary.json") or {}
         if block := saturation_block(summary):
@@ -272,7 +278,7 @@ def train(
         raise ValueError("Viewing reports cannot start a training run.")
     ensure_sources(root, in_colab=in_colab, species=config.species)
     if output is None:
-        output = log_base / run_tree(config.species, config.behavior) / datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+        output = new_ppo_screen(ModelId(config.species, config.embodiment), log_base)
     args = [
         config.species,
         "--behavior",

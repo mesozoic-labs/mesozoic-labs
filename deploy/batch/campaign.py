@@ -60,7 +60,7 @@ def _settings(species, seed):
 
 def _model(species, config):
     if species in marine_training.SPECIES:
-        from examples.shared.marine_plant import current_plant
+        from environments.shared.motion.marine_plant import current_plant
 
         return dict(
             plant_sha256=current_plant(species)["sha256"],

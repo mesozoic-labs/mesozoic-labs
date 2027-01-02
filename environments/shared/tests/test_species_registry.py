@@ -10,10 +10,10 @@ import pytest
 
 from environments.shared.model_id import ModelId
 from environments.shared.species_config import SpeciesConfig
-from environments.shared.species_names import model_ids
+from environments.shared.species_names import curriculum_model_ids
 from environments.shared.species_registry import env_class, get_species_config
 
-MODEL_IDS = pytest.mark.parametrize("model_id", model_ids(), ids=lambda m: f"{m.species}-{m.embodiment}")
+MODEL_IDS = pytest.mark.parametrize("model_id", curriculum_model_ids(), ids=lambda m: f"{m.species}-{m.embodiment}")
 
 
 class TestEnvClass:
@@ -38,7 +38,7 @@ class TestGetSpeciesConfig:
 
     def test_unknown_species_raises_value_error(self):
         with pytest.raises(ValueError, match="Unknown species"):
-            get_species_config(ModelId("stegosaurus_stenops", "anatomical"))
+            get_species_config(ModelId("unknown_animal", "anatomical"))
 
     def test_unknown_embodiment_raises_value_error(self, missing_model_id):
         with pytest.raises(ValueError, match=f"has no {missing_model_id.embodiment!r} embodiment"):

@@ -12,7 +12,7 @@ import pytest
 sb3 = pytest.importorskip("stable_baselines3")
 torch = pytest.importorskip("torch")
 
-from examples.shared.swim_learning import SwimProgress, save_checkpoint  # noqa: E402
+from environments.shared.motion.swim_learning import SwimProgress, save_checkpoint  # noqa: E402
 
 
 class _FourFins(gym.Env):
@@ -163,8 +163,8 @@ def test_hold_checkpoint_serialization_failure_preserves_previous_archive(tmp_pa
 
 
 def test_keuppia_rollout_and_episode_use_the_same_applied_force_commands(tmp_path):
-    from examples.keuppia_levante.swim import ACTION_NAMES
-    from examples.shared.swim_saturation import episode_saturation
+    from environments.keuppia_levante.anatomical.swim import ACTION_NAMES
+    from environments.shared.motion.swim_saturation import episode_saturation
 
     env = _FourFins()
     callback = SwimProgress(tmp_path, checkpoint_every=0, action_names=ACTION_NAMES)

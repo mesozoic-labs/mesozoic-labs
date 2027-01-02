@@ -19,11 +19,11 @@ from environments.shared.review_media import keep_ramps
         ("environments.dibothrosuchus_elaphros.scripts.render_review", ("trace.npz",)),
         ("environments.velociraptor_mongoliensis.scripts.render_review", ("film",)),
         ("environments.tyrannosaurus_rex.scripts.render_review", ("film",)),
-        ("examples.keuppia_levante.render_review", ("detail",)),
-        ("examples.nanaimoteuthis_haggarti.render_review", ("detail",)),
-        ("examples.stegosaurus_stenops.render_review", ("film",)),
-        ("examples.stegosaurus_stenops.render_review", ("skeleton",)),
-        ("examples.triceratops_horridus.render_review", ("trace.npz",)),
+        ("environments.keuppia_levante.anatomical.render_review", ("detail",)),
+        ("environments.nanaimoteuthis_haggarti.anatomical.render_review", ("detail",)),
+        ("environments.stegosaurus_stenops.anatomical.render_review", ("film",)),
+        ("environments.stegosaurus_stenops.anatomical.render_review", ("skeleton",)),
+        ("environments.triceratops_horridus.anatomical.reference.render_review", ("trace.npz",)),
     ],
 )
 def test_media_tools_name_a_missing_website_checkout(monkeypatch, tmp_path, module, arguments) -> None:

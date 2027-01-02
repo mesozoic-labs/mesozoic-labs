@@ -6,8 +6,8 @@ import mujoco
 import numpy as np
 import pytest
 
-from examples.keuppia_levante.build import ARM_LENGTH, MODEL_PATH, write_model
-from examples.keuppia_levante.validate import run_trial
+from environments.keuppia_levante.anatomical.build import ARM_LENGTH, MODEL_PATH, write_model
+from environments.keuppia_levante.anatomical.validate import run_trial
 
 
 def test_tabletop_model_matches_builder_and_specimen_dimensions(tmp_path):

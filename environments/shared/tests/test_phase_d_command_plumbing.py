@@ -50,7 +50,7 @@ from environments.shared.direction_commands import (
 )
 from environments.shared.model_id import ModelId
 from environments.shared.paths import REPOSITORY_ROOT
-from environments.shared.species_names import model_ids
+from environments.shared.species_names import curriculum_model_ids
 from environments.shared.species_registry import get_species_config
 from environments.shared.stage_manifest import load_stage_manifest
 from environments.shared.task_fingerprint import (
@@ -64,7 +64,7 @@ from environments.shared.tests.stage_toml_helpers import replace_commands_table,
 
 TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
 COMPSOGNATHUS_LONGIPES = ModelId("compsognathus_longipes", "anatomical")
-MODEL_IDS = model_ids(backend="stable-baselines3")
+MODEL_IDS = curriculum_model_ids()
 
 #: The fields DirectionCommandConfig had before decision D-D60; a default config records exactly these.
 PRE_D_D60_FIELDS = (

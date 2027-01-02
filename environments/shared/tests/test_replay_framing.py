@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from environments.shared.evaluation import stance_camera_views
-from environments.shared.species_names import model_ids
+from environments.shared.species_names import curriculum_model_ids
 from environments.shared.species_registry import env_class
 
 
@@ -26,7 +26,7 @@ def _animal_points(model, data, scene):
     return np.vstack(parts)
 
 
-@pytest.mark.parametrize("model_id", model_ids(), ids=str)
+@pytest.mark.parametrize("model_id", curriculum_model_ids(), ids=str)
 def test_replay_framing(model_id):
     with env_class(model_id)(reset_noise_scale=0.0) as env:
         env.reset(seed=42)

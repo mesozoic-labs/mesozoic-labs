@@ -1,4 +1,4 @@
-"""The models of ``configs/species_manifest.toml`` (schema 3): the one reader.
+"""The models of ``configs/species_manifest.toml`` (schema 4): the one reader.
 
 Every model is the pair (species, embodiment) of decision D-D33: a species
 table ``[species.<species>]`` holds the species-level fields and one table
@@ -23,8 +23,8 @@ from .model_id import EMBODIMENT_LABELS, EMBODIMENTS, ModelId
 
 _MANIFEST_PATH = Path(__file__).resolve().parents[2] / "configs" / "species_manifest.toml"
 
-#: The manifest schema this reader accepts; 3 since decision D-D33.
-SPECIES_MANIFEST_SCHEMA_VERSION = 3
+#: The manifest schema this reader accepts; 4 requires each model to declare its workflow.
+SPECIES_MANIFEST_SCHEMA_VERSION = 4
 
 #: The one training backend.  ``jax-mjx`` was removed with the frozen MJX
 #: interface core (configs/plant_versions.toml note 23) and is refused here.
@@ -35,7 +35,7 @@ _SPECIES_KEYS = frozenset({"display_order", "display_name", "embodiments"})
 #: and the training registry (``env_entrypoint``), the plant contract
 #: (``model_path``) and :func:`model_ids` (``training_backends``, required on
 #: every embodiment, with no default; review L5).
-_REQUIRED_EMBODIMENT_KEYS = ("env_entrypoint", "model_path", "training_backends")
+_REQUIRED_EMBODIMENT_KEYS = ("env_entrypoint", "model_path", "training_backends", "workflow")
 
 
 def _read_manifest(path: Path) -> dict[str, Any]:
@@ -84,6 +84,8 @@ def _read_manifest(path: Path) -> dict[str, Any]:
             missing = [key for key in _REQUIRED_EMBODIMENT_KEYS if key not in entry]
             if missing:
                 raise ValueError(f"{path}: {model_id} lacks {missing}")
+            if entry["workflow"] not in ("curriculum", "walk", "swim", "glide"):
+                raise ValueError(f"{path}: {model_id} has an unknown workflow")
             backends = entry["training_backends"]
             if not isinstance(backends, list) or not backends or set(backends) - set(_TRAINING_BACKENDS):
                 raise ValueError(
@@ -128,6 +130,16 @@ def model_ids(*, backend: str | None = None) -> tuple[ModelId, ...]:
     if backend is not None:
         models = [model_id for model_id in models if backend in _embodiment_table(model_id)["training_backends"]]
     return tuple(models)
+
+
+def curriculum_model_ids() -> tuple[ModelId, ...]:
+    """Models with a stage graph, behavior recipes and a versioned curriculum plant."""
+    return tuple(m for m in model_ids() if _embodiment_table(m)["workflow"] == "curriculum")
+
+
+def curriculum_species_ids() -> tuple[str, ...]:
+    """Distinct species supported by the staged trainer in manifest order."""
+    return tuple(dict.fromkeys(m.species for m in curriculum_model_ids()))
 
 
 def require_model_id(species: str, embodiment: str) -> ModelId:

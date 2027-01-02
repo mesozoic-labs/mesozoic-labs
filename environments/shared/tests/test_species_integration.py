@@ -19,7 +19,7 @@ from environments.brachiosaurus_altithorax.anatomical.env import BrachiosaurusAl
 from environments.dibothrosuchus_elaphros.anatomical.env import DibothrosuchusElaphrosAnatomicalEnv
 from environments.shared.config import load_all_stages, load_stage_config
 from environments.shared.model_id import ModelId
-from environments.shared.species_names import model_ids
+from environments.shared.species_names import curriculum_model_ids
 from environments.triceratops_horridus.anatomical.env import TriceratopsHorridusAnatomicalEnv
 from environments.triceratops_horridus.robot.env import TriceratopsHorridusRobotEnv
 from environments.tyrannosaurus_rex.anatomical.env import TyrannosaurusRexAnatomicalEnv
@@ -166,7 +166,7 @@ def test_every_model_is_pinned_or_exempt(name):
     """A new model fails here, naming the table, instead of going untested (review M4)."""
     table = _TABLES[name]
     assert not set(table) & EXEMPT, f"{name} pins an exempt model"
-    assert set(table) | EXEMPT == set(model_ids()), f"{name} must pin every model outside EXEMPT"
+    assert set(table) | EXEMPT == set(curriculum_model_ids()), f"{name} must pin every model outside EXEMPT"
 
 
 # ── Gymnasium registration ───────────────────────────────────────────────

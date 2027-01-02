@@ -22,7 +22,7 @@ from environments.shared.recovery_evaluation import (
 )
 from environments.shared.recovery_telemetry import RecoveryTrace, Sample
 from environments.shared.reporting import recovery_report
-from environments.shared.species_names import model_ids
+from environments.shared.species_names import curriculum_model_ids
 
 
 def _trace(mask, starts=(1, 6, 11)):
@@ -87,7 +87,7 @@ def test_touchdown_and_air_time_come_from_floor_substeps():
     assert b["pre_push_drift_m"] == pytest.approx(0.08)
 
 
-@pytest.mark.parametrize("model_id", model_ids(backend="stable-baselines3"), ids=str)
+@pytest.mark.parametrize("model_id", curriculum_model_ids(), ids=str)
 def test_telemetry_is_passive_and_bound_to_the_scored_panel(tmp_path, model_id):
     with build_env(model_id, "recover") as env:
         env.max_episode_steps = 65

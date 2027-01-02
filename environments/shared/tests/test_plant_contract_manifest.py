@@ -20,7 +20,7 @@ from environments.shared.plant_contract import (
     load_plant_versions,
 )
 from environments.shared.plant_contract.manifest import _enforce_revision_changes
-from environments.shared.species_names import model_ids
+from environments.shared.species_names import curriculum_model_ids
 
 VELOCIRAPTOR_MONGOLIENSIS = ModelId("velociraptor_mongoliensis", "anatomical")
 ALLOSAURUS_FRAGILIS = ModelId("allosaurus_fragilis", "anatomical")
@@ -92,7 +92,7 @@ def test_the_per_model_tables_cover_every_model(name):
     """A new model fails here, naming the table, instead of going unpinned (review M4)."""
     table, exempt = _TABLES[name]
     assert not set(table) & exempt, f"{name} pins a model it exempts"
-    assert set(table) | exempt == set(model_ids()), f"{name} must pin every model it does not exempt"
+    assert set(table) | exempt == set(curriculum_model_ids()), f"{name} must pin every model it does not exempt"
 
 
 @pytest.mark.skipif(
@@ -104,7 +104,7 @@ def test_committed_manifest_is_current_and_covers_all_models():
 
     assert manifest["fingerprint_tool_version"] == plant_contract.FINGERPRINT_TOOL_VERSION == 2
     assert manifest["generated_with"]["float_significant_digits"] == 12
-    from environments.shared.species_names import model_ids
+    from environments.shared.species_names import curriculum_model_ids
 
     # plant-manifest/v2 nests every plant as plants[species][embodiment] (decision D-D33).
     plants = {
@@ -112,7 +112,7 @@ def test_committed_manifest_is_current_and_covers_all_models():
         for model_id, embodiments in manifest["plants"].items()
         for embodiment, entry in embodiments.items()
     }
-    assert set(plants) == set(model_ids())
+    assert set(plants) == set(curriculum_model_ids())
     for entry in plants.values():
         assert entry["policy_interface"]["revision"] >= 1
         assert entry["physics"]["revision"] >= 1

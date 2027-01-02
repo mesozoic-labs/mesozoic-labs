@@ -6,7 +6,7 @@ import mujoco
 import numpy as np
 import pytest
 
-from examples.shared.aerodynamics import Air, Wing
+from environments.shared.motion.aerodynamics import Air, Wing
 
 PANEL = Wing("panel", area_m2=2, lift_slope=5, lift_limit=1.2, profile_drag=0.02, induced_drag=0.04)
 

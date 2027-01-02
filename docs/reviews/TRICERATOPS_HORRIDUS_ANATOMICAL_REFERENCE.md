@@ -35,11 +35,11 @@ We reran the 12-stride level trial after scaling every body mass and inertia by 
 | 6,586 kg | 0.260 m/s | 16.2 mm/s | 3.22% |
 | 8,344 kg | 0.264 m/s | 17.8 mm/s | 3.69% |
 
-All three finished the 28.8 s measurement window in sequence. The two lighter masses recorded 48 complete touchdowns each. At 8,344 kg the window captured 47, including 11 complete left-hind swings and 12 for each other foot. The higher mass settings had similar speed but more sliding and more time at the motor limits. Redistributing mass between the head, trunk and tail would also move the center of mass and change the stance loads. To reproduce the comparison, run `python -m examples.triceratops_horridus.check_anatomy --total-mass-kg 6586` and substitute each mass in the table.
+All three finished the 28.8 s measurement window in sequence. The two lighter masses recorded 48 complete touchdowns each. At 8,344 kg the window captured 47, including 11 complete left-hind swings and 12 for each other foot. The higher mass settings had similar speed but more sliding and more time at the motor limits. Redistributing mass between the head, trunk and tail would also move the center of mass and change the stance loads. To reproduce the comparison, run `python -m environments.triceratops_horridus.anatomical.reference.check_anatomy --total-mass-kg 6586` and substitute each mass in the table.
 
 ## Compiled measurements
 
-The table uses metres unless indicated. Both models are in their neutral joint pose on level ground before the first simulation step. Lengths use the rendered surface. The skull chord runs from the foremost beak vertex to the farthest frill plate vertex in three dimensions. It includes the rise of the frill above the beak, which the horizontal measurement omits. Horn spacing uses the foremost vertex of each brow sheath. The nasal sheath span includes its embedded base. Socket heights measure the left limb pivots above the floor. At each pivot’s fore–aft coordinate we cut the trunk surface with a vertical transverse plane and interpolate the intersected triangles. The height directly above the pivot uses its lateral coordinate. The dorsal crest height uses the highest point anywhere in the same section. Mid-girdle depth measures the top-to-bottom span halfway between the two pivots (x = −0.010 m relative to the trunk origin). These sections use the old ribcage mesh and the revised axial hide, excluding the frill, skull and limb contours. [Measurement code](../../examples/triceratops_horridus/measure_proportions.py)
+The table uses metres unless indicated. Both models are in their neutral joint pose on level ground before the first simulation step. Lengths use the rendered surface. The skull chord runs from the foremost beak vertex to the farthest frill plate vertex in three dimensions. It includes the rise of the frill above the beak, which the horizontal measurement omits. Horn spacing uses the foremost vertex of each brow sheath. The nasal sheath span includes its embedded base. Socket heights measure the left limb pivots above the floor. At each pivot’s fore–aft coordinate we cut the trunk surface with a vertical transverse plane and interpolate the intersected triangles. The height directly above the pivot uses its lateral coordinate. The dorsal crest height uses the highest point anywhere in the same section. Mid-girdle depth measures the top-to-bottom span halfway between the two pivots (x = −0.010 m relative to the trunk origin). These sections use the old ribcage mesh and the revised axial hide, excluding the frill, skull and limb contours. [Measurement code](../../environments/triceratops_horridus/anatomical/reference/measure_proportions.py)
 
 | Landmark | Before (d847cc7) | Revised |
 | --- | ---: | ---: |
@@ -70,8 +70,8 @@ From the repository root, reproduce the two columns with MuJoCo 3.10.0.
 
 ```bash
 git show d847cc7db17234e500332bc185d0a16b8f9de603:examples/triceratops_horridus/anatomical.xml > /tmp/triceratops-before.xml
-python -m examples.triceratops_horridus.measure_proportions /tmp/triceratops-before.xml
-python -m examples.triceratops_horridus.measure_proportions
+python -m environments.triceratops_horridus.anatomical.reference.measure_proportions /tmp/triceratops-before.xml
+python -m environments.triceratops_horridus.anatomical.reference.measure_proportions
 ```
 
 ## Matched views and replay
@@ -80,7 +80,7 @@ The side, front and three-quarter cameras show identical joint coordinates on bo
 
 | Standing | Mid-stride |
 | --- | --- |
-| [![Adult before and after in matched standing side, front and three-quarter views](../../examples/triceratops_horridus/data/matched_standing.webp)](../../examples/triceratops_horridus/data/matched_standing.webp) | [![The same three matched views in right forefoot swing](../../examples/triceratops_horridus/data/matched_mid-stride.webp)](../../examples/triceratops_horridus/data/matched_mid-stride.webp) |
+| [![Adult before and after in matched standing side, front and three-quarter views](../../environments/triceratops_horridus/anatomical/reference/data/matched_standing.webp)](../../environments/triceratops_horridus/anatomical/reference/data/matched_standing.webp) | [![The same three matched views in right forefoot swing](../../environments/triceratops_horridus/anatomical/reference/data/matched_mid-stride.webp)](../../environments/triceratops_horridus/anatomical/reference/data/matched_mid-stride.webp) |
 
 The old tail met the rump with a sharp corner underneath. The corner is visible in both poses with shadows off. Vertical sections through the rendered barrel and tail confirm its size. We took the lowest surface point every 50 mm along world X, from 0.40 m behind the first caudal pivot to 0.40 m ahead of it. The largest change in angle between successive chords fell from **50.5° to 2.2° standing** and from **51.0° to 2.3° in swing**. The same comparison distinguishes the small dark specks that appear along the baseline flank under cast shadows. Those specks disappear when the shadow map is disabled.
 
@@ -88,7 +88,7 @@ The close views show the shortened nasal horn, orbit and cheek integrated into t
 
 | Skull, flank, feet and axial transitions | Effect of cast shadows in both poses |
 | --- | --- |
-| [![Matched details in the standing and mid-stride poses](../../examples/triceratops_horridus/data/matched_details.webp)](../../examples/triceratops_horridus/data/matched_details.webp) | [![Before and after under matched lighting with shadows switched on and off](../../examples/triceratops_horridus/data/matched_lighting.webp)](../../examples/triceratops_horridus/data/matched_lighting.webp) |
+| [![Matched details in the standing and mid-stride poses](../../environments/triceratops_horridus/anatomical/reference/data/matched_details.webp)](../../environments/triceratops_horridus/anatomical/reference/data/matched_details.webp) | [![Before and after under matched lighting with shadows switched on and off](../../environments/triceratops_horridus/anatomical/reference/data/matched_lighting.webp)](../../environments/triceratops_horridus/anatomical/reference/data/matched_lighting.webp) |
 
 The 23.0 s replay follows one free-body simulation from a 3.0 s passive stand through gait startup and six measured strides. The trunk advances 4.52 m overall and 3.73 m during the final 14.4 s (0.259 m/s). The camera tracks the trunk. Floor marks lie 1 m apart in the stationary world frame. Green bands and filled circles indicate a foot's summed normal load exceeded 1% of body weight at the 100 Hz sample. The cursor and leg positions use that same sample. [Watch the continuous replay (MP4, 25 fps)](https://mesozoiclabs.com/videos/triceratops_horridus_anatomical_reference_walk.mp4)
 
@@ -97,23 +97,23 @@ We checked the rendered skin against the level floor in all 2,300 poses. The min
 To regenerate the figures, video and contour measurements, use a checkout with the baseline commit above, MuJoCo 3.10.0, Pillow and FFmpeg with libx264. Run from the repository root.
 
 ```bash
-python -m examples.triceratops_horridus.check_anatomy --hold 3 --cycles 6 --trace /tmp/tric-replay.npz
-MUJOCO_GL=egl python -m examples.triceratops_horridus.render_review /tmp/tric-replay.npz
+python -m environments.triceratops_horridus.anatomical.reference.check_anatomy --hold 3 --cycles 6 --trace /tmp/tric-replay.npz
+MUJOCO_GL=egl python -m environments.triceratops_horridus.anatomical.reference.render_review /tmp/tric-replay.npz
 ```
 
 ## Mechanical trials
 
 ### Standing and recovery
 
-The 5,936 kg adult stood on a level plane for 60 s at zero motor torque. Its root settled at 1.822 m above the plane. Maximum trunk tilt was 0.028°, and maximum horizontal drift was 6.4 mm. The forefeet carried about 15.94 kN each and the hindfeet 13.17 kN each, putting 54.8% of weight on the forelimbs. Passive joint stiffness and damping support this stance. The free root has six degrees of freedom. [Standing results and trial records](../../examples/triceratops_horridus/review_trials.json)
+The 5,936 kg adult stood on a level plane for 60 s at zero motor torque. Its root settled at 1.822 m above the plane. Maximum trunk tilt was 0.028°, and maximum horizontal drift was 6.4 mm. The forefeet carried about 15.94 kN each and the hindfeet 13.17 kN each, putting 54.8% of weight on the forelimbs. Passive joint stiffness and damping support this stance. The free root has six degrees of freedom. [Standing results and trial records](../../environments/triceratops_horridus/anatomical/reference/review_trials.json)
 
-All 12 seeded starts completed 10 s after independent perturbations to root roll and pitch and every hinge (uniform ±0.05 rad), and to every generalized velocity (uniform ±0.05 in its native units). We clipped hinge angles to their limits and set spawn height once so the lowest sole met the floor. All four feet stayed loaded, trunk translation fell below 10 mm/s, and tilt stayed within 2° from 2.11–3.26 s onward across seeds 0–11. The largest horizontal drift was 155 mm, and the largest tilt was 3.09°. The ground carried zero non-pad load at every 100 Hz sample. This measures passive recovery from modest changes around standing posture. [Reset and measurement protocol](../../examples/triceratops_horridus/check_recovery.py)
+All 12 seeded starts completed 10 s after independent perturbations to root roll and pitch and every hinge (uniform ±0.05 rad), and to every generalized velocity (uniform ±0.05 in its native units). We clipped hinge angles to their limits and set spawn height once so the lowest sole met the floor. All four feet stayed loaded, trunk translation fell below 10 mm/s, and tilt stayed within 2° from 2.11–3.26 s onward across seeds 0–11. The largest horizontal drift was 155 mm, and the largest tilt was 3.09°. The ground carried zero non-pad load at every 100 Hz sample. This measures passive recovery from modest changes around standing posture. [Reset and measurement protocol](../../environments/triceratops_horridus/anatomical/reference/check_recovery.py)
 
 ### Straight level walk
 
-The controller sends bounded torque commands to 16 limb motors every 10 ms. The neck, skull, jaw and tail motors stay at zero. It computes desired foot placement with a separate kinematic model and distributes the estimated weight over the planned stance legs. Actual root movement, foot contacts and ground-reaction forces come from MuJoCo at 500 Hz. The adult has no root actuator, applied root wrench, mocap support or equality constraint in these trials. All trials here used scripted controls. [Reference controller](../../examples/triceratops_horridus/reference_walk.py) · [Level-walk checks](../../examples/triceratops_horridus/check_anatomy.py)
+The controller sends bounded torque commands to 16 limb motors every 10 ms. The neck, skull, jaw and tail motors stay at zero. It computes desired foot placement with a separate kinematic model and distributes the estimated weight over the planned stance legs. Actual root movement, foot contacts and ground-reaction forces come from MuJoCo at 500 Hz. The adult has no root actuator, applied root wrench, mocap support or equality constraint in these trials. All trials here used scripted controls. [Reference controller](../../environments/triceratops_horridus/anatomical/reference/reference_walk.py) · [Level-walk checks](../../environments/triceratops_horridus/anatomical/reference/check_anatomy.py)
 
-A single uninterrupted episode began with 3.0 s of passive stance, 0.8 s of actuator-supported weight transfer, and two startup strides. Forty subsequent 2.4 s cycles covered **24.903 m in 96.0 s** at **0.2594 m/s**. The full 104.6 s episode moved 25.692 m forward. The 160 measured touchdowns followed a lateral sequence. The scored window opened with left fore, right hind, right fore, left hind, and the four beats repeated in that order. All four feet unloaded and cleared the ground on every cycle. The planned duty fraction was 0.76. Actual stance occupied about 0.80 of each stride, and 3.22% of measured limb-motor commands reached 99.9% of their allowed input. The free body swayed with each stance change. At least three feet bore load on every steady 100 Hz sample, trunk height varied by 4.81 mm, peak tilt was 0.20°, and the center of mass projected inside the instantaneous contact hull 98.3% of the time (minimum margin −10.0 mm). [Measured trajectory and footfalls](../../examples/triceratops_horridus/review_trials.json)
+A single uninterrupted episode began with 3.0 s of passive stance, 0.8 s of actuator-supported weight transfer, and two startup strides. Forty subsequent 2.4 s cycles covered **24.903 m in 96.0 s** at **0.2594 m/s**. The full 104.6 s episode moved 25.692 m forward. The 160 measured touchdowns followed a lateral sequence. The scored window opened with left fore, right hind, right fore, left hind, and the four beats repeated in that order. All four feet unloaded and cleared the ground on every cycle. The planned duty fraction was 0.76. Actual stance occupied about 0.80 of each stride, and 3.22% of measured limb-motor commands reached 99.9% of their allowed input. The free body swayed with each stance change. At least three feet bore load on every steady 100 Hz sample, trunk height varied by 4.81 mm, peak tilt was 0.20°, and the center of mass projected inside the instantaneous contact hull 98.3% of the time (minimum margin −10.0 mm). [Measured trajectory and footfalls](../../environments/triceratops_horridus/anatomical/reference/review_trials.json)
 
 | Steady interval | Left fore | Right fore | Left hind | Right hind |
 | --- | ---: | ---: | ---: | ---: |
@@ -122,17 +122,17 @@ A single uninterrupted episode began with 3.0 s of passive stance, 0.8 s of actu
 | Median peak pad clearance in swing (mm) | 38.7 | 38.7 | 33.1 | 33.1 |
 | Minimum peak pad clearance across 40 swings (mm) | 38.7 | 38.7 | 33.1 | 33.1 |
 
-A foot counts as loaded above 1% body weight (582 N summed over its three pads). A complete swing must clear the floor by more than 5 mm before the foot reloads. The replay indicators are measured pad loads at 100 Hz. Load-weighted tangential slip at the contact points averaged 14.2 mm/s, and the lowest pad penetrated the compliant plane by 4.15 mm. At all 52,300 physics substeps, measured non-pad floor load was zero, including from trunk and tail. The minimum measured floor gaps at 100 Hz were 1.192 m under the ribcage collision shape and 1.170 m under the three caudal collision shapes. [Contact-force and slip definitions](../../examples/shared/ground_contacts.py) · [Swing detection](../../examples/shared/footfalls.py)
+A foot counts as loaded above 1% body weight (582 N summed over its three pads). A complete swing must clear the floor by more than 5 mm before the foot reloads. The replay indicators are measured pad loads at 100 Hz. Load-weighted tangential slip at the contact points averaged 14.2 mm/s, and the lowest pad penetrated the compliant plane by 4.15 mm. At all 52,300 physics substeps, measured non-pad floor load was zero, including from trunk and tail. The minimum measured floor gaps at 100 Hz were 1.192 m under the ribcage collision shape and 1.170 m under the three caudal collision shapes. [Contact-force and slip definitions](../../environments/shared/motion/ground_contacts.py) · [Swing detection](../../environments/shared/motion/footfalls.py)
 
-**Visible feet at startup.** The original third right hind hoof projected 15.82 mm below the plane at 4.83 s while its rigid shell carried no contact load. The old metapodial shells also passed below the floor by up to 9.92 mm. We compared every visible group-2 foot geom and all vertices of each revised limb skin at the same 2,300 physical poses, including the terminal rings above the toes. Moving the visible digits back over the supporting pads and joining the lower limb surface reduced the worst projection to 1.48 mm, at the right fore plantar surface. The third right hind hoof now reaches −1.07 mm at the same 4.83 s frame. This is within the soft-contact compression seen at the physical sole. [Per-foot minimum, surface name and timestamp](../../examples/triceratops_horridus/review_trials.json)
+**Visible feet at startup.** The original third right hind hoof projected 15.82 mm below the plane at 4.83 s while its rigid shell carried no contact load. The old metapodial shells also passed below the floor by up to 9.92 mm. We compared every visible group-2 foot geom and all vertices of each revised limb skin at the same 2,300 physical poses, including the terminal rings above the toes. Moving the visible digits back over the supporting pads and joining the lower limb surface reduced the worst projection to 1.48 mm, at the right fore plantar surface. The third right hind hoof now reaches −1.07 mm at the same 4.83 s frame. This is within the soft-contact compression seen at the physical sole. [Per-foot minimum, surface name and timestamp](../../environments/triceratops_horridus/anatomical/reference/review_trials.json)
 
 The articulated hand and ceratopsid trackways constrain realistic placement of the forefeet and hindfeet. They do not give a unique cadence, support fraction, footfall timing, slip rate or tail motion for *T. horridus*. The successful walk demonstrates one mechanically possible coordination under the assigned masses, springs, friction and active torques. [Fujiwara (2009), forefoot posture](https://doi.org/10.1671/039.029.0406) · [Paul and Christiansen (2000), trackway comparison](https://gspauldino.com/Forelimb.pdf)
 
 ### Speed and steering
 
-The adult viewer exposes one pace. Its 0.65 m planned stride and 2.4 s period imply 0.271 m/s. The achieved 0.259 m/s is 96% of that value. Zero motor torque was the separate stand control. These historical trials used the scripted adult controller. The [adult Gymnasium training task](../../configs/triceratops_horridus/anatomical/locomote.toml) now exposes separate speed and heading commands for policy learning. [Adult viewer and walk parameters](../../examples/triceratops_horridus/reference_walk.py) · [Adult course definitions](../../examples/triceratops_horridus/courses.py)
+The adult viewer exposes one pace. Its 0.65 m planned stride and 2.4 s period imply 0.271 m/s. The achieved 0.259 m/s is 96% of that value. Zero motor torque was the separate stand control. These historical trials used the scripted adult controller. The [adult Gymnasium training task](../../configs/triceratops_horridus/anatomical/locomote.toml) now exposes separate speed and heading commands for policy learning. [Adult viewer and walk parameters](../../environments/triceratops_horridus/anatomical/reference/reference_walk.py) · [Adult course definitions](../../environments/triceratops_horridus/anatomical/reference/courses.py)
 
-We ran the two configured 5 m radius turns separately, each with 5.6 s straight entry, 31.2 s of curvature command and 9.6 s along the exit tangent. The paired straight-control run used the same trials with commanded curvature held at zero. The passes below measure this scripted controller at its fixed pace. [Turn procedure and acceptance bounds](../../examples/triceratops_horridus/check_turns.py) · [Full measurements](../../examples/triceratops_horridus/review_trials.json)
+We ran the two configured 5 m radius turns separately, each with 5.6 s straight entry, 31.2 s of curvature command and 9.6 s along the exit tangent. The paired straight-control run used the same trials with commanded curvature held at zero. The passes below measure this scripted controller at its fixed pace. [Turn procedure and acceptance bounds](../../environments/triceratops_horridus/anatomical/reference/check_turns.py) · [Full measurements](../../environments/triceratops_horridus/anatomical/reference/review_trials.json)
 
 | Measure | Left turn | Right turn |
 | --- | ---: | ---: |
@@ -144,21 +144,21 @@ We ran the two configured 5 m radius turns separately, each with 5.6 s straight 
 | Mean inside / outside stride (m) | 0.558 / 0.699 | 0.561 / 0.694 |
 | Forward exit displacement (m) | 2.477 | 2.515 |
 
-Both turn trials completed 13 swings per limb in the bend, with mean pad slip of 18.9 mm/s and zero non-pad floor load at the recorded samples. With the turn command suppressed the body changed heading by only +1.30° in either nominal turn trial. Separately, the terrain-aware script uses the known course height map when placing its feet. All ten courses passed their declared checks, including ±5° and ±8° grades, ±3° and ±5° banks, and both orientations of the seven-mound course. Forward speed ranged from 0.235 to 0.275 m/s. These results assume the script can sample terrain height in advance. [Terrain controller](../../examples/triceratops_horridus/terrain_walk.py) · [Terrain checks](../../examples/triceratops_horridus/check_terrain.py)
+Both turn trials completed 13 swings per limb in the bend, with mean pad slip of 18.9 mm/s and zero non-pad floor load at the recorded samples. With the turn command suppressed the body changed heading by only +1.30° in either nominal turn trial. Separately, the terrain-aware script uses the known course height map when placing its feet. All ten courses passed their declared checks, including ±5° and ±8° grades, ±3° and ±5° banks, and both orientations of the seven-mound course. Forward speed ranged from 0.235 to 0.275 m/s. These results assume the script can sample terrain height in advance. [Terrain controller](../../environments/triceratops_horridus/anatomical/reference/terrain_walk.py) · [Terrain checks](../../environments/triceratops_horridus/anatomical/reference/check_terrain.py)
 
 ### Reproducing the trials
 
 From the repository root with MuJoCo 3.10.0 installed, the first command records the 23.0 s replay. The second runs the longer level trial. Each module prints JSON.
 
 ```bash
-python -m examples.triceratops_horridus.check_anatomy --hold 3 --cycles 6 --trace /tmp/tric-replay.npz
-python -m examples.triceratops_horridus.check_anatomy --hold 3 --cycles 40
+python -m environments.triceratops_horridus.anatomical.reference.check_anatomy --hold 3 --cycles 6 --trace /tmp/tric-replay.npz
+python -m environments.triceratops_horridus.anatomical.reference.check_anatomy --hold 3 --cycles 40
 git show d847cc7db17234e500332bc185d0a16b8f9de603:examples/triceratops_horridus/anatomical.xml > /tmp/tric-before.xml
-python -m examples.triceratops_horridus.check_anatomy --model /tmp/tric-before.xml --hold 3 --cycles 6 --trace /tmp/tric-before.npz
-python -m examples.triceratops_horridus.check_recovery
-python -m examples.triceratops_horridus.check_turns
-python -m examples.triceratops_horridus.check_turns --baseline
-python -m examples.triceratops_horridus.check_terrain
-python -m examples.triceratops_horridus.check_terrain --course uphill_8deg --course downhill_8deg --course cross_left_5deg --course cross_right_5deg
+python -m environments.triceratops_horridus.anatomical.reference.check_anatomy --model /tmp/tric-before.xml --hold 3 --cycles 6 --trace /tmp/tric-before.npz
+python -m environments.triceratops_horridus.anatomical.reference.check_recovery
+python -m environments.triceratops_horridus.anatomical.reference.check_turns
+python -m environments.triceratops_horridus.anatomical.reference.check_turns --baseline
+python -m environments.triceratops_horridus.anatomical.reference.check_terrain
+python -m environments.triceratops_horridus.anatomical.reference.check_terrain --course uphill_8deg --course downhill_8deg --course cross_left_5deg --course cross_right_5deg
 python -m pytest environments/shared/tests/test_triceratops_reference.py
 ```

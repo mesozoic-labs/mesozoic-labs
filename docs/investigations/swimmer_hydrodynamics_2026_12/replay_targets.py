@@ -8,11 +8,11 @@ import mujoco
 import numpy as np
 
 from docs.investigations.swimmer_hydrodynamics_2026_12 import recheck
-from examples.nanaimoteuthis_haggarti.motion import MotionTrace, save_trace
-from examples.nanaimoteuthis_haggarti.motion_metrics import motion_timing
-from examples.nanaimoteuthis_haggarti.motion_plot import plot_motion
-from examples.nanaimoteuthis_haggarti.physics import load_swimmer
-from examples.shared.hydrodynamics import AddedMass
+from environments.nanaimoteuthis_haggarti.anatomical.motion import MotionTrace, save_trace
+from environments.nanaimoteuthis_haggarti.anatomical.motion_metrics import motion_timing
+from environments.nanaimoteuthis_haggarti.anatomical.motion_plot import plot_motion
+from environments.nanaimoteuthis_haggarti.anatomical.physics import load_swimmer
+from environments.shared.motion.hydrodynamics import AddedMass
 
 
 def _recorded_targets(source, dt):
@@ -52,7 +52,7 @@ def _recorded_targets(source, dt):
     if "target_timing" not in source:
         # In the original study the last target was held for the whole decision.
         return np.broadcast_to(targets[:, None, :], (count, nsub, 4)), max_steps
-    from examples.nanaimoteuthis_haggarti.hold import fin_targets
+    from environments.nanaimoteuthis_haggarti.anatomical.hold import fin_targets
 
     original = round(source["decision_s"] / source["timestep_s"])
     for i, recorded in enumerate(targets):

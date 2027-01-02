@@ -149,7 +149,7 @@ def _verify(run, config, budget):
             raise ValueError("Incomplete swimmer training or mismatched final policy")
         # PPO finishes the last rollout. Exclude steps already present in an external policy.
         trained = budget + progress["total_decisions"] - progress["target_decisions"]
-    print(f"Experimental swimmer screen complete · {screen['total_decisions']:,} total decisions", flush=True)
+    print(f"Swimmer screen complete · {screen['total_decisions']:,} total decisions", flush=True)
     return trained
 
 

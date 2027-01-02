@@ -33,9 +33,9 @@ from concurrent.futures import ProcessPoolExecutor
 from contextlib import contextmanager
 
 from docs.investigations.swimmer_hydrodynamics_2026_12 import recheck
-from examples.nanaimoteuthis_haggarti.physics import MODEL_PATH
-from examples.nanaimoteuthis_haggarti.validate import run_validation
-from examples.shared.hydrodynamics import AddedMass
+from environments.nanaimoteuthis_haggarti.anatomical.physics import MODEL_PATH
+from environments.nanaimoteuthis_haggarti.anatomical.validate import run_validation
+from environments.shared.motion.hydrodynamics import AddedMass
 
 SEEDS = (9004, 8006)
 EPSILONS = (0.0, 1e-15, -1e-15, 3e-15, 1e-14, -1e-14)

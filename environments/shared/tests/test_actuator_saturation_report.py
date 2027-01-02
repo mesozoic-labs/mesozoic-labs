@@ -20,14 +20,14 @@ import pytest
 from environments.shared.actuator_bounds import env_leg_phases, gait_commands, leg_phases
 from environments.shared.paths import ENVIRONMENTS_ROOT, REPOSITORY_ROOT
 from environments.shared.scripts import actuator_saturation_report as report
-from environments.shared.species_names import model_ids
+from environments.shared.species_names import curriculum_model_ids
 from environments.shared.species_registry import env_class
 
 ROW = re.compile(r"^(\S+)\s+(servo|motor)\s")
 
 
 def test_the_default_panel_is_every_manifest_model():
-    assert report.DEFAULT_MODEL_IDS == model_ids()
+    assert report.DEFAULT_MODEL_IDS == curriculum_model_ids()
     assert len(report.DEFAULT_MODEL_IDS) == 9
 
 
@@ -35,8 +35,8 @@ def test_the_report_prints_a_row_per_actuator_for_every_model(capsys):
     report.main(["--seconds", "0.05"])
     out = capsys.readouterr().out
     sections = out.strip().split("\n\n")
-    assert len(sections) == len(model_ids())
-    for model_id, section in zip(model_ids(), sections):
+    assert len(sections) == len(curriculum_model_ids())
+    for model_id, section in zip(curriculum_model_ids(), sections):
         lines = section.splitlines()
         assert lines[0].startswith(f"{model_id} actuator saturation over 0.05 s")
         model = mujoco.MjModel.from_xml_path(str(model_id.asset_path(ENVIRONMENTS_ROOT)))
@@ -47,14 +47,14 @@ def test_the_report_prints_a_row_per_actuator_for_every_model(capsys):
 
 
 def test_the_duration_is_in_seconds_whatever_the_timestep():
-    robot = next(m for m in model_ids() if m.species == "triceratops_horridus" and m.embodiment == "robot")
+    robot = next(m for m in curriculum_model_ids() if m.species == "triceratops_horridus" and m.embodiment == "robot")
     result = report.measure(robot, seconds=0.02)
     assert result.model.opt.timestep == pytest.approx(0.001)
     assert result.steps == 20
 
 
 def test_torque_motor_and_randomization_notes(capsys):
-    tri = [m for m in model_ids() if m.species == "triceratops_horridus"]
+    tri = [m for m in curriculum_model_ids() if m.species == "triceratops_horridus"]
     for model_id in tri:
         report.report(model_id, seconds=0.01)
     out = capsys.readouterr().out
@@ -63,7 +63,7 @@ def test_torque_motor_and_randomization_notes(capsys):
     assert "randomize_actuator_kp_scale = [0.9, 1.1]" in out
 
 
-@pytest.mark.parametrize("model_id", model_ids(), ids=str)
+@pytest.mark.parametrize("model_id", curriculum_model_ids(), ids=str)
 def test_every_leg_actuator_is_phased_from_the_morphology(model_id):
     env = env_class(model_id)()
     try:

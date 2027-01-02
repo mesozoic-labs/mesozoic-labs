@@ -28,7 +28,7 @@ from typing import Any
 from environments.shared import species_registry
 from environments.shared.model_id import ModelId
 from environments.shared.observation_noise import OBSERVATION_NOISE_ENV_KEYS
-from environments.shared.species_names import model_ids
+from environments.shared.species_names import curriculum_model_ids
 
 #: The carve-out an opted-in class declares in ``OPT_IN_TASK_KWARGS``.
 OBSERVATION_NOISE_CARVE_OUT = ("observation_noise_std", None, OBSERVATION_NOISE_ENV_KEYS)
@@ -84,5 +84,5 @@ NOISY_ENV_CLASSES: dict[ModelId, Any] = {
         if _takes_the_keys(species_registry.env_class(model_id))
         else with_observation_noise(species_registry.env_class(model_id))
     )
-    for model_id in model_ids()
+    for model_id in curriculum_model_ids()
 }

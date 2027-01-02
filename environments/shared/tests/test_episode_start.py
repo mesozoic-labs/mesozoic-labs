@@ -32,7 +32,7 @@ from environments.shared.episode_start import (
 )
 from environments.shared.model_id import ModelId
 from environments.shared.paths import REPOSITORY_ROOT
-from environments.shared.species_names import model_ids
+from environments.shared.species_names import curriculum_model_ids
 
 from .actuation_delay_helpers import DelayedCompsognathusLongipesRobotEnv
 
@@ -49,7 +49,7 @@ def _same(a: np.random.Generator, b: np.random.Generator) -> bool:
 
 
 # ---------------------------------------------------------------------------------------------------- the hook
-@pytest.mark.parametrize("model_id", model_ids(), ids=str)
+@pytest.mark.parametrize("model_id", curriculum_model_ids(), ids=str)
 def test_every_model_resets_through_the_hook(model_id):
     """The hook sits right after BaseDinoEnv in every model's MRO, canonical and behavior env alike, and no species
     overrides reset: the policy layer's hashed home_reset is still BaseDinoEnv.reset (or the behavior mixin's)."""
@@ -136,7 +136,7 @@ def _snapshot(env) -> dict[str, object]:
     return {name: (id(value), pickle.dumps(value)) for name, value in vars(env).items()}
 
 
-@pytest.mark.parametrize("model_id", model_ids(), ids=str)
+@pytest.mark.parametrize("model_id", curriculum_model_ids(), ids=str)
 def test_with_every_feature_off_the_hook_reads_and_writes_nothing(model_id, monkeypatch):
     def refuse(self, seed):
         raise AssertionError("a feature that is off began an episode")

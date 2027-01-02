@@ -25,7 +25,7 @@ from typing import Any
 from environments.shared import species_registry
 from environments.shared.episode_physics import EPISODE_PHYSICS_ENV_KEYS
 from environments.shared.model_id import ModelId
-from environments.shared.species_names import model_ids
+from environments.shared.species_names import curriculum_model_ids
 
 #: The carve-outs an opted-in class declares in ``OPT_IN_TASK_KWARGS``: each key alone, at off value ``None``.
 EPISODE_PHYSICS_CARVE_OUTS = tuple((name, None, (name,)) for name in EPISODE_PHYSICS_ENV_KEYS)
@@ -75,5 +75,5 @@ RANDOMIZED_ENV_CLASSES: dict[ModelId, Any] = {
         if _takes_the_keys(species_registry.env_class(model_id))
         else with_episode_physics(species_registry.env_class(model_id))
     )
-    for model_id in model_ids()
+    for model_id in curriculum_model_ids()
 }

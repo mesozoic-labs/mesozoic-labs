@@ -39,7 +39,9 @@ def main(argv=None):
     parser.add_argument("--watch", action="store_true", help="Recheck pending slots hourly in this terminal")
     group = parser.add_argument_group("notebook options")
     group.add_argument("--campaign", help="Unique name for these independent seeds (default sb3)")
-    group.add_argument("--species", nargs="+", help="Binomial IDs or all for the nine anatomical species")
+    group.add_argument(
+        "--species", nargs="+", help="Binomial IDs or all for models supporting the requested behavior (default hold)"
+    )
     group.add_argument("--seeds", nargs="+", type=int)
     group.add_argument("--behavior")
     group.add_argument("--embodiment")

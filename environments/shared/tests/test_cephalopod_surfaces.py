@@ -1,12 +1,11 @@
 """Check the visible MuJoCo surfaces in the same scene data the viewer uses."""
 
-from pathlib import Path
-
 import mujoco
 import numpy as np
 import pytest
 
-EXAMPLES = Path(__file__).resolve().parents[3] / "examples"
+from environments.shared.model_id import ModelId
+from environments.shared.paths import ENVIRONMENTS_ROOT
 
 
 @pytest.mark.parametrize(
@@ -17,7 +16,7 @@ EXAMPLES = Path(__file__).resolve().parents[3] / "examples"
     ],
 )
 def test_articulated_skin_is_finite_and_follows_the_driven_limb(species, joint, skin):
-    model = mujoco.MjModel.from_xml_path(str(EXAMPLES / species / "model.xml"))
+    model = mujoco.MjModel.from_xml_path(str(ModelId(species, "anatomical").asset_path(ENVIRONMENTS_ROOT)))
     data = mujoco.MjData(model)
     scene = mujoco.MjvScene(model, maxgeom=1000)
     options, camera = mujoco.MjvOption(), mujoco.MjvCamera()

@@ -14,14 +14,14 @@ from environments.shared.reporting.robustness import _check_pairs
 from environments.shared.reporting.robustness_physics import configure_physics, joint_zero_offsets, physics_draw
 from environments.shared.reporting.robustness_rollout import roll_condition
 from environments.shared.reporting.robustness_suite import plan_panel, suite_for
-from environments.shared.species_names import model_ids
+from environments.shared.species_names import curriculum_model_ids
 from environments.shared.species_registry import env_class
 
 TRIKE = ModelId("triceratops_horridus", "robot")
 COMPY = ModelId("compsognathus_longipes", "robot")
 
 
-@pytest.mark.parametrize("model", model_ids(), ids=str)
+@pytest.mark.parametrize("model", curriculum_model_ids(), ids=str)
 def test_all_land_interventions_preserve_paired_resets_and_restore_the_plant(model):
     suite = suite_for(model)
     kwargs = load_stage_config(model, suite.stage)["env_kwargs"]

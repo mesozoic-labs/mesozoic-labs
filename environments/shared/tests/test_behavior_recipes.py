@@ -10,13 +10,13 @@ import pytest
 
 from environments.shared.direction_commands import DirectionCommandConfig
 from environments.shared.model_id import ModelId
-from environments.shared.species_names import model_entry, model_ids
+from environments.shared.species_names import curriculum_model_ids, model_entry
 from environments.shared.stage_manifest import load_stage_manifest
 from environments.shared.terrain import TerrainConfig, generate_terrain
 from environments.shared.terrain_sampling import TERRAIN_FAMILIES, TerrainSamplerConfig, select_terrain_family
 
 ROOT = Path(__file__).resolve().parents[3]
-MODEL_IDS = model_ids(backend="stable-baselines3")
+MODEL_IDS = curriculum_model_ids()
 TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
 BEHAVIORS = (
     "difficult_terrain",

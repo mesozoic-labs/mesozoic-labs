@@ -14,12 +14,12 @@ import numpy as np
 
 from environments.shared.hold_timing import SWIM_OPERATING_S, SWIM_TIMESTEPS_MS
 from environments.shared.swimmer_config import EVAL_SEEDS, FIN, SPECIES
-from examples.keuppia_levante.validate_jet import NormalizedLift, single_nozzle
-from examples.nanaimoteuthis_haggarti.evaluate_hold import evaluate_pair
-from examples.nanaimoteuthis_haggarti.hold import FinHoldEnv
-from examples.nanaimoteuthis_haggarti.motion_metrics import summarize_motion
-from examples.shared.swim_report import _episode
-from examples.shared.train_marine import PPO_KWARGS, Task
+from environments.keuppia_levante.anatomical.validate_jet import NormalizedLift, single_nozzle
+from environments.nanaimoteuthis_haggarti.anatomical.evaluate_hold import evaluate_pair
+from environments.nanaimoteuthis_haggarti.anatomical.hold import FinHoldEnv
+from environments.nanaimoteuthis_haggarti.anatomical.motion_metrics import summarize_motion
+from environments.shared.motion.swim_report import _episode
+from environments.shared.motion.train_marine import PPO_KWARGS, Task
 
 VARIANTS = {"normalized": SPECIES[1], "nozzle": SPECIES[1], "native": SPECIES[1], "phase": FIN, "held": FIN}
 SEEDS = (101, 102, 103)

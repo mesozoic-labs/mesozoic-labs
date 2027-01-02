@@ -32,7 +32,7 @@ from pathlib import Path
 import pytest
 
 from environments.shared.model_id import ModelId
-from environments.shared.species_names import model_ids
+from environments.shared.species_names import curriculum_model_ids
 from environments.shared.stage_manifest import StageManifestError, load_stage_manifest
 from notebook_support.sb3.session import TrainingConfig, TrainingSession
 
@@ -70,7 +70,7 @@ PREFLIGHT_CELL_MARKER = '# SB3 archive load preflight (KNOWN_ISSUES "Training / 
 DISCONNECT_KNOBS = (("in_colab", "IN_COLAB"), ("auto", "AUTO_DISCONNECT"), ("flush_drive", "RUNS_ON_DRIVE"))
 
 #: Every model (each has a committed stage manifest; the notebook's SPECIES and EMBODIMENT menus).
-MODELS_WITH_MANIFESTS = model_ids()
+MODELS_WITH_MANIFESTS = curriculum_model_ids()
 
 
 def _code_cells() -> list[str]:

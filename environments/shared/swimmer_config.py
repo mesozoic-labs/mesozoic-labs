@@ -1,13 +1,14 @@
-"""Shared swimming settings, usable before Colab fetches the example assets."""
+"""Shared swimming settings, usable before Colab fetches the model assets."""
 
 import tomllib
 from pathlib import Path
 
 from environments.shared.hold_timing import HOLD_CONTROL_HZ
 from environments.shared.mechanical_work import validate_work_weight
+from environments.shared.model_id import ModelId
 from environments.shared.paths import REPOSITORY_ROOT
 
-_CONFIG = REPOSITORY_ROOT / "configs" / "swimmer_training.toml"
+_CONFIGS = REPOSITORY_ROOT / "configs"
 FIN = "nanaimoteuthis_haggarti"
 SPECIES = (FIN, "keuppia_levante")
 BEHAVIORS = ("hold", "locomote", "follow_direction", "recover")
@@ -19,25 +20,33 @@ EVAL_WORKERS = 2
 RECORD_FORCES = True
 
 
+def _config_path(species: str) -> Path:
+    if species not in SPECIES:
+        raise ValueError(f"Unknown swimmer: {species}")
+    return ModelId(species, "anatomical").path(_CONFIGS) / "swim.toml"
+
+
 def mechanical_work_weight(species: str, behavior: str) -> float:
     """The selected training task alone may opt in, independently of the Hold budget."""
-    with _CONFIG.open("rb") as source:
-        table = tomllib.load(source).get(species, {}).get(behavior, {})
+    path = _config_path(species)
+    with path.open("rb") as source:
+        table = tomllib.load(source).get(behavior, {})
     if not isinstance(table, dict):
-        raise ValueError(f"Expected a table for {species}.{behavior} in {_CONFIG}")
+        raise ValueError(f"Expected a table for {species}.{behavior} in {path}")
     return validate_work_weight(table.get("mechanical_work_weight", 0.0))
 
 
 def hold_timesteps(species: str) -> int:
     """Read the full Hold budget, rejecting missing or invalid settings before training."""
-    with _CONFIG.open("rb") as source:
+    path = _config_path(species)
+    with path.open("rb") as source:
         config = tomllib.load(source)
     try:
-        budget = config[species]["hold"]["timesteps"]
+        budget = config["hold"]["timesteps"]
     except (KeyError, TypeError) as exc:
-        raise ValueError(f"Missing {species}.hold.timesteps in {_CONFIG}") from exc
+        raise ValueError(f"Missing {species}.hold.timesteps in {path}") from exc
     if type(budget) is not int or budget <= 0:
-        raise ValueError(f"Expected a positive integer for {species}.hold.timesteps in {_CONFIG}")
+        raise ValueError(f"Expected a positive integer for {species}.hold.timesteps in {path}")
     return budget
 
 

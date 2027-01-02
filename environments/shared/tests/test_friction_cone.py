@@ -21,7 +21,7 @@ import pytest
 
 from environments.shared.model_id import ModelId
 from environments.shared.plant_contract.versions import _species_entries
-from environments.shared.species_names import model_ids
+from environments.shared.species_names import curriculum_model_ids
 from environments.shared.species_registry import get_species_config
 
 VELOCIRAPTOR_MONGOLIENSIS = ModelId("velociraptor_mongoliensis", "anatomical")
@@ -33,7 +33,7 @@ REGISTERED_MODELS = sorted(_species_entries())
 
 def test_the_guard_reads_every_registered_model():
     """The registry the guard walks is the species manifest's, so a new model is guarded from its first commit."""
-    assert set(model_ids()) <= set(REGISTERED_MODELS)
+    assert set(curriculum_model_ids()) <= set(REGISTERED_MODELS)
 
 
 @pytest.mark.parametrize("model_id", REGISTERED_MODELS, ids=lambda m: f"{m.species}-{m.embodiment}")

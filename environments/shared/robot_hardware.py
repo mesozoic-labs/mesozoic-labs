@@ -425,10 +425,10 @@ def current_hardware(model_id: ModelId) -> HardwareProfile | None:
 
 def hardware_for_env(env: Any) -> HardwareProfile | None:
     """Convenience for standalone probes without a recorder or model identifier."""
-    from .species_names import model_entry, model_ids
+    from .species_names import curriculum_model_ids, model_entry
 
     cls = type(getattr(env, "unwrapped", env))
-    for model_id in model_ids():
+    for model_id in curriculum_model_ids():
         if (
             model_id.embodiment == "robot"
             and model_entry(model_id)["env_entrypoint"] == f"{cls.__module__}:{cls.__name__}"

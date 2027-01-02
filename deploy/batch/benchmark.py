@@ -6,7 +6,7 @@ import math
 import re
 from pathlib import Path
 
-from environments.shared.species_names import species_ids
+from environments.shared.species_names import curriculum_species_ids
 
 from .recipe import pack_runs
 
@@ -94,7 +94,7 @@ def compare(data):
     singles, packed = data["singles"], data["packed"]
     if len(singles) != 2:
         raise ValueError("Expected two separate single-seed measurements")
-    if packed["species"] not in species_ids() or type(packed["budget"]) is not int or packed["budget"] <= 0:
+    if packed["species"] not in curriculum_species_ids() or type(packed["budget"]) is not int or packed["budget"] <= 0:
         raise ValueError("Expected a land species and positive budget")
     if any((v["species"], v["budget"]) != (packed["species"], packed["budget"]) for v in singles):
         raise ValueError("Use the same land species and budget for both arms")

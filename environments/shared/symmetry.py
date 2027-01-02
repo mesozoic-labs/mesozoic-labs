@@ -1390,9 +1390,9 @@ def write_mirror_map(model_id: ModelId, configs_root: Path = CONFIGS_ROOT) -> Pa
 
 def committed_mirror_maps(configs_root: Path = CONFIGS_ROOT) -> list[ModelId]:
     """The manifest models that have a committed map file."""
-    from .species_names import model_ids
+    from .species_names import curriculum_model_ids
 
-    return [model_id for model_id in model_ids() if mirror_map_path(model_id, configs_root).is_file()]
+    return [model_id for model_id in curriculum_model_ids() if mirror_map_path(model_id, configs_root).is_file()]
 
 
 def stale_mirror_maps(configs_root: Path = CONFIGS_ROOT) -> list[str]:

@@ -5,14 +5,14 @@
 new Velociraptor run under the T. rex run's id. The storage step now:
 
 * refuses, before anything is written, an explicit ``RUN_ID`` that names no run of this model in its trees for
-  ``ALGORITHM`` but a run of another manifest model in that model's trees for ``ALGORITHM`` under ``LOG_BASE``, naming
+  ``ALGORITHM`` but a run of another curriculum model in that model's trees for ``ALGORITHM`` under ``LOG_BASE``, naming
   every run of the id (either algorithm) and the knobs that reach it;
 * refuses a new explicit ``RUN_ID`` with characters other than letters, digits, ``_`` and ``-``, naming any run of the
   id under the other algorithm and an id of allowed characters, while a run directory the selected tree already holds
   is re-entered whatever its characters (Drive has a run named ``stance screen LTSB s52``), with a note;
 * prints a banner for every explicit ``RUN_ID`` that names the model display name, its species and embodiment, the
   algorithm, the run tree, whether the run is new or re-entered, and every other run of the id under ``LOG_BASE``, of
-  any manifest model and either algorithm (so re-entering the 2026-10-27 Velociraptor run says the T. rex run has its
+  any curriculum model and either algorithm (so re-entering the 2026-10-27 Velociraptor run says the T. rex run has its
   id). A run of the id under the other algorithm alone is named, not refused.
 
 These tests run Curriculum.open_run with a real session and record its provenance initialization.
@@ -31,7 +31,7 @@ from typing import Any
 import pytest
 
 from environments.shared.model_id import ModelId
-from environments.shared.species_names import model_display_name, model_ids
+from environments.shared.species_names import curriculum_model_ids, model_display_name
 
 from .notebook_cells import REPO_ROOT, cell_sources
 from .sb3_sources import step_source
@@ -152,11 +152,11 @@ class TestARunIdOfAnotherModel:
         assert namespace["RUN_DIR"] == tyrannosaurus_rex_run and provenance_calls[-1][0] == tyrannosaurus_rex_run
         assert _written(tmp_path) == [f"tyrannosaurus_rex/anatomical/ppo/{TYRANNOSAURUS_REX_RUN_ID}"]
 
-    @pytest.mark.parametrize("session", model_ids(), ids=str)
+    @pytest.mark.parametrize("session", curriculum_model_ids(), ids=str)
     def test_every_model_refuses_the_run_id_of_every_other_model(self, tmp_path, monkeypatch, session):
-        """Every manifest model, anatomical or robot, refuses an id that only another model's run holds, whether the
+        """Every curriculum model, anatomical or robot, refuses an id that only another model's run holds, whether the
         two share a species (the Compsognathus pair) or not."""
-        for other in model_ids():
+        for other in curriculum_model_ids():
             if other == session:
                 continue
             base = tmp_path / f"{other.species}-{other.embodiment}"

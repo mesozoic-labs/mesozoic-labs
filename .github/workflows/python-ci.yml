@@ -14,7 +14,6 @@ on:
       - "CONTRIBUTING.md"
       - "results/README.md"
       - "environments/**"
-      - "examples/**"
       - "tools/**"
       - "configs/**"
       # The species catalog and the stage videos and posters its manifest names.
@@ -100,13 +99,13 @@ jobs:
         run: pip install "ruff==0.17.7" "mypy==2.4.1" gymnasium numpy packaging -c constraints.txt
 
       - name: Ruff lint
-        run: ruff check environments/ examples/ tools/ notebook_support/ notebooks/ .github/scripts/ conftest.py
+        run: ruff check environments/ tools/ notebook_support/ notebooks/ .github/scripts/ conftest.py
 
       - name: Ruff format check
-        run: ruff format --check environments/ examples/ tools/ notebook_support/ notebooks/ .github/scripts/ conftest.py
+        run: ruff format --check environments/ tools/ notebook_support/ notebooks/ .github/scripts/ conftest.py
 
       - name: mypy
-        run: mypy environments/ examples/ tools/ notebook_support/ .github/scripts/ conftest.py --ignore-missing-imports
+        run: mypy environments/ tools/ notebook_support/ .github/scripts/ conftest.py --ignore-missing-imports
 
       - name: Validate notebooks (parse every code cell)
         # notebooks/** triggers this workflow but nothing parsed them: a
@@ -222,10 +221,10 @@ jobs:
         run: |
           import environments
           from environments.shared.plant_contract import current_plant_identity
-          from environments.shared.species_names import model_ids
+          from environments.shared.species_names import curriculum_model_ids
 
-          assert model_ids(), "the manifest names no model"
-          for model_id in model_ids():
+          assert curriculum_model_ids(), "the manifest names no model"
+          for model_id in curriculum_model_ids():
               assert current_plant_identity(model_id).model_id == model_id, model_id
               print("plant identity ok:", model_id)
 
@@ -285,10 +284,10 @@ jobs:
               raise AssertionError(f"{name} is still installed")
           import mediapy, stable_baselines3, tensorboard
           from environments.shared.plant_contract import current_plant_identity
-          from environments.shared.species_names import model_ids
+          from environments.shared.species_names import curriculum_model_ids
 
-          assert model_ids(), "the manifest names no model"
-          for model_id in model_ids():
+          assert curriculum_model_ids(), "the manifest names no model"
+          for model_id in curriculum_model_ids():
               assert current_plant_identity(model_id).model_id == model_id, model_id
               print("plant identity ok:", model_id)
           PY
@@ -418,7 +417,7 @@ jobs:
         if: matrix.suite == 'integration'
         run: |
           python -m pip install "mypy==2.4.1"
-          mypy environments/ examples/ tools/ notebook_support/ .github/scripts/ conftest.py --ignore-missing-imports
+          mypy environments/ tools/ notebook_support/ .github/scripts/ conftest.py --ignore-missing-imports
 
       # Run all species and notebook parameters on the nightly schedule,
       # manual dispatch and full-ci label. Otherwise keep one representative
@@ -511,6 +510,7 @@ jobs:
             environments/shared/tests/test_heading_free_checkpoints.py \
             environments/shared/tests/test_hub_inference.py \
             environments/shared/tests/test_kinematic_measurements.py \
+            environments/shared/tests/test_single_task_training.py \
             environments/shared/tests/test_marine_training_ppo.py \
             environments/shared/tests/test_mirror_kl_ppo.py \
             environments/shared/tests/test_phase_d_command_plumbing.py \

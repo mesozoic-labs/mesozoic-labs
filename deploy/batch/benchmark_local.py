@@ -9,7 +9,7 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
 from environments.shared.file_io import atomic_write_json
-from environments.shared.species_names import species_ids
+from environments.shared.species_names import curriculum_species_ids
 
 from .recipe import pack_runs
 
@@ -131,7 +131,7 @@ def _measure(folder, species, seeds, worker):
 
 def collect(destination, species, seeds, *, worker=_quick_test):
     """Time the single-seed baselines separately so they do not contend for the same CPU."""
-    if species not in species_ids() or len(seeds) != 2 or any(not 0 <= seed < 2**32 - 1000 for seed in seeds):
+    if species not in curriculum_species_ids() or len(seeds) != 2 or any(not 0 <= seed < 2**32 - 1000 for seed in seeds):
         raise ValueError("Expected one land species and two legal seeds")
     pack_runs("local", seeds)
     destination = destination.resolve()

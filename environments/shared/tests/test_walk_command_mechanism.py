@@ -60,7 +60,7 @@ from environments.shared.direction_commands import (
 )
 from environments.shared.model_id import ModelId
 from environments.shared.paths import REPOSITORY_ROOT
-from environments.shared.species_names import model_ids
+from environments.shared.species_names import curriculum_model_ids
 from environments.shared.stage_manifest import load_stage_manifest
 from environments.shared.task_fingerprint import inert_opt_in_env_kwargs, stage_task_fingerprint
 from environments.shared.tests.stage_toml_helpers import replace_commands_table
@@ -71,7 +71,7 @@ BRACHIOSAURUS_ALTITHORAX = ModelId("brachiosaurus_altithorax", "anatomical")
 DIBOTHROSUCHUS_ELAPHROS = ModelId("dibothrosuchus_elaphros", "anatomical")
 COMPSOGNATHUS_LONGIPES = ModelId("compsognathus_longipes", "anatomical")
 ALLOSAURUS_FRAGILIS = ModelId("allosaurus_fragilis", "anatomical")
-MODEL_IDS = model_ids(backend="stable-baselines3")
+MODEL_IDS = curriculum_model_ids()
 
 #: A walk-like command with stops drawn often enough to find stand seeds fast.
 WALK: dict[str, Any] = dict(

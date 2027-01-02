@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from environments.shared import swimmer_config
+from environments.shared.motion import ppo
 from environments.shared.replay_settings import replay_dashboard, replay_dashboard_enabled
 from notebook_support.sb3 import marine_training, saved_reports
 
@@ -203,8 +204,7 @@ class TrainingSession:
 
     def configure(self, config: TrainingConfig) -> None:
         """Refuse invalid choices before mounting Drive or creating a run."""
-        from environments.shared.model_id import ModelId
-        from environments.shared.run_tree import CERTIFY, RUN_KINDS
+        from environments.shared.run_tree import CERTIFY, RUN_KINDS, SCREEN
         from environments.shared.species_names import model_display_name, require_model_id
 
         self._clear_run()
@@ -255,18 +255,52 @@ class TrainingSession:
                 raise ValueError("TOTAL_TIMESTEPS must be a nonnegative integer or blank.")
             if config.quick_test:
                 raise ValueError("Leave TOTAL_TIMESTEPS blank for RUN_KIND = quick_test or select another run kind.")
-        if marine:
+        self.model_id = require_model_id(config.species, config.embodiment)
+        self.display_name = model_display_name(self.model_id)
+        self.single_task = ppo.recipe_for(self.model_id)
+        if self.single_task is not None:
+            if self.action not in ("train", "preflight") or config.behavior != self.single_task.behavior:
+                raise ValueError(
+                    f"{self.display_name} supports train and preflight with BEHAVIOR = {self.single_task.behavior!r}."
+                )
+            if config.algorithm.lower() != "ppo" or config.critic_phase:
+                raise ValueError(f"{self.display_name} requires PPO with CRITIC_PHASE off.")
+            if type(config.seed) is not int or not 0 <= config.seed < 2**32:
+                raise ValueError("Use a nonnegative 32-bit SEED.")
+            supported = {
+                "species",
+                "embodiment",
+                "behavior",
+                "mode",
+                "seed",
+                "algorithm",
+                "total_timesteps",
+                "use_google_drive",
+                "auto_disconnect",
+                "replay_dashboard",
+                "run_kind",
+            }
+            changed = [
+                f.name.upper()
+                for f in fields(config)
+                if f.name not in supported and getattr(config, f.name) != f.default
+            ]
+            if changed or config.quick_test:
+                raise ValueError(
+                    f"Reset unsupported settings for {self.display_name}: {', '.join(changed) or 'RUN_KIND'}"
+                )
+            self.single_task.budget(config.total_timesteps)
+            config = replace(config, run_kind=SCREEN)
+        elif marine:
             if self.action not in ("train", "resume", "view", "preflight"):
                 raise ValueError(f"{config.species} supports train, resume from CHECKPOINT_PATH, preflight and view.")
             if self.action == "resume" and (not config.checkpoint_path or config.total_timesteps == 0):
                 raise ValueError("For resume, provide a trusted CHECKPOINT_PATH and positive TOTAL_TIMESTEPS.")
             marine_training.validate(replace(config, mode="view" if self.action == "view" else "train"))
-            self.model_id = ModelId(config.species, config.embodiment)
-            self.display_name = f"{config.species.replace('_', ' ').capitalize()} (Anatomical)"
+            config = replace(config, run_kind=SCREEN)
         else:
             from environments.shared.stage_manifest import StageManifestError, load_stage_manifest
 
-            self.model_id = require_model_id(config.species, config.embodiment)
             # Form choices use stage IDs, even when the recipe label differs (e.g. "follow").
             manifest = load_stage_manifest(self.model_id)
             target = manifest.resolve_behavior(config.behavior)
@@ -300,7 +334,6 @@ class TrainingSession:
 
                     validate_curriculum_seeds(config.seed, config.n_envs, (stages[node.reference] for node in chain))
                 self.species_config = get_species_config(self.model_id)
-            self.display_name = model_display_name(self.model_id)
 
         self.config = config
         print(f"{self.display_name} • {config.behavior} • {self.action} • {config.algorithm.upper()}")
@@ -311,7 +344,9 @@ class TrainingSession:
         elif self.action in ("repair", "publish", "manual"):
             print(f"Only the requested {self.action} action will run. Automatic disconnect is off.")
         if self.action in ("train", "resume", "preflight"):
-            if self.species_config is None:
+            if self.single_task:
+                print("PPO screen. The final policy and observation statistics are saved together.")
+            elif self.species_config is None:
                 print("Use CHECKPOINT_PATH to continue a saved policy and EVAL_WORKERS for evaluation.")
             else:
                 print("Use RUN_ID to reopen an attempt and N_ENVS for training.")
@@ -372,7 +407,12 @@ class TrainingSession:
         elif self.action != "view":
             config = self._settings()
             unit = "additional timesteps" if config.checkpoint_path else "timesteps"
-            self.plan = (Stage(config.behavior, None, marine_training.timestep_budget(config), unit, None),)
+            budget = (
+                self.single_task.budget(config.total_timesteps)
+                if self.single_task
+                else marine_training.timestep_budget(config)
+            )
+            self.plan = (Stage(config.behavior, None, budget, unit, None),)
         self._phase = "resolved"
         return self.plan
 
@@ -409,6 +449,10 @@ class TrainingSession:
                     with build_env(self.model_id, recovery.id) as env:
                         push = env.perturbation_manifest()
                         checks["recovery_force_n"] = float(push["force_n"]) if push else 0.0
+            elif self.single_task:
+                with self._selected_env() as env:
+                    env.reset(seed=self._settings().seed)
+                    checks = {"observations": env.observation_space.shape, "actions": env.action_space.shape}
             else:
                 checks = marine_training.preflight(
                     self.repo_root, replace(self._settings(), mode="train"), in_colab=self.in_colab
@@ -434,7 +478,11 @@ class TrainingSession:
 
             return build_env(self.model_id, self._curriculum.target_node.reference)
 
-        from examples.shared.train_marine import Task
+        if self.single_task:
+            from environments.shared.species_registry import env_class
+
+            return env_class(self.model_id)()
+        from environments.shared.motion.train_marine import Task
 
         return Task(config.species, config.behavior).factory()
 
@@ -444,6 +492,14 @@ class TrainingSession:
         if self.action not in ("view", "repair", "publish"):
             if self._curriculum is not None:
                 metrics = self._curriculum.baseline()
+            elif self.single_task:
+                import numpy as np
+
+                seed = self._settings().seed
+                with self._selected_env() as env:
+                    env.reset(seed=seed)
+                    _, reward, _, _, info = env.step(np.zeros(env.action_space.shape, dtype=np.float32))
+                    metrics = {"steps": 1, "reward": float(reward), "seed": seed, **info}
             else:
                 metrics = marine_training.baseline(self._settings())
         self._phase = "baseline"
@@ -502,6 +558,25 @@ class TrainingSession:
                 "metrics": dict(driver.node_results.get(stage.id, {})),
             }
             directory = driver.run_dir
+        elif self.single_task:
+            from environments.shared.file_io import atomic_write_json
+            from environments.shared.run_tree import new_ppo_screen
+
+            if self.in_colab and not config.use_google_drive:
+                self.runtime.vm_disk = True
+            directory = new_ppo_screen(self.model_id, self._log_base)
+            print(f"Run directory: {directory}")
+            ppo.train(self.model_id, self.single_task, directory, stage.budget, config.seed)
+            metrics = ppo.evaluate(self.model_id, directory)
+            atomic_write_json(directory / "evaluation.json", metrics)
+            result = {
+                "decision": "train",
+                "source_run": None,
+                "normalization": str(directory / "observation.pkl"),
+                "checkpoint": str(directory / "policy.zip"),
+                "reused": False,
+                "metrics": metrics,
+            }
         else:
             from environments.shared.file_io import read_json_object
 
@@ -626,12 +701,16 @@ class TrainingSession:
                 return self._curriculum.evaluate_target()
             return self._curriculum.evaluate_target(n_episodes)
         assert self.run_dir is not None
+        if self.single_task:
+            result = ppo.report(self.run_dir, self.model_id, self.single_task)
+            print(result["metrics"])
+            return result
         return saved_reports.display_summary(
             self.run_dir, self.model_id, self._settings().behavior, display_inline=self.display_inline
         )
 
     def plots(self) -> tuple[saved_reports.Media, ...]:
-        if not self._reportable():
+        if not self._reportable() or self.single_task:
             return ()
         if self._curriculum is not None:
             return self._curriculum.plots()
@@ -639,7 +718,7 @@ class TrainingSession:
         return saved_reports.plots(self.run_dir, self.model_id, self._settings().behavior)
 
     def replays(self) -> tuple[saved_reports.Media, ...]:
-        if not self._reportable():
+        if not self._reportable() or self.single_task:
             return ()
         if self._curriculum is not None:
             return self._curriculum.replays()
@@ -658,6 +737,10 @@ class TrainingSession:
         if self._reportable():
             if self._curriculum is not None:
                 self._curriculum.verify_bundle()
+            elif self.single_task:
+                assert self.run_dir is not None
+                ppo.report(self.run_dir, self.model_id, self.single_task)
+                print(f"Verified saved results: {self.run_dir}")
             else:
                 assert self.run_dir is not None
                 saved_reports.validate_report(self.run_dir, self.model_id, self._settings().behavior)

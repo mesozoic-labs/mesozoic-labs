@@ -29,7 +29,11 @@ Legend: `[x]` done | `[-]` in progress | `[ ]` not started
 The [package metadata](../pyproject.toml) gives the current development
 version. The versions in the phase table are roadmap milestones.
 
-All nine registered land models, including the [Triceratops robot](SPECIES_CATALOG.md#triceratops_horridus-robot),
+All 13 models support [PPO training](SB3_TRAINING.md) in Colab, GitHub Actions
+and the terminal. Stegosaurus trains to walk, Quetzalcoatlus to glide, and
+Nanaimoteuthis and Keuppia to hold, recover and swim in open water.
+
+All nine models in the land curriculum, including the [Triceratops robot](SPECIES_CATALOG.md#triceratops_horridus-robot),
 can train `hold → recover → locomote → follow_direction` on flat ground. Follow changes heading
 and speed within an episode and tests stops and restarts. The
 [training guide](TRAIN_DIRECTION_AND_TERRAIN.md#follow-direction-on-flat-ground)
@@ -310,7 +314,7 @@ critical bridge between "cool demo" and "transferable research."
 - [-] **Domain randomization** — friction, mass, servo-gain and force-limit
   randomisation are done, as opt-in shared features (below); joint damping and
   gravity are not started
-  All nine land models train against scheduled pushes in Recover
+  All nine models in the land curriculum train against scheduled pushes in Recover
   (`perturbation_*` settings in `[env]`, `environments/shared/perturbation.py`).
   This does not enable random pushes in later stages.
   - [x] **Per-episode physics randomisation** (2026-11, design record
@@ -524,9 +528,9 @@ Deepen the RL capabilities and expand the species roster.
   - _Dependency: Phase 1 (use Velociraptor as template)_
 
 - [ ] **Stegosaurus (armored quadrupedal defender)**
-  - The [standalone anatomical reference](../examples/stegosaurus_stenops/README.md) provides the
-    articulated MJCF, level-ground walking controller and measured foot contacts. Gymnasium
-    integration and the training curriculum are future work.
+  - The [anatomical model](../environments/stegosaurus_stenops/README.md) provides the
+    articulated MJCF, level-ground walking controller, measured foot contacts and
+    a Gymnasium locomotion task. The defensive curriculum remains future work.
   - **First defensive species** — fundamentally different from all existing
     forward-attack species. Agent must orient its *rear* toward threats and
     swing the thagomizer, flipping the reward structure entirely.

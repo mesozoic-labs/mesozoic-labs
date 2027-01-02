@@ -3,8 +3,8 @@
 import re
 from pathlib import Path
 
-from environments.shared.run_tree import run_tree_name
-from environments.shared.species_names import require_model_id, species_ids
+from environments.shared.run_tree import SCREEN, run_tree_name
+from environments.shared.species_names import curriculum_species_ids, require_model_id
 from environments.shared.stage_manifest import StageManifestError, load_stage_manifest
 from notebook_support.sb3 import marine_training
 from notebook_support.sb3.session import TrainingConfig
@@ -23,13 +23,13 @@ def validate_bucket(name: str) -> None:
 
 
 def batch_species():
-    return (*species_ids(), *marine_training.SPECIES)
+    return (*curriculum_species_ids(), *marine_training.SPECIES)
 
 
 def destination(species: str, kind: str, behavior: str = TrainingConfig.behavior) -> str:
     if species in marine_training.SPECIES:
         if kind != "screen":
-            raise ValueError("Swimmers use experimental screens. Use --total-timesteps 5120 for a short run.")
+            raise ValueError("Swimmers use PPO screens. Use --total-timesteps 5120 for a short run.")
         return marine_training.run_tree(species, behavior).as_posix()
     model = require_model_id(species, "anatomical")
     return (model.path(Path()) / run_tree_name("ppo", run_kind=kind)).as_posix()
@@ -106,6 +106,7 @@ def screen_config(species, seed, behavior, options):
         raise ValueError("Invalid swimmer options")
     config = TrainingConfig.from_form(
         **options,
+        run_kind=SCREEN,
         species=species,
         embodiment="anatomical",
         seed=seed,
@@ -122,16 +123,20 @@ def screen_config(species, seed, behavior, options):
 
 
 def checkpoint_source(config):
-    """A trusted policy in a published run below logs/marine/<species>/."""
-    source, _, tail = config.checkpoint_path.partition("/")
-    run, _, file = tail.partition("/")
+    """A trusted policy relative to the swimmer's anatomical/ppo_screen run tree."""
+    run, _, file = config.checkpoint_path.partition("/")
+    # Accept the former BEHAVIOR/RUN_ID/... selector, still checking it against the policy name.
+    declared = None
+    if run in marine_training.BEHAVIORS and "/" in file and not file.startswith("checkpoints/"):
+        declared = run
+        run, _, file = file.partition("/")
     name = file.removesuffix(".zip")
+    source = name.split("-")[0].removeprefix("checkpoints/")
     if (
         not valid_run_name(run)
+        or (declared is not None and declared != source)
         or not (source == config.behavior or (source == "hold" and marine_training.timestep_budget(config) > 0))
         or (name != source and not re.fullmatch(rf"checkpoints/{source}-[0-9]+", name))
     ):
-        raise ValueError(
-            "Use --checkpoint-path BEHAVIOR/RUN_ID/BEHAVIOR.zip or a matching checkpoints/BEHAVIOR-STEP.zip"
-        )
+        raise ValueError("Use --checkpoint-path RUN_ID/BEHAVIOR.zip or RUN_ID/checkpoints/BEHAVIOR-STEP.zip")
     return destination(config.species, "screen", source), run, name + ".zip"
