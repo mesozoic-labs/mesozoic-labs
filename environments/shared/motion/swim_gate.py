@@ -7,7 +7,6 @@ tools. Only running the gate needs the simulator and the restricted PPO loader.
 from __future__ import annotations
 
 import hashlib
-import re
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
 from functools import partial
@@ -16,6 +15,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from environments.shared.hold_timing import SWIM_TIMESTEPS_MS
+from environments.shared.record_fields import is_sha256_hex
 from environments.shared.run_tree import CERTIFY
 from environments.shared.swimmer_config import BEHAVIORS, SPECIES
 
@@ -125,8 +125,7 @@ def passes(record: dict, behavior: str) -> bool:
     ):
         return False
     for field in ("checkpoint_sha256", "plant_sha256"):
-        digest = record.get(field)
-        if not isinstance(digest, str) or not re.fullmatch("[0-9a-f]{64}", digest):
+        if not is_sha256_hex(record.get(field)):
             return False
     counts = {**paired_counts(record["pairs"]), "physics_failures": 0}
     return all(type(record.get(key)) is int and record[key] == value for key, value in counts.items())

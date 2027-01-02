@@ -28,7 +28,7 @@ import mujoco
 import numpy as np
 
 from environments.nanaimoteuthis_haggarti.anatomical import evaluate_hold
-from environments.shared.file_io import atomic_write_bytes, atomic_write_json
+from environments.shared.file_io import atomic_write_bytes, atomic_write_json, read_json_object
 from environments.shared.hold_timing import SWIM_TIMESTEPS_MS as TIMESTEPS_MS
 from environments.shared.paths import REPOSITORY_ROOT as _ROOT
 
@@ -46,6 +46,7 @@ ROLLOUT_SOURCES = (
     "environments/__init__.py",
     "environments/shared/__init__.py",
     "environments/shared/actuator_bounds.py",
+    "environments/shared/behaviors.py",
     "environments/shared/command_frame.py",
     "environments/shared/direction_commands.py",
     "environments/shared/file_io.py",
@@ -54,6 +55,7 @@ ROLLOUT_SOURCES = (
     "environments/shared/mechanical_work.py",
     "environments/shared/model_id.py",
     "environments/shared/paths.py",
+    "environments/shared/record_fields.py",
     "environments/shared/species_names.py",
     "environments/shared/swimmer_config.py",
     "environments/nanaimoteuthis_haggarti/__init__.py",
@@ -170,11 +172,8 @@ class ZeroCache:
     def _lookup(self, key: dict) -> dict | None:
         name = _entry_name(key)
         for directory in (self.directory, *self.fallbacks):
-            try:
-                entry = json.loads((directory / name).read_text(encoding="utf-8"))
-            except (OSError, ValueError):
-                continue
-            if not isinstance(entry, dict):
+            entry = read_json_object(directory / name)
+            if entry is None:
                 continue
             traces = entry.get("traces")
             if (

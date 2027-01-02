@@ -116,7 +116,10 @@ EDITED_SINCE_MEASUREMENT = {
     # fixed-command estimator, selection and floors. Geometry still uses their own root and floor contacts.
     # The robot still uses a 20 s, 50 Hz push panel. Recover supplies its environment and
     # timing directly. Independent held-out trials use the same seeds and frozen force.
-    "environments/shared/scripts/calibrate_recovery.py": "2bc61ba4dccc2b5da594a52317cd99baf6495d0acc80be209ad2af5d01278c04",
+    # PR #861 limits discovery to curriculum models before looking for a recover stage.
+    # The same nine models qualify, including both Compsognathus embodiments. Only the
+    # discovery iterator and its import changed. The calibration procedure is identical.
+    "environments/shared/scripts/calibrate_recovery.py": "1ce9afa577a0cb74d052e480353cfa9cdb87b35cdc1f70ce90b4a2a0b2684d53",
     # 2026-12-10, decision D-D82 (R2): RECOVERY_GATE_KIND "recovery_quality/v1" -> "recover_quality/v1", the same gate
     # under its new name (criteria and thresholds unchanged); docstrings reworded.  The kind names the judge, not the
     # measured task; the profiles' capability_spec.gate_kind moved with the D-D82 restamp.

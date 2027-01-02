@@ -2,9 +2,11 @@
 
 import json
 import shutil
+from pathlib import Path
 
 import pytest
 
+from environments.shared import behaviors
 from environments.shared.file_io import sha256_file
 from environments.shared.motion import train_aerial
 from environments.shared.motion.aerial import Task
@@ -64,6 +66,7 @@ def test_replay_scores_frozen_policy_and_fixed_glide(hold_run, capsys):
     assert metadata["warm_start"] is None
     assert metadata["steps"] == 800 and metadata["seed"] == 0
     assert metadata["contract"][HOLD.model_path.name] == sha256_file(HOLD.model_path)
+    assert metadata["contract"]["behaviors.py"] == sha256_file(Path(behaviors.__file__))
     for key in ("policy", "scripted"):
         panel = report[key]
         assert panel["behavior"] == "hold"
@@ -73,6 +76,17 @@ def test_replay_scores_frozen_policy_and_fixed_glide(hold_run, capsys):
     train_aerial.main(["--evaluate", str(path)])
     assert json.loads(capsys.readouterr().out) == report
     assert {f.name: f.stat().st_mtime_ns for f in path.iterdir()} == before
+
+
+def test_changed_behavior_chain_blocks_replay_and_transfer(hold_run, tmp_path, monkeypatch):
+    path, _ = hold_run
+    changed = tmp_path / "behaviors.py"
+    changed.write_text("STANDARD_BEHAVIORS = ('recover', 'hold')")
+    monkeypatch.setattr(behaviors, "__file__", str(changed))
+    with pytest.raises(ValueError, match="contract has changed"):
+        train_aerial.evaluate_run(path)
+    with pytest.raises(ValueError, match="contract has changed"):
+        train_aerial.validate_parent(path, RECOVER)
 
 
 def test_warm_start_transfers_weights_and_statistics_to_next_stage(hold_run, tmp_path, monkeypatch):

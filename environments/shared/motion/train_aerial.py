@@ -13,6 +13,7 @@ from pathlib import Path
 
 import numpy as np
 
+from environments.shared import behaviors
 from environments.shared.file_io import atomic_write_json, read_json_object, sha256_file
 from environments.shared.policy_loading import PolicyLoadError, load_sb3_model, load_vecnormalize
 from environments.shared.run_tree import ppo_screen_identity
@@ -41,6 +42,7 @@ def _contract(task: Task) -> dict[str, str]:
         task.model_path,
         task.model_path.parent.parent / "glide.py",
         task.model_path.parent.parent / "env.py",
+        Path(behaviors.__file__),
         Path(__file__).with_name("aerial.py"),
         Path(__file__).with_name("aerial_config.py"),
         Path(__file__).with_name("aerodynamics.py"),

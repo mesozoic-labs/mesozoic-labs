@@ -34,6 +34,11 @@ def is_sha256_digest(value: object) -> TypeGuard[str]:
     return isinstance(value, str) and SHA256_DIGEST_PATTERN.fullmatch(value) is not None
 
 
+def is_sha256_hex(value: object) -> TypeGuard[str]:
+    """Whether *value* contains exactly the 64 lowercase hex digits of an unprefixed digest."""
+    return isinstance(value, str) and is_sha256_digest("sha256:" + value)
+
+
 def require_mapping(value: Any, *, field: str, error: type[Exception]) -> dict[str, Any]:
     """*value* when it is a JSON object (a ``dict``), else ``error("{field} must be an object")``."""
     if not isinstance(value, dict):

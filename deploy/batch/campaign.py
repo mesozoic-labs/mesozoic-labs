@@ -14,6 +14,7 @@ from environments.shared.constants import PUBLICATION_PANEL_EPISODES
 from environments.shared.hold_timing import HOLD_CONTROL_HZ, HOLD_SECONDS, SWIM_TIMESTEPS_MS
 from environments.shared.paths import REPOSITORY_ROOT
 from environments.shared.result_bundle.hashing import canonical_json_sha256
+from environments.shared.run_tree import SCREEN
 from environments.shared.seed_plan import paired_panel_seeds
 from notebook_support.sb3 import cli, marine_training
 from notebook_support.sb3.session import TrainingSession
@@ -39,12 +40,15 @@ def _settings(species, seed):
     base = dict(species=species, embodiment="anatomical", use_google_drive=False, auto_disconnect=False)
     settings = dict(seed=seed, checkpoint_every=CADENCE, eval_freq=CADENCE)
     args = ["--seed", str(seed), "--checkpoint-every", str(CADENCE), "--eval-freq", str(CADENCE)]
-    parsed = vars(cli._parser(species, "anatomical").parse_args(args))
     swimmer = species in marine_training.SPECIES
     if swimmer:
+        # Batch runs independent screens. The CLI and notebook default to certification.
+        args.extend(["--run-kind", SCREEN])
+        settings["run_kind"] = SCREEN
         config = screen_config(species, seed, "hold", dict(checkpoint_every=CADENCE, eval_freq=CADENCE))
     else:
         config = staged_config(species, "certify", CADENCE, CADENCE, seed=seed, trunk_from="")
+    parsed = vars(cli._parser(species, "anatomical").parse_args(args))
     for values in (parsed, settings):
         session = TrainingSession(REPOSITORY_ROOT, display_inline=False)
         with redirect_stdout(io.StringIO()):

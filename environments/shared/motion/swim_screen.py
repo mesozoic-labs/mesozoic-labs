@@ -1,6 +1,5 @@
 """Identity and paired checkpoint selection shared by all open-water screens."""
 
-import re
 from math import hypot, isclose, isfinite
 from statistics import fmean
 from typing import NamedTuple
@@ -13,6 +12,7 @@ from environments.shared.hold_timing import (
     SWIM_TIMESTEPS_S,
 )
 from environments.shared.mechanical_work import work_penalty
+from environments.shared.record_fields import is_sha256_hex
 from environments.shared.swimmer_config import BEHAVIORS, FIN, SPECIES
 
 # The vertical command now occupies a formerly unused observation slot.
@@ -201,7 +201,7 @@ def validate_trial_inputs(trace: dict, trial: dict, completed: int) -> None:
 
 def _digest(record: dict | None, name: str) -> str:
     value = record.get(name) if isinstance(record, dict) else None
-    if not isinstance(value, str) or not re.fullmatch("[0-9a-f]{64}", value):
+    if not is_sha256_hex(value):
         raise ValueError(f"Missing or invalid swimmer {name}")
     return value
 

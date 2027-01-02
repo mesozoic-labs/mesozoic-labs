@@ -620,8 +620,10 @@ python -m deploy.batch.launch allosaurus_fragilis --seed 42 --campaign "$HOME/ho
 ```
 
 The final command previews one seed. Creating the manifest does not
-schedule any work. The default matrix uses all nine species at seeds
+schedule any work. The matrix covers seven land species and two swimmers at seeds
 42, 60 and 80. Use `--seeds` on the manifest command to choose another set.
+Swimmers use independent Hold screens. To reproduce the comparison in the notebook,
+select `RUN_KIND = "screen"`, or pass `--run-kind screen` on the managed CLI.
 The comparison fixes both save and evaluation frequency at 50,000.
 Standalone launches retain the CLI and notebook defaults.
 

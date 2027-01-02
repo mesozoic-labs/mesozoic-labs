@@ -23,6 +23,7 @@ import numpy as np
 from environments.shared.paths import REPOSITORY_ROOT as _ROOT
 from environments.shared.plant_contract.digests import _callable_semantics, _semantic_digest
 from environments.shared.plant_contract.physics_layer import compiled_physics_payload
+from environments.shared.record_fields import is_sha256_hex
 
 PLANT_SCHEMA = "marine.plant/v1"
 
@@ -154,8 +155,7 @@ def plant_changes(recorded: object, current: dict) -> list[str]:
         not isinstance(recorded, dict)
         or ":serialized:" in recorded
         or recorded.get("schema") != PLANT_SCHEMA
-        or not isinstance(recorded.get("sha256"), str)
-        or not re.fullmatch("[0-9a-f]{64}", recorded["sha256"])
+        or not is_sha256_hex(recorded.get("sha256"))
         or not isinstance(recorded.get("components"), dict)
         or recorded["components"].keys() != current["components"].keys()
         or any(not isinstance(v, str) or not re.fullmatch("[0-9a-f]{16}", v) for v in recorded["components"].values())
