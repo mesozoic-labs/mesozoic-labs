@@ -3,11 +3,13 @@
 [![Python CI](https://github.com/mesozoic-labs/mesozoic-labs/actions/workflows/python-ci.yml/badge.svg)](https://github.com/mesozoic-labs/mesozoic-labs/actions/workflows/python-ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](pyproject.toml)
-[![Docs](https://img.shields.io/badge/docs-mesozoiclabs.com-blue.svg)](https://mesozoiclabs.com)
+[![Docs](https://img.shields.io/badge/docs-mesozoiclabs.com-blue.svg)](https://mesozoiclabs.com/docs)
 
-Study how Mesozoic animals might balance, walk, swim and glide in [MuJoCo](https://mujoco.org).
-Run a [Gymnasium](https://gymnasium.farama.org) environment, train a policy with
-[Stable-Baselines3](https://stable-baselines3.readthedocs.io), or replay a scripted experiment.
+**How did prehistoric animals move?** Mesozoic Labs is an open-source project exploring how
+extinct animals might have balanced, walked, swum and glided. We use fossil measurements
+to build simplified models in [MuJoCo](https://mujoco.org), then test how they move
+with scripted controls and reinforcement learning. For two species, you can compare
+the animal and robot models in the same tasks.
 
 <p align="center">
   <a href="https://mesozoiclabs.com/animals/velociraptor_mongoliensis"><img width="32%" src="https://mesozoiclabs.com/img/animals/velociraptor_mongoliensis-anatomical.webp" alt="Explore the feathered Velociraptor model"></a>
@@ -15,8 +17,7 @@ Run a [Gymnasium](https://gymnasium.farama.org) environment, train a policy with
   <a href="https://mesozoiclabs.com/animals/nanaimoteuthis_haggarti"><img width="29%" src="https://mesozoiclabs.com/img/animals/nanaimoteuthis_haggarti-anatomical.webp" alt="Explore the fin swimmer Nanaimoteuthis"></a>
 </p>
 
-[Quick start](#getting-started) · [Train a policy](#train-a-policy) · [Land models](#species) ·
-[Marine experiments](#marine-animal-examples) · [Flight experiment](#flight-experiment) · [Documentation](#documentation)
+**[Explore the 3D Playground](https://mesozoiclabs.com/play/) · [Browse the animals](https://mesozoiclabs.com/animals) · [Train in Colab](https://colab.research.google.com/github/mesozoic-labs/mesozoic-labs/blob/main/notebooks/sb3_training.ipynb) · [Read the docs](https://mesozoiclabs.com/docs)**
 
 ## Getting started
 
@@ -31,7 +32,7 @@ source .venv/bin/activate
 python -m pip install -c constraints.txt -e .
 ```
 
-Try one step with random controls. This works without a display or GPU.
+Run one [Gymnasium](https://gymnasium.farama.org) step with random controls. This works without a display or GPU.
 
 ```python
 import gymnasium as gym
@@ -51,98 +52,11 @@ or open the interactive viewer on a computer with a display. On macOS, use `mjpy
 python -m environments.velociraptor_mongoliensis.scripts.view_model --embodiment anatomical
 ```
 
-## Train a policy
-
-[Open the SB3 training notebook in Colab](https://colab.research.google.com/github/mesozoic-labs/mesozoic-labs/blob/main/notebooks/sb3_training.ipynb).
-Choose `SPECIES`, `EMBODIMENT` and `BEHAVIOR` in section 2. With `TOTAL_TIMESTEPS`
-blank, a full Hold run requests **11,000,000 steps** for every species and
-embodiment. This can take hours. For a short first run, use one of these settings.
-
-- To try standing balance, choose `velociraptor_mongoliensis`, `anatomical` and `hold`.
-  For a short check in a separate run directory, leave `TOTAL_TIMESTEPS` blank
-  and choose `RUN_KIND = "quick_test"`.
-- For a [swimmer](#marine-animal-examples), choose `anatomical` and set
-  `TOTAL_TIMESTEPS = 5120` for one PPO update.
-
-Select **Runtime → Run all**. The notebook installs dependencies, trains the model,
-displays the report and disconnects when results are safe on Drive.
-
-Colab saves to [Google Drive](docs/DRIVE_LAYOUT.md) under `MyDrive/mesozoic-labs/logs/` by default.
-Open `reports/summary.md` inside a new run for results, figures and replays.
-For registered models, new runs keep checkpoints under
-`stages/<stage>/checkpoints/` and the [result bundle](docs/RESULT_BUNDLES.md)
-summary, CSV and manifest in `publication/`.
-To reopen a saved run in the notebook, select `MODE = "view"` and set
-`REPORT_DIR` to the absolute path of the run directory above `reports/`.
-For interactive work, turn off `AUTO_DISCONNECT` and follow the [section-by-section guide](docs/SB3_TRAINING.md#run-all-or-work-section-by-section).
-
-<!-- BEGIN GENERATED: NOTEBOOKS -->
-| Notebook | Description |
-|---|---|
-| [`notebooks/sb3_training.ipynb`](notebooks/sb3_training.ipynb) | Train and evaluate species with Stable-Baselines3. |
-| [`notebooks/google_drive_summary.ipynb`](notebooks/google_drive_summary.ipynb) | Collect and summarize training artifacts from Google Drive. |
-<!-- END GENERATED: NOTEBOOKS -->
-
-### Train locally
-
-From the repository root, install the training dependencies and train a Velociraptor to hold its stance.
-A full training run can take hours.
-
-```bash
-python -m pip install -c constraints.txt -e ".[train,viz]"
-python -m environments.shared.train --species velociraptor_mongoliensis --embodiment anatomical \
-    run --behavior hold
-```
-
-To change models, replace both IDs using the [model list](docs/SPECIES_NAMING.md).
-The [managed CLI](docs/SB3_TRAINING.md#run-the-same-session-from-a-terminal)
-and the notebook share training settings, checkpoints, evaluation and reports.
-Use `run --mode preflight` to check the setup before training. For each of the nine land
-models, run one behavior per managed session in this order.
-
-**Hold → Recover → Locomote → Follow Direction**
-
-After Hold passes, run `--behavior recover`, then `--behavior locomote`,
-then `--behavior follow_direction`. Each session looks for the previous
-stage's certified checkpoint and matching normalization statistics.
-To train the whole sequence in one local run, use the standalone curriculum.
-
-```bash
-python -m environments.shared.train --species velociraptor_mongoliensis --embodiment anatomical \
-    curriculum --algorithm ppo
-```
-
-Training stops if a required stage fails its evaluation. The tracking
-thresholds for locomotion and direction following are **provisional**. See
-[behavior recipes](https://mesozoiclabs.com/docs/training/recipes) for PPO and SAC,
-checkpoint reuse and training a single stage. The [direction guide](docs/TRAIN_DIRECTION_AND_TERRAIN.md)
-describes the commands and how to read the results.
-
-### Share a trained policy
-
-[Publish and load certified models on Hugging Face](docs/MODEL_HUB.md) with a
-pinned revision and a choice of training seed. On Google Cloud, use
-[automatic Batch progression](deploy/batch/README.md#advance-after-each-certified-behavior)
-to start each subsequent behavior after its prerequisite passes.
-
-### Test robustness
-
-The [Follow Direction evaluation suite](docs/DOMAIN_RANDOMIZATION_PLAN.md#run-the-expanded-suite)
-replays matched commands for every land model and both swimmers. Run
-`python -m examples.shared.robustness_report --list` from the checkout to see
-the controllers and stresses for each model. Use `--baseline-only` to turn
-off added stresses. The evaluator leaves training and certification unchanged.
-
-To see what varied during training, open [Domain randomization](docs/TRAINING_ARTIFACT_PRESENTATION.md#domain-randomization)
-in the training history report. It shows the saved ranges, measured distributions
-and changes from the parent stage.
-
 ## Species
 
-A registered land model pairs a species with an embodiment. The `anatomical` models use
-estimated animal proportions. The `robot` models simulate twelve-servo designs for
-*Compsognathus* and *Triceratops*. These are simplified research models. All results
-come from simulation, and transfer to physical robots remains future work.
+Nine registered land models cover seven species. The `anatomical` models use estimated
+animal proportions. The `robot` models simulate twelve-servo designs for *Compsognathus*
+and *Triceratops*. All results here come from simulation.
 
 <!-- BEGIN GENERATED: SPECIES -->
 <!-- Generated by `python -m environments.shared.species_catalog` from `configs/species_manifest.toml`
@@ -160,70 +74,101 @@ and the executable environments. Regenerate this block after changing a model. -
 | <a id="triceratops_horridus-anatomical"></a>[Triceratops horridus (Anatomical)](https://mesozoiclabs.com/docs/models/triceratops_horridus/anatomical) | Quadrupedal | 71 | 26 | [README](environments/triceratops_horridus/README.md) · [Stages](docs/SPECIES_CATALOG.md#triceratops_horridus-anatomical) |
 | <a id="triceratops_horridus-robot"></a>[Triceratops horridus (Robot)](https://mesozoiclabs.com/docs/models/triceratops_horridus/robot) | Quadrupedal | 59 | 12 | [README](environments/triceratops_horridus/README.md) · [Stages](docs/SPECIES_CATALOG.md#triceratops_horridus-robot) |
 
-The [species catalog](docs/SPECIES_CATALOG.md) lists each model's training budgets, pass criteria and run summaries.
+The [species catalog](docs/SPECIES_CATALOG.md) lists each model's training budgets and pass criteria.
 <!-- END GENERATED: SPECIES -->
+
+Watch the scripted walks of [Stegosaurus](examples/stegosaurus_stenops/README.md)
+and [adult Triceratops](examples/triceratops_horridus/README.md), or compare the
+[Triceratops model with fossil measurements](docs/reviews/TRICERATOPS_ADULT_PROPORTIONS_2026_12.md).
 
 ### Marine animal examples
 
-These open-water PPO experiments use the same notebook selector as land training.
-Both swimmers support `hold`, `locomote`, `follow_direction` and `recover`. In water,
-`follow_direction` sets a 3D velocity for each episode, including climbs and dives.
-Marine runs produce experimental checkpoints and reports outside the land certification process.
+Train either swimmer to hold position, recover, swim forward or follow 3D commands
+in open water. These [PPO experiments](examples/shared/SWIMMING.md) use the same
+notebook as the land models. We evaluate swimmers separately.
 
 | Notebook species | Propulsion | Explore |
 |---|---|---|
 | [`nanaimoteuthis_haggarti`](https://mesozoiclabs.com/animals/nanaimoteuthis_haggarti) | Two fins with independent flap and pitch controls | [Replay and measurements](examples/nanaimoteuthis_haggarti/README.md) |
 | [`keuppia_levante`](https://mesozoiclabs.com/animals/keuppia_levante) | Mantle jet and tendon-driven arm | [Open water](examples/keuppia_levante/OPEN_WATER.md) · [Dry arm trial](examples/keuppia_levante/README.md) |
 
-The [swimming guide](examples/shared/SWIMMING.md) covers local runs, evaluation and reopening a saved report.
-See [aquatic modeling](https://mesozoiclabs.com/docs/aquatic-models) to add a swimmer.
+## Flight experiment
 
-### Flight experiment
+**How much height does a gliding *Quetzalcoatlus* lose in four seconds?**
+The model starts 100 m up at 24 m/s. In still air, setting the wing pitch target
+to 4.6° above neutral reduced the drop from 16.30 m to 6.39 m.
 
-[*Quetzalcoatlus northropi*](examples/quetzalcoatlus_northropi/README.md) starts in midair.
-[Inspect its wings](https://mesozoiclabs.com/animals/quetzalcoatlus_northropi) and
-[watch the glide](examples/quetzalcoatlus_northropi/glide.gif). From a checkout, run
-`python -m examples.quetzalcoatlus_northropi.validate` to compare the four-second glide with
-neutral wing targets and free fall. The [anatomy and motion review](docs/reviews/QUETZALCOATLUS_GLIDE.md)
-covers the reconstructed animal, balance, and bank recovery. The experimental
-[Gymnasium task](examples/quetzalcoatlus_northropi/README.md#try-the-controls) supports local PPO trials.
+![A simulated Quetzalcoatlus glides with its wings held outstretched.](examples/quetzalcoatlus_northropi/glide.gif)
 
-### Scripted walks and historical results
+| Trial | Forward travel | Height lost |
+|---|---:|---:|
+| 4.6° pitch target | 95.15 m | 6.39 m |
+| Neutral wings | 99.65 m | 16.30 m |
+| Free fall in a vacuum | 96.00 m | 78.52 m |
 
-- [Stegosaurus](examples/stegosaurus_stenops/README.md) stands and walks under scripted control.
-  Run `python -m examples.stegosaurus_stenops` with a display. Its
-  [review](docs/reviews/STEGOSAURUS_PROPORTIONS_2026_12.md) compares the model with the scanned
-  skeleton that it follows.
-- Watch the [adult Triceratops walk](examples/triceratops_horridus/README.md) under scripted control.
-  Its [anatomical review](docs/reviews/TRICERATOPS_ADULT_PROPORTIONS_2026_12.md) compares the
-  model with the fossil evidence and shows measured foot loads.
-- The [Velociraptor balance animation](results/velociraptor_mongoliensis/anatomical/ppo/hold.gif)
-  comes from an unverified historical PPO run. See the [results guide](results/README.md)
-  for how to check whether a run applies to a current model.
+These results depend on the [assumed mass, balance and wing forces](docs/reviews/QUETZALCOATLUS_GLIDE.md).
+[Try the flight controls](examples/quetzalcoatlus_northropi/README.md#try-the-controls)
+or reproduce the three scripted trials with the base install.
 
-## Repository layout
+```bash
+python -m examples.quetzalcoatlus_northropi.validate
+```
 
-| Directory | What to look for |
+## Train a policy
+
+Open the [Stable-Baselines3 notebook in Colab](https://colab.research.google.com/github/mesozoic-labs/mesozoic-labs/blob/main/notebooks/sb3_training.ipynb).
+A full Hold run requests **11 million steps** by default and can take hours.
+For a short first run, set `EMBODIMENT` to `anatomical` and `BEHAVIOR` to `hold` in section 2.
+
+- **Land** — To practice standing balance, choose `velociraptor_mongoliensis`, set `RUN_KIND = "quick_test"`
+  and leave `TOTAL_TIMESTEPS` blank. This requests 50,000 steps and doesn't count toward certification.
+- **Water** — To practice holding depth, choose either [swimmer](#marine-animal-examples) and set
+  `TOTAL_TIMESTEPS = 5120` for one PPO update.
+
+Select **Runtime → Run all**. By default, Colab saves to [Google Drive](docs/DRIVE_LAYOUT.md)
+and disconnects. Open `reports/summary.md` in the run directory or
+[reopen the report in Colab](docs/SB3_TRAINING.md#find-or-reopen-results).
+
+<!-- BEGIN GENERATED: NOTEBOOKS -->
+| Notebook | Description |
 |---|---|
-| [`environments/`](environments) | Gymnasium models by species and [shared training and evaluation code](environments/shared) |
-| [`configs/`](configs) | [Species manifest](configs/species_manifest.toml), model versions and stage settings |
-| [`examples/`](examples) | Experimental swimming and flight tasks, plus scripted trials |
-| [`media/`](media) | Species catalog and training videos for the website |
-| [`tools/`](tools) | Scripts that draw the models for the website |
-| [`notebooks/`](notebooks) | Colab notebooks and setup helpers |
-| [`results/`](results) | Curated run artifacts and offline judgments |
-| [`docs/`](docs/README.md) | Model catalog, design decisions, investigations and reviews |
-| [mesozoic-skins](https://github.com/mesozoic-labs/mesozoic-skins) | A repository of its own: Blender sources of the life-size animals, their full-size skins and the tools that make and export them |
-| [triceratops-robot](https://github.com/mesozoic-labs/triceratops-robot) | A repository of its own: the physical build of the 60 cm Triceratops |
+| [`notebooks/sb3_training.ipynb`](notebooks/sb3_training.ipynb) | Train and evaluate species with Stable-Baselines3. |
+| [`notebooks/google_drive_summary.ipynb`](notebooks/google_drive_summary.ipynb) | Collect and summarize training artifacts from Google Drive. |
+<!-- END GENERATED: NOTEBOOKS -->
 
-The source of [mesozoiclabs.com](https://mesozoiclabs.com) is in
-[mesozoic-labs/website](https://github.com/mesozoic-labs/website).
+### Train locally
+
+Install the training dependencies and check the setup without starting training.
+
+```bash
+python -m pip install -c constraints.txt -e ".[train,viz]"
+python -m environments.shared.train --species velociraptor_mongoliensis --embodiment anatomical \
+    run --mode preflight --behavior hold
+```
+
+Change `--mode preflight` to `--mode train` to start Hold. For land models, train
+one behavior per [session](docs/SB3_TRAINING.md#run-the-same-session-from-a-terminal)
+in this order.
+
+**Hold → Recover → Locomote → Follow Direction**
+
+Each later stage needs the previous stage's certified checkpoint and normalization
+statistics. Tracking thresholds for Locomote and Follow Direction are provisional.
+See the [behavior recipes](https://mesozoiclabs.com/docs/training/recipes) for the full curriculum.
+
+## Related projects
+
+| Repository | What you'll find |
+|---|---|
+| [Mesozoic Skins](https://github.com/mesozoic-labs/mesozoic-skins) | Life-size animal models and Blender tools |
+| [Triceratops Robot](https://github.com/mesozoic-labs/triceratops-robot) | Design and build plans for the 60 cm robot |
+| [Website and Playground](https://github.com/mesozoic-labs/website) | Interactive 3D scenes, animal profiles and documentation |
 
 ## Documentation
 
-- [Installation](https://mesozoiclabs.com/docs/getting-started/installation) · [Quick start](https://mesozoiclabs.com/docs/getting-started/quick-start) · [PPO](https://mesozoiclabs.com/docs/training/ppo) · [SAC](https://mesozoiclabs.com/docs/training/sac)
-- [Reading training reports](docs/TRAINING_ARTIFACT_PRESENTATION.md) · [Hardware notes](docs/hardware/README.md) · [Documentation map](docs/README.md)
-- [Contributing](CONTRIBUTING.md) · [Known issues](docs/KNOWN_ISSUES.md) · [Changelog](CHANGELOG.md) · [Project origins](https://www.findingtheta.com/blog/from-zero-to-dino-roar-teaching-a-t-rex-to-walk-with-mujoco-and-reinforcement-learning)
+- [Documentation map](docs/README.md) · [Repository layout](CONTRIBUTING.md#repository-layout) · [Contributing](CONTRIBUTING.md) · [Known issues](docs/KNOWN_ISSUES.md) · [Changelog](CHANGELOG.md)
+- [Training guide](docs/SB3_TRAINING.md) · [Reading reports](docs/TRAINING_ARTIFACT_PRESENTATION.md) · [Result bundles](docs/RESULT_BUNDLES.md) · [Historical results](results/README.md)
+- [Robustness tests](docs/DOMAIN_RANDOMIZATION_PLAN.md#run-the-expanded-suite) · [Sharing policies](docs/MODEL_HUB.md) · [Google Cloud Batch](deploy/batch/README.md) · [Hardware notes](docs/hardware/README.md)
 
 ## Citation
 
