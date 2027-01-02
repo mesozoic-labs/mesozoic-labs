@@ -122,6 +122,16 @@ def test_a_pack_changes_the_skin_and_not_the_physics(model_id, tmp_path):
     np.testing.assert_allclose(_look(dressed, pose), _look(model, pose), atol=2e-4)
 
 
+def test_standalone_mjcf_path_keeps_the_pack_and_skeleton_checks(tmp_path, monkeypatch):
+    _write_pack(PLAIN_MODEL_ID, tmp_path)
+    path = PLAIN_MODEL_ID.asset_path(ENVIRONMENTS_ROOT)
+    monkeypatch.setattr(demo_skin, "ENVIRONMENTS_ROOT", tmp_path)
+    model = load_model_with_skin(PLAIN_MODEL_ID, tmp_path, model_path=path)
+    assert model.nskin
+    with pytest.raises(ValueError, match="skin for"):
+        load_model_with_skin(MODEL_ID, tmp_path, model_path=path)
+
+
 def test_the_rig_records_the_skeleton_and_every_joint_limit(tmp_path):
     export_rig(MODEL_ID, tmp_path / "rig.npz")
     model = _model(MODEL_ID)

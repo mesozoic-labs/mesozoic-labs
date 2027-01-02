@@ -1,0 +1,88 @@
+{
+  "algorithm": "PPO",
+  "seed": 0,
+  "steps": 32000,
+  "device": "cpu",
+  "mujoco_version": "3.10.0",
+  "torch_version": "2.13.0+cpu",
+  "stable_baselines3_version": "2.9.0",
+  "starts": [
+    {
+      "bank_deg": -5.0,
+      "end_heading_deg": 5.5561,
+      "completed": true,
+      "time_s": 4.0,
+      "forward_m": 95.4195,
+      "drop_m": 7.091,
+      "last_second_peak_bank_deg": 2.5449,
+      "max_lateral_m": 3.7676,
+      "end_speed_m_s": 24.0316,
+      "peak_action": 0.1586,
+      "return": 58.759
+    },
+    {
+      "bank_deg": -2.5,
+      "end_heading_deg": 3.0335,
+      "completed": true,
+      "time_s": 4.0,
+      "forward_m": 95.4239,
+      "drop_m": 6.9584,
+      "last_second_peak_bank_deg": 2.0638,
+      "max_lateral_m": 1.7992,
+      "end_speed_m_s": 23.9806,
+      "peak_action": 0.1589,
+      "return": 72.6222
+    },
+    {
+      "bank_deg": 0.0,
+      "end_heading_deg": 1.0999,
+      "completed": true,
+      "time_s": 4.0,
+      "forward_m": 95.4221,
+      "drop_m": 6.9203,
+      "last_second_peak_bank_deg": 1.1384,
+      "max_lateral_m": 0.2409,
+      "end_speed_m_s": 23.9677,
+      "peak_action": 0.1478,
+      "return": 77.9406
+    },
+    {
+      "bank_deg": 2.5,
+      "end_heading_deg": -0.2515,
+      "completed": true,
+      "time_s": 4.0,
+      "forward_m": 95.416,
+      "drop_m": 6.9798,
+      "last_second_peak_bank_deg": 1.1092,
+      "max_lateral_m": 2.3247,
+      "end_speed_m_s": 23.9922,
+      "peak_action": 0.1524,
+      "return": 69.5794
+    },
+    {
+      "bank_deg": 5.0,
+      "end_heading_deg": -1.2045,
+      "completed": true,
+      "time_s": 4.0,
+      "forward_m": 95.416,
+      "drop_m": 7.1571,
+      "last_second_peak_bank_deg": 2.6164,
+      "max_lateral_m": 4.4924,
+      "end_speed_m_s": 24.0609,
+      "peak_action": 0.2253,
+      "return": 52.7124
+    }
+  ],
+  "pulse": {
+    "end_heading_deg": 1.5858,
+    "completed": true,
+    "time_s": 4.0,
+    "forward_m": 95.4165,
+    "drop_m": 6.8954,
+    "last_second_peak_bank_deg": 1.3965,
+    "max_lateral_m": 0.249,
+    "end_speed_m_s": 23.9575,
+    "peak_action": 0.1478,
+    "return": 77.9253
+  }
+}

@@ -204,6 +204,21 @@ Scripted references run directly in MuJoCo. To make an animal selectable for pol
 implement a Gymnasium environment with observations, actions, rewards and evaluation criteria for
 its task. The steps below cover registration and the training catalog.
 
+## Adding a flight reference
+
+Start from the [Quetzalcoatlus glide](examples/quetzalcoatlus_northropi/README.md) in
+`examples/<genus>_<epithet>/`. Keep the animal's mass distribution, wing shapes, hinge limits and
+control targets with the model. The [shared air model](examples/shared/README.md#add-another-glider)
+applies loads at named sites. Record what comes from fossils and what the simulation assumes.
+
+Compare the same airborne start with scripted targets, neutral targets and zero air density.
+Report forward travel, altitude change, lateral drift and final heading. Check how the choice of
+centre of mass affects trim. Compare [banked starts and disturbances](examples/quetzalcoatlus_northropi/audit.py)
+using matched controls, then check the timestep sensitivity and
+any change in motion with the skin attached. Put regression tests under `environments/shared/tests/`
+so CI runs them. Keep source-only tasks separate from the registered catalog and note which
+measurements the [flight guide](https://mesozoiclabs.com/docs/flight-models) uses.
+
 ## Adding a species
 
 A new registered species starts with its first embodiment, normally `anatomical`. The

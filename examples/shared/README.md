@@ -1,6 +1,7 @@
 # Shared physics and measurements
 
 Use the [walking courses](#reusing-the-walking-courses) for terrain and foot-contact experiments.
+For a flying animal, start with the [wing loads and glide reference](#add-another-glider).
 For a free swimmer, start with the [submerged physics and trajectory measurements](#add-another-fully-submerged-animal).
 The [aquatic modeling guide](https://mesozoiclabs.com/docs/aquatic-models) also covers dry experiments with marine animal designs.
 
@@ -84,6 +85,33 @@ The first recorded arc position, its heading and the signed radius define the re
 ## Choose species-specific limits
 
 Set course radius, entry time, slope and obstacle size for the animal's stride and body scale. Specify which contacts count as support, the minimum clearance for a step, expected footfall order and acceptable pad slip and path error. For example, the Triceratops tests look for sustained three-foot support and a lateral-sequence walk. A biped needs its own support and phase criteria. Keep thresholds, reported results and any controller adjustments with the species so the same physical measurements can serve different gaits. [Triceratops course definitions](../triceratops_horridus/courses.py) · [Triceratops terrain checks](../triceratops_horridus/check_terrain.py)
+
+## Add another glider
+
+The [Quetzalcoatlus trial](../quetzalcoatlus_northropi/README.md) starts with a free root in midair.
+Each animal owns its dimensions, mass distribution, initial velocity, controls and wing parameters.
+Use [aerodynamics.py](aerodynamics.py) for the air forces.
+
+1. Place a MuJoCo site at each panel's centre of pressure. Point the site's +X forward along the chord
+   and +Z toward the upper surface on **both** wings. Mirror the hinge axes as appropriate. Keep
+   MuJoCo's global density and viscosity at zero to avoid counting fluid forces twice.
+2. Give each site a `Wing` with its area in m², lift slope per radian, normal coefficient limit,
+   profile drag coefficient and induced drag factor. Supply the tuple to `Air(model, wings)`.
+   The default density is 1.225 kg/m³. Use `model.opt.wind` for uniform wind in world m/s.
+3. Set controls and call `air.step(data)` for each physics step. The helper uses MuJoCo's split
+   step, which excludes RK4. Call `mujoco.mj_forward(model, data)` before reading post-step positions.
+   Read `air.generalized_force` for the wing contribution to the last step in velocity coordinates.
+   Repeat the same initial state with neutral controls and with `Air(model, wings, density=0)`.
+   Check the vacuum trajectory against gravity and compare the other paths at half the timestep.
+
+The site's through-air velocity projected into the chord plane is `(u, w)`. For nonzero speed
+`V = hypot(u, w)`, let `s = −w/V` and `c = u/V`. The bounded normal coefficient is
+`N = clip(lift_slope × s, −lift_limit, lift_limit)`. The lift coefficient is `N × c`.
+Drag is the profile coefficient plus the induced factor times squared lift coefficient. Beyond the
+limit we add `abs(N) × max(0, abs(s) − lift_limit/lift_slope)` to drag. This keeps the force finite
+at broadside incidence. It does not predict stall. Lift acts along `(s, c)`, drag along `(−c, s)`,
+both scaled by `0.5 × density × V² × area`. At zero speed both vanish. Applying each force at its
+moving site produces the corresponding joint and root moments. There is no spanwise load or wake model.
 
 ## Add another fully submerged animal
 

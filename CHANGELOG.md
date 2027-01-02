@@ -213,6 +213,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The first [flight experiment](examples/quetzalcoatlus_northropi/README.md) compares a scripted
+  *Quetzalcoatlus northropi* glide with neutral wing targets and free fall. It includes shared wing
+  forces, a textured anatomical model, a Gymnasium task and a local PPO training example.
+  The [motion review](docs/reviews/QUETZALCOATLUS_GLIDE.md) records bank recovery, heading error,
+  actuator loads and sensitivity to mass, balance and wing area.
+
 - [Mechanical work penalties](docs/SB3_TRAINING.md#set-a-mechanical-work-penalty)
   can be enabled separately for each species and behavior with
   `mechanical_work_weight`. The new setting defaults to zero. Existing

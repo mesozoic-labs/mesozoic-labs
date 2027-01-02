@@ -180,11 +180,15 @@ def _check_bind_pose(model: mujoco.MjModel, pack: Path) -> None:
         )
 
 
-def load_model_with_skin(model_id: ModelId, pack: Path) -> mujoco.MjModel:
-    """Compile a model with its skins replaced by a skin pack. Its physics is unchanged."""
+def load_model_with_skin(model_id: ModelId, pack: Path, *, model_path: Path | None = None) -> mujoco.MjModel:
+    """Compile a model with its skins replaced by a skin pack. Its physics is unchanged.
+
+    Standalone examples can supply their MJCF path. The pack must still match
+    the model identity and the bind pose of the compiled skeleton.
+    """
     pack = pack.resolve()
     entries = _read_manifest(pack, model_id)
-    spec = mujoco.MjSpec.from_file(str(model_id.asset_path(ENVIRONMENTS_ROOT)))
+    spec = mujoco.MjSpec.from_file(str(model_path or model_id.asset_path(ENVIRONMENTS_ROOT)))
     for skin in list(spec.skins):
         spec.delete(skin)
     for entry in entries:

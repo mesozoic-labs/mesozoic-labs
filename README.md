@@ -5,7 +5,7 @@
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](pyproject.toml)
 [![Docs](https://img.shields.io/badge/docs-mesozoiclabs.com-blue.svg)](https://mesozoiclabs.com)
 
-Study how Mesozoic animals might balance, walk and swim in [MuJoCo](https://mujoco.org).
+Study how Mesozoic animals might balance, walk, swim and glide in [MuJoCo](https://mujoco.org).
 Run a [Gymnasium](https://gymnasium.farama.org) environment, train a policy with
 [Stable-Baselines3](https://stable-baselines3.readthedocs.io), or replay a scripted experiment.
 
@@ -16,7 +16,7 @@ Run a [Gymnasium](https://gymnasium.farama.org) environment, train a policy with
 </p>
 
 [Quick start](#getting-started) · [Train a policy](#train-a-policy) · [Land models](#species) ·
-[Marine experiments](#marine-animal-examples) · [Documentation](#documentation)
+[Marine experiments](#marine-animal-examples) · [Flight experiment](#flight-experiment) · [Documentation](#documentation)
 
 ## Getting started
 
@@ -178,6 +178,16 @@ Marine runs produce experimental checkpoints and reports outside the land certif
 The [swimming guide](examples/shared/SWIMMING.md) covers local runs, evaluation and reopening a saved report.
 See [aquatic modeling](https://mesozoiclabs.com/docs/aquatic-models) to add a swimmer.
 
+### Flight experiment
+
+[*Quetzalcoatlus northropi*](examples/quetzalcoatlus_northropi/README.md) starts in midair.
+[Inspect its wings](https://mesozoiclabs.com/animals/quetzalcoatlus_northropi) and
+[watch the glide](examples/quetzalcoatlus_northropi/glide.gif). From a checkout, run
+`python -m examples.quetzalcoatlus_northropi.validate` to compare the four-second glide with
+neutral wing targets and free fall. The [anatomy and motion review](docs/reviews/QUETZALCOATLUS_GLIDE.md)
+covers the reconstructed animal, balance, and bank recovery. The experimental
+[Gymnasium task](examples/quetzalcoatlus_northropi/README.md#try-the-controls) supports local PPO trials.
+
 ### Scripted walks and historical results
 
 - [Stegosaurus](examples/stegosaurus_stenops/README.md) stands and walks under scripted control.
@@ -197,7 +207,7 @@ See [aquatic modeling](https://mesozoiclabs.com/docs/aquatic-models) to add a sw
 |---|---|
 | [`environments/`](environments) | Gymnasium models by species and [shared training and evaluation code](environments/shared) |
 | [`configs/`](configs) | [Species manifest](configs/species_manifest.toml), model versions and stage settings |
-| [`examples/`](examples) | Swimmer training and scripted experiments |
+| [`examples/`](examples) | Experimental swimming and flight tasks, plus scripted trials |
 | [`media/`](media) | Species catalog and training videos for the website |
 | [`tools/`](tools) | Scripts that draw the models for the website |
 | [`notebooks/`](notebooks) | Colab notebooks and setup helpers |
