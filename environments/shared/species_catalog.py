@@ -1637,7 +1637,7 @@ def render_readme_species_summary(catalog: dict[str, Any]) -> str:
         )
     lines += [
         "",
-        f"The [species catalog]({catalog_page}) lists each model's training budgets, pass criteria and run summaries.",
+        f"The [species catalog]({catalog_page}) lists each model's training budgets and pass criteria.",
     ]
     return "\n".join(lines)
 
