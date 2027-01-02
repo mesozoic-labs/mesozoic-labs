@@ -5,6 +5,8 @@ import time
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
+from examples.shared import aerial_config
+
 from . import cli
 from .client import client_status
 from .monitor import training_health
@@ -26,7 +28,9 @@ def _inspect(store, record, client, live, args):
         issues.append(f"client_{state}")
     if "event" not in report:
         issues.append("missing_marker")
-    if report.get("event") != "training":
+    form = record["job"]["settings"]
+    # Aerial pilots report job phases and a final decision count without periodic checkpoints.
+    if report.get("event") != "training" or form["SPECIES"] in aerial_config.SPECIES:
         return report
     # Cache each observation separately from the authoritative submission journal.
     # A stale counter, missing file or lost CLI never changes the admission decision.
@@ -35,7 +39,6 @@ def _inspect(store, record, client, live, args):
         previous = json.loads(cache.read_text())
     except (OSError, ValueError):
         previous = None
-    form = record["job"]["settings"]
     receipt = dict(
         report, species=form["SPECIES"], seed=form["SEED"], embodiment=form["EMBODIMENT"], behavior=form["BEHAVIOR"]
     )

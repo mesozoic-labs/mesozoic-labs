@@ -1,1 +1,1 @@
-"""Optional host-side orchestration for the SB3 notebook on Google Colab."""
+"""Optional host-side orchestration for the training notebooks on Google Colab."""

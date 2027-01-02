@@ -9,6 +9,7 @@ from environments.shared import swimmer_config
 from environments.shared.run_tree import RUN_KINDS
 from environments.shared.species_names import require_model_id, species_ids
 from environments.shared.stage_manifest import load_stage_manifest
+from examples.shared import aerial_config
 from notebook_support.sb3 import marine_training
 from notebook_support.sb3.session import TrainingConfig
 
@@ -16,9 +17,10 @@ from .notebook import build_script
 
 ROOT = Path(__file__).resolve().parents[2]
 NOTEBOOK = "notebooks/sb3_training.ipynb"
+AERIAL_NOTEBOOK = "notebooks/aerial_training.ipynb"
 
 
-def source(revision: str | None = None) -> tuple[str, str]:
+def source(revision: str | None = None, *, path: str = NOTEBOOK) -> tuple[str, str]:
     """Use the exact committed notebook that the remote setup cell will check out."""
 
     def git(*args):
@@ -32,13 +34,11 @@ def source(revision: str | None = None) -> tuple[str, str]:
     try:
         if git("rev-parse", "--verify", f"{revision}^{{commit}}").strip() != revision:
             raise ValueError("Training revision must be a commit")
-        notebook = git("show", f"{revision}:{NOTEBOOK}")
+        notebook = git("show", f"{revision}:{path}")
     except subprocess.CalledProcessError:
-        raise ValueError(
-            f"Fetch the original training commit {revision} and its SB3 notebook before continuing"
-        ) from None
-    if launching and notebook != (ROOT / NOTEBOOK).read_text():
-        raise ValueError("Commit or revert local SB3 notebook edits before launching")
+        raise ValueError(f"Fetch the original training commit {revision} and its {path} before continuing") from None
+    if launching and notebook != (ROOT / path).read_text():
+        raise ValueError(f"Commit or revert local edits to {path} before launching")
     return revision, notebook
 
 
@@ -65,6 +65,8 @@ class Job:
     ) -> str:
         settings = self.settings.copy()
         if attempt > 1:
+            if settings["SPECIES"] in aerial_config.SPECIES:
+                raise ValueError("Aerial runs do not save periodic checkpoints. Launch a fresh campaign.")
             if settings["ALGORITHM"] != "ppo":
                 raise ValueError("The SB3 notebook supports PPO continuation only")
             species = settings["SPECIES"]
@@ -86,11 +88,59 @@ class Job:
 
 
 @dataclass(frozen=True)
-class Campaign:
+class _Selection:
     species: list[str]
     seeds: list[int]
     campaign: str = "sb3"
     behavior: str = "hold"
+
+    def validate(self) -> None:
+        if not isinstance(self.species, list) or not self.species or not all(isinstance(s, str) for s in self.species):
+            raise ValueError("Specify a nonempty species list")
+        if not isinstance(self.seeds, list) or not self.seeds or any(type(s) is not int or s < 0 for s in self.seeds):
+            raise ValueError("Specify nonnegative integer seeds")
+        if len(set(self.seeds)) != len(self.seeds) or len(set(self.species)) != len(self.species):
+            raise ValueError("Repeated species or seeds would duplicate a run")
+        identifier(self.campaign)
+        identifier(self.behavior)
+
+
+@dataclass(frozen=True)
+class AerialCampaign(_Selection):
+    """Independent pilots. Only a named, completed parent can initialize a child."""
+
+    algorithm: str = "ppo"
+    total_timesteps: int = aerial_config.ROLLOUT
+    trunk_from: str = ""
+
+    def jobs(self, revision: str) -> list[Job]:
+        self.validate()
+        if any(s not in aerial_config.SPECIES for s in self.species):
+            raise ValueError("Launch aerial species separately from land and marine campaigns")
+        if self.algorithm != "ppo" or self.behavior not in aerial_config.BEHAVIORS:
+            raise ValueError(f"Use PPO and one of these aerial behaviors: {', '.join(aerial_config.BEHAVIORS)}")
+        steps = self.total_timesteps
+        if type(steps) is not int or steps < 1 or steps % aerial_config.ROLLOUT:
+            raise ValueError(f"Aerial total_timesteps must be a positive multiple of {aerial_config.ROLLOUT}")
+        if any(seed >= 2**32 for seed in self.seeds):
+            raise ValueError("Use seeds below 2**32 for aerial PPO")
+        if self.trunk_from != "":
+            identifier(self.trunk_from)
+            if self.trunk_from == "auto" or self.behavior == aerial_config.BEHAVIORS[0]:
+                raise ValueError("Only aerial child tasks accept an explicit parent run ID")
+        return [
+            Job(
+                identifier(f"{self.campaign}-{species}-{self.behavior}-s{seed}"),
+                revision,
+                dict(SPECIES=species, SEED=seed, BEHAVIOR=self.behavior, STEPS=steps, PARENT_DIR=self.trunk_from),
+            )
+            for species in self.species
+            for seed in self.seeds
+        ]
+
+
+@dataclass(frozen=True)
+class Campaign(_Selection):
     embodiment: str = "anatomical"
     algorithm: str = "ppo"
     run_kind: str = "certify"
@@ -102,16 +152,10 @@ class Campaign:
     replay_dashboard: bool | None = None
 
     def jobs(self, revision: str) -> list[Job]:
-        if not isinstance(self.species, list) or not self.species or not all(isinstance(s, str) for s in self.species):
-            raise ValueError("Specify a nonempty species list")
-        if not isinstance(self.seeds, list) or not self.seeds or any(type(s) is not int or s < 0 for s in self.seeds):
-            raise ValueError("Specify nonnegative integer seeds")
-        if len(set(self.seeds)) != len(self.seeds) or len(set(self.species)) != len(self.species):
-            raise ValueError("Repeated species or seeds would duplicate a run")
+        self.validate()
         if self.run_kind not in RUN_KINDS or self.algorithm not in ("ppo", "sac"):
             raise ValueError("Unknown run kind or algorithm")
-        for value in (self.campaign, self.behavior, self.embodiment):
-            identifier(value)
+        identifier(self.embodiment)
         if self.trunk_from:
             identifier(self.trunk_from)
         if type(self.n_envs) is not int or self.n_envs < 1:

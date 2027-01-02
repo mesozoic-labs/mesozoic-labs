@@ -1,4 +1,4 @@
-# Run the SB3 notebook from a terminal
+# Run training notebooks from a terminal
 
 Use this launcher for Google Colab sessions paid for with existing compute
 units. It never buys units or configures billing. For Google Cloud Batch,
@@ -8,8 +8,9 @@ still works independently.
 ## Start with an offline preview
 
 Run from a Git checkout on Linux or macOS. The launcher reads the committed
-[SB3 notebook](../../notebooks/sb3_training.ipynb) and passes the full commit
-ID to its setup cell. For live use, choose a commit available in the upstream
+[SB3 notebook](../../notebooks/sb3_training.ipynb) for land and marine models
+or the [aerial notebook](../../notebooks/aerial_training.ipynb) for gliders.
+It passes the full commit ID to the setup cell. For live use, choose a commit available in the upstream
 GitHub repository. Commit or set aside any notebook edits first. Use the same
 checkout revision to launch a campaign. For recovery, the host reads the
 notebook from the original commit in local Git even after a launcher upgrade.
@@ -24,6 +25,41 @@ python -m deploy.colab.launch --campaign trial --species velociraptor_mongoliens
 The preview validates the form and compiles all code cells without credentials,
 a runtime, or a queue write. A land quick test requests 50,000 steps per stage.
 For a short swimmer run use `--total-timesteps 5120` with the default run kind.
+
+## Train a glider
+
+Preview an experimental *Quetzalcoatlus northropi* pilot. The launcher uses a CPU
+by default for aerial PPO. The following command requests one rollout of 800
+decisions. Follow [Connect and submit](#connect-and-submit) and add `--submit`
+when ready to allocate the runtime.
+
+```sh
+python -m deploy.colab.launch --campaign glide --species quetzalcoatlus_northropi \
+    --behavior hold --seeds 0 --total-timesteps 800 --hardware CPU
+```
+
+Each behavior can train from scratch. Choose `hold` for a steady descending
+glide, `recover` for a roll disturbance, `locomote` for speed tracking or
+`follow_direction` for a turn. Set `--total-timesteps` to a positive multiple
+of 800. Use a separate campaign for aerial species. The existing `--species all`
+selection covers land and marine models. Aerial pilots have no certification,
+embodiment selection or periodic checkpoints.
+
+The notebook saves `run.json`, `evaluation.json`, `policy.zip` and
+`observation.pkl` under `MyDrive/mesozoic-labs/logs/aerial/<run_id>/`. Check
+`python -m deploy.colab.status` for the current phase and inspect the policy
+and scripted results in `evaluation.json` after verification and release.
+An interrupted pilot needs a fresh campaign name.
+
+To transfer weights and observation statistics from a completed run, give
+`--trunk-from` the trusted run ID of the preceding behavior in the order above.
+The runner checks the saved model and behavior before training. For example,
+after the Hold run above has synced, preview a Recover pilot with
+
+```sh
+python -m deploy.colab.launch --campaign glide --species quetzalcoatlus_northropi \
+    --behavior recover --seeds 0 --trunk-from glide-quetzalcoatlus_northropi-hold-s0
+```
 
 ## Connect and submit
 
@@ -48,7 +84,7 @@ the consent terminal into logs, or commit credentials.
 
 A submission sends one Python request containing the actual code cells in
 notebook order. This avoids waiting on a local connection between cells.
-The notebook installs its own dependencies, runs preflight, the baseline,
+The land notebook installs its own dependencies, runs preflight, the baseline,
 training and checkpoint selection, and applies the usual behavior gates.
 The final cells run evaluation, plots, replays, verification, Drive flush
 and automatic disconnect. The terminal prints paths for saved media. A
@@ -95,7 +131,7 @@ python -m deploy.colab.launch --manifest deploy/colab/hold.toml --submit --watch
   Only an explicit refusal and unchanged live inventory allow fallback.
 * `--min-units` blocks new work at or below the requested balance. This is a
   launch threshold. Already running sessions can consume the reserve.
-* Run IDs include campaign, species, embodiment, behavior and seed. Give
+* Run IDs include campaign, species, behavior, seed and, outside aerial pilots, embodiment. Give
   independent experiments distinct campaign names. A changed revision or
   conflicting settings under an existing ID stop submission.
 

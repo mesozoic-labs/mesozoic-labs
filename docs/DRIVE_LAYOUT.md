@@ -17,6 +17,7 @@ deletes with the runtime. The Drive summary notebook
 ```text
 <LOG_BASE>/
 ├── runs_summary.csv                    registered models, from the Drive summary notebook
+├── aerial/<run_id>/                   experimental glides, one behavior per run
 ├── marine/<species>/<behavior>/<stamp>/  experimental swimmer runs
 ├── <species>/<embodiment>/             one directory per model of configs/species_manifest.toml
 │   ├── runs_summary.csv                this model's rows
@@ -33,6 +34,17 @@ deletes with the runtime. The Drive summary notebook
 
 `<algo>` is the lowercase `ALGORITHM`, `ppo` or `sac`
 (`environments/shared/run_tree.py`, `run_tree_name`).
+
+## Aerial runs
+
+The [aerial notebook](../notebooks/aerial_training.ipynb) writes to
+`MyDrive/mesozoic-labs/logs/aerial/<run_id>/` with `USE_GOOGLE_DRIVE` enabled.
+The [Colab launcher](../deploy/colab/README.md#train-a-glider) selects Drive and supplies
+the run ID. Both keep the saved policy (`policy.zip`), observation statistics
+(`observation.pkl`), metadata and hashes (`run.json`) and results for both controllers
+(`evaluation.json`) together. Only load trusted runs. The launcher writes a separate
+`mesozoic-labs/colab-runs/<run_id>/1.json` receipt for progress and verification.
+Read the per-run results directly. The registered species summary excludes these pilots.
 
 ## Marine runs
 

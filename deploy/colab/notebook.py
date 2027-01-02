@@ -1,10 +1,12 @@
-"""Build one Colab kernel request from the code cells of a pinned SB3 notebook."""
+"""Build one Colab kernel request from the code cells of a pinned training notebook."""
 
 import ast
 import hashlib
 import inspect
 import json
 import re
+
+from examples.shared import aerial_config
 
 # The CLI owns the checkout, output identity, persistence and disconnect controls.
 _FORM = {
@@ -39,7 +41,13 @@ def build_script(
     """Parameterize literal form assignments only. Do not reconstruct the notebook's training loop."""
     if not re.fullmatch("[0-9a-f]{40}", revision) or not re.fullmatch("[A-Za-z0-9_-]{1,255}", run_id):
         raise ValueError("Expected a full commit SHA and a plain run ID")
-    if not {"SPECIES", "SEED"} <= settings.keys() <= _FORM:
+    aerial = settings.get("SPECIES") in aerial_config.SPECIES
+    if aerial:
+        if settings.keys() != {"SPECIES", "SEED", "BEHAVIOR", "STEPS", "PARENT_DIR"} or attempt != 1:
+            raise ValueError("Use the aerial pilot form for a fresh run")
+        if not re.fullmatch("[A-Za-z0-9_-]{0,200}", settings["PARENT_DIR"]):
+            raise ValueError("Use a plain parent run ID")
+    elif not {"SPECIES", "SEED"} <= settings.keys() <= _FORM:
         raise ValueError("Provide SPECIES, SEED and supported SB3 form fields only")
     if (
         type(attempt) is not int
@@ -55,13 +63,20 @@ def build_script(
         raise ValueError("Only a land resume accepts a positive checkpoint step")
 
     overrides = dict(settings, REPO_REF=revision, USE_GOOGLE_DRIVE=True, AUTO_DISCONNECT=True)
+    form_cells: tuple[str, ...] = ("setup", "settings", "identity", "training-options")
+    title = "aerial" if aerial else "sb3"
+    if aerial:
+        # The aerial notebook currently fixes the species in its Task.
+        overrides.pop("SPECIES")
+        overrides.update(MODE="train", RUN_DIR=run_id, DOWNLOAD=False)
+        form_cells = ("setup", "choose", "download")
     cells = []
     for cell in json.loads(notebook)["cells"]:
         if cell["cell_type"] != "code":
             continue
         tag = cell["metadata"]["id"]
         lines = "".join(cell["source"]).splitlines(keepends=True)
-        if tag in ("setup", "settings", "identity", "training-options"):
+        if tag in form_cells:
             for i, line in enumerate(lines):
                 name, _, literal = line.partition(" = ")
                 value, form, _ = literal.partition("# @param")
@@ -71,7 +86,7 @@ def build_script(
                         raise ValueError(f"Wrong type for {name}")
                     lines[i] = f"{name} = {chosen!r}\n"
         source = "".join(lines)
-        compile(source, f"sb3_training.ipynb#{tag}", "exec")
+        compile(source, f"{title}_training.ipynb#{tag}", "exec")
         cells.append((tag, source))
     tags = [tag for tag, _ in cells]
     required = [
@@ -94,13 +109,15 @@ def build_script(
         "verify",
         "finish",
     ]
+    if aerial:
+        required = ["setup", "choose", "storage", "run", "scores", "comparison", "verify", "download", "finish"]
     if (
         overrides
         or len(set(tags)) != len(tags)
         or tags[-1:] != ["finish"]
         or [tag for tag in tags if tag in required] != required
     ):
-        raise ValueError("Incompatible SB3 notebook cells or form controls")
+        raise ValueError(f"Incompatible {title} notebook cells or form controls")
 
     stable = {k: v for k, v in settings.items() if k not in ("MODE", "STAGE_OVERRIDE", "CHECKPOINT_PATH")}
     identity = dict(
@@ -111,6 +128,8 @@ def build_script(
         behavior=settings.get("BEHAVIOR", "hold"),
         settings_hash=hashlib.sha256(json.dumps(stable, sort_keys=True).encode()).hexdigest(),
     )
+    if aerial:
+        identity["aerial"] = True
     # The setup cell installs the checkout, so the runner must be self-contained until then.
     return (
         f"{inspect.getsource(validate_land_checkpoint)}\n{inspect.getsource(_execute)}\n"
@@ -174,6 +193,8 @@ def _execute(cells, identity, attempt, checkpoint_step):
     from google.colab import drive
 
     run_id = identity["run_id"]
+    aerial = identity.get("aerial", False)
+    title = "aerial" if aerial else "sb3"
     mount = Path("/content/drive")
     root = mount / "MyDrive" / "mesozoic-labs"
     receipt = root / "colab-runs" / run_id / f"{attempt}.json"
@@ -188,7 +209,7 @@ def _execute(cells, identity, attempt, checkpoint_step):
             raise RuntimeError("The CLI must mount Drive before submission")
 
     def status(event, **details):
-        directory = scope.get("RUN_DIR")
+        directory = root / "logs" / "aerial" / run_id if aerial else scope.get("RUN_DIR")
         row = dict(
             identity,
             attempt=attempt,
@@ -369,7 +390,13 @@ def _execute(cells, identity, attempt, checkpoint_step):
         receipt.touch(exist_ok=False)
         claimed = True
         for tag, code in cells:
-            if tag != "finish":  # Leave 'verified' visible during Drive flush and disconnect.
+            if aerial and tag == "run":
+                mounted(mount)
+                if scope["runs"] != root / "logs" / "aerial" or scope["RUN_DIR"] != run_id:
+                    raise ValueError("Expected the aerial run in the mounted Drive")
+                progress.update(stage=identity["behavior"], target=scope["STEPS"], unit="decisions")
+                status("training")
+            elif tag not in ("download", "finish"):  # Leave 'verified' visible during Drive flush and disconnect.
                 status("training" if tag == "train" or (tag == "resume" and attempt > 1) else tag)
             if tag == "confirm":
                 from notebook_support.sb3 import marine_training
@@ -381,10 +408,13 @@ def _execute(cells, identity, attempt, checkpoint_step):
                         continue_swimmer(tree)
                 else:
                     scope["RUN_ID"] = run_id
-            cell = compile(code, f"sb3_training.ipynb#{tag}", "exec")
+            cell = compile(code, f"{title}_training.ipynb#{tag}", "exec")
             if tag == "storage":
                 mounted(mount)
-                if marine:
+                if aerial:
+                    if not scope["USE_GOOGLE_DRIVE"] or not scope["AUTO_DISCONNECT"]:
+                        raise ValueError("Aerial campaigns require Drive and automatic disconnect")
+                elif marine:
                     scope["session"].swimmer_output = tree / datetime.now().strftime("%Y%m%d_%H%M%S_%f")
                 else:
                     review_checkpoint = check_run()
@@ -417,8 +447,19 @@ def _execute(cells, identity, attempt, checkpoint_step):
                 display_progress = scope["on_progress"]
                 scope["on_progress"] = observe
             if tag == "verify":
+                if aerial:
+                    mounted(mount)
+                    run = scope["report"]["run"]
+                    if (
+                        scope.get("verified") is not True
+                        or scope["directory"] != root / "logs" / "aerial" / run_id
+                        or any(run[key] != identity[key] for key in ("species", "behavior", "seed"))
+                        or run["steps"] != progress["target"]
+                    ):
+                        raise ValueError("Aerial notebook did not verify the requested pilot")
+                    progress.update(steps=run["steps"])
                 status("verified")
     except BaseException as exc:  # noqa: BLE001 - sanitize every failure crossing the CLI boundary.
         with suppress(OSError):
             status("failed", error=type(exc).__name__)
-        raise RuntimeError(f"SB3 notebook failed ({type(exc).__name__})") from None
+        raise RuntimeError(f"{title} notebook failed ({type(exc).__name__})") from None

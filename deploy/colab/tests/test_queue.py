@@ -6,7 +6,7 @@ from unittest.mock import Mock
 import pytest
 
 from deploy.colab import cli, launch, queue, resume, status
-from deploy.colab.plan import NOTEBOOK, ROOT, Campaign
+from deploy.colab.plan import AERIAL_NOTEBOOK, NOTEBOOK, ROOT, Campaign
 from deploy.colab.queue import Limits, Store, observe
 from deploy.colab.transport import Colab, Inventory, Slot
 
@@ -78,6 +78,27 @@ def test_clean_only_campaign(ctx, capsys):
     launch.main(["--species", SPECIES, "--seeds", "42", "--no-replay-dashboard"])
     (job,) = json.loads(capsys.readouterr().out)["jobs"]
     assert job["settings"]["REPLAY_DASHBOARD"] is False
+
+
+def test_aerial_queue_pins_the_gliding_notebook_and_reports_phases(ctx, monkeypatch, capsys):
+    store, client = ctx
+    source = Mock(return_value=(REVISION, (ROOT / AERIAL_NOTEBOOK).read_text()))
+    monkeypatch.setattr(launch, "source", source)
+    args = ["--campaign", "glide", "--species", "quetzalcoatlus_northropi", "--seeds", "0", "--submit"]
+    with pytest.raises(SystemExit):
+        launch.main(args + ["--run-kind", "certify"])
+    launch.main(args)
+    source.assert_called_once_with(path=AERIAL_NOTEBOOK)
+    assert client.requests == ["CPU"]
+    run_id = "glide-quetzalcoatlus_northropi-hold-s0"
+    assert store.load(run_id)["job"]["settings"]["STEPS"] == 800
+    capsys.readouterr()
+    status.main(["--state-dir", str(store.root), "--run-id", run_id])
+    (report,) = json.loads(capsys.readouterr().out)["runs"]
+    assert report["status"] == "active" and report["event"] == "training"
+    with pytest.raises(SystemExit):
+        resume.main(["--run-id", run_id])
+    assert "do not save periodic checkpoints" in capsys.readouterr().err
 
 
 def test_offline_all_species(tmp_path, monkeypatch, capsys):

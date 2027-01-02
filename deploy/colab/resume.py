@@ -4,6 +4,8 @@ import json
 from dataclasses import asdict
 from pathlib import Path
 
+from examples.shared import aerial_config
+
 from . import cli
 from .plan import Job, source
 from .queue import submit
@@ -26,6 +28,8 @@ def main(argv=None):
     store, client, limits = cli.context(args)
     record = store.load(args.run_id)
     job = Job(**record["job"])
+    if job.settings["SPECIES"] in aerial_config.SPECIES:
+        parser.error("Aerial runs do not save periodic checkpoints. Launch a fresh campaign.")
     number = len(record["attempts"])
     if not number or record.get("reservation"):
         parser.error("Review the existing allocation. Only a previous submission can be resumed.")
