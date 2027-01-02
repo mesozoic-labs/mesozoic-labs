@@ -101,9 +101,11 @@ def _edited(patch, module, old, new, tmp_path):
     """Load *module*'s source with one edit as a separate module, so its objects can replace the originals."""
     source = inspect.getsource(module)
     assert source.count(old) == 1, old
-    name = f"edited_{module.__name__.rpartition('.')[2]}_{len(list(tmp_path.iterdir()))}"
-    path = tmp_path / f"{name}.py"
+    package, _, basename = module.__name__.rpartition(".")
+    path = tmp_path / f"edited_{basename}_{len(list(tmp_path.iterdir()))}.py"
     path.write_text(source.replace(old, new), encoding="utf-8")
+    # Keep the edited copy in its original package so relative imports resolve.
+    name = f"{package}.{path.stem}"
     spec = importlib.util.spec_from_file_location(name, path)
     edited = importlib.util.module_from_spec(spec)
     patch.setitem(sys.modules, name, edited)

@@ -114,6 +114,12 @@ def test_is_sha256_digest_accepts_exactly_a_whole_lowercase_digest(value: object
         assert _accepts(lambda v: digests._validate_digest(v, field="f"), value) is accepted
 
 
+def test_is_sha256_hex_accepts_only_the_bare_digest():
+    for value in [*(value for value, _ in EDGE_CASES), *_fuzz_cases()]:
+        expected = isinstance(value, str) and len(value) == 64 and set(value) <= _LOWER_HEX
+        assert record_fields.is_sha256_hex(value) is expected, value
+
+
 def test_every_digest_check_agrees_with_the_rule_on_the_fuzz_table():
     cases = list(_fuzz_cases())
     accepted = [case for case in cases if _oracle(case)]

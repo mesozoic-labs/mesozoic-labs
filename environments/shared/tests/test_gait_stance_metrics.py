@@ -47,7 +47,7 @@ from environments.shared.gait.stance_metrics import (
     whole_foot_cop,
 )
 from environments.shared.model_id import ModelId
-from environments.shared.species_names import curriculum_model_ids
+from environments.shared.species_names import curriculum_species_ids, model_ids
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 GAIT = REPO_ROOT / "environments" / "shared" / "gait"
@@ -1083,11 +1083,11 @@ def test_the_gait_package_imports_neither_curriculum_nor_reporting():
 def test_no_species_env_module_imports_the_gait_package():
     """An import line would change an env module's bytes, and with them its identity (and digests)."""
     environments = REPO_ROOT / "environments"
-    # Each species' base class and each embodiment's class (decision D-D33), built from the manifest; the globs
-    # only check that nothing on disk is left out.
-    models = curriculum_model_ids()
+    # Only curriculum species have a shared base class. Check every registered
+    # embodiment's env, including walk, swim and glide, against the files on disk.
+    models = model_ids()
     assert models
-    modules = sorted({environments / model_id.species / "base_env.py" for model_id in models})
+    modules = sorted(environments / species / "base_env.py" for species in curriculum_species_ids())
     modules += sorted(environments / model_id.species / model_id.embodiment / "env.py" for model_id in models)
     modules += [environments / "shared" / name for name in ("base_env.py", "behavior_env.py")]
     on_disk = {*environments.glob("*/base_env.py"), *environments.glob("*/*/env.py")}
