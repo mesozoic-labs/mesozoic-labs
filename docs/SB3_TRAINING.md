@@ -1,5 +1,9 @@
 # Train and inspect a behavior in Colab
 
+This guide covers registered land and swimming tasks. For experimental glides, use the
+[aerial notebook](../notebooks/aerial_training.ipynb) and its
+[training guide](../examples/quetzalcoatlus_northropi/README.md#train-the-aerial-behaviors).
+
 For an interactive terminal, see the [Google Colab CLI launcher](../deploy/colab/README.md).
 It runs this notebook at a pinned commit, queues species and seeds, and
 supports Drive-backed progress checks and explicit PPO continuation.

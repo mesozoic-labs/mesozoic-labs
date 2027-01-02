@@ -45,7 +45,9 @@ past a couple of files get their own subdirectory (`investigations/`,
   specifications, stage budgets, gates, success definitions and historical run summaries.
   `python -m environments.shared.species_catalog` generates the whole file.
 - The [flight experiment](../examples/quetzalcoatlus_northropi/README.md) explains the free-flight
-  reference, the [shared air model](../examples/shared/README.md#add-another-glider) and local training.
+  reference, the [shared air model](../examples/shared/README.md#add-another-glider) and
+  [four aerial behaviors](../examples/quetzalcoatlus_northropi/README.md#train-the-aerial-behaviors)
+  in the [aerial notebook](../notebooks/aerial_training.ipynb).
 - [Aquatic modeling guide](https://mesozoiclabs.com/docs/aquatic-models) covers marine animals and the physics
   of their simulated tasks. [*Nanaimoteuthis*](../examples/nanaimoteuthis_haggarti/README.md) uses paired fins.
   [*Keuppia*](../examples/keuppia_levante/OPEN_WATER.md) uses a modeled jet and arm tendons.

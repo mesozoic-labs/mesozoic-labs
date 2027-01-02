@@ -114,6 +114,10 @@ or reproduce the three scripted trials with the base install.
 python -m examples.quetzalcoatlus_northropi.validate
 ```
 
+Use the [aerial training notebook](notebooks/aerial_training.ipynb) to compare a learned policy
+with fixed wing controls on [Hold, Recover, Locomote and Follow Direction](examples/quetzalcoatlus_northropi/README.md#train-the-aerial-behaviors).
+The first run takes 800 decisions. These short glides start aloft and have no certification.
+
 ## Train a policy
 
 Open the [Stable-Baselines3 notebook in Colab](https://colab.research.google.com/github/mesozoic-labs/mesozoic-labs/blob/main/notebooks/sb3_training.ipynb).
@@ -133,6 +137,7 @@ and disconnects. Open `reports/summary.md` in the run directory or
 | Notebook | Description |
 |---|---|
 | [`notebooks/sb3_training.ipynb`](notebooks/sb3_training.ipynb) | Train and evaluate species with Stable-Baselines3. |
+| [`notebooks/aerial_training.ipynb`](notebooks/aerial_training.ipynb) | Train and compare four Quetzalcoatlus glide behaviors with PPO. |
 | [`notebooks/google_drive_summary.ipynb`](notebooks/google_drive_summary.ipynb) | Collect and summarize training artifacts from Google Drive. |
 <!-- END GENERATED: NOTEBOOKS -->
 

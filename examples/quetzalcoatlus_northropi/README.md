@@ -13,9 +13,9 @@ at 24 m/s. Its shoulders hold the wings out and pitch both leading edges up by a
 | Species and embodiment | `quetzalcoatlus_northropi` / `anatomical` |
 | Model and surfaces | [MuJoCo XML](model.xml) and [six textured skins](skins/) |
 | Air and commands | [Wing parameters and initial state](glide.py) and [shared air forces](../shared/aerodynamics.py) |
-| Environment | [`GlideEnv`](env.py), available directly from a checkout |
+| Environments | [`GlideEnv`](env.py) for the original pilot and [`AerialEnv`](../shared/aerial.py) for the four behaviors |
 | Motion checks | [Level glide](validation.json) and [loads, bank recovery and sensitivity](audit.json) |
-| Training | [Local PPO script](train.py) |
+| Training | [Four aerial behaviors](#train-the-aerial-behaviors) · [Original PPO script](train.py) |
 | Explore | [Animal profile](https://mesozoiclabs.com/animals/quetzalcoatlus_northropi) · [Model page](https://mesozoiclabs.com/docs/models/quetzalcoatlus_northropi/anatomical) · [3D Playground](https://mesozoiclabs.com/play/quetzalcoatlus/) |
 
 ### Anatomical review
@@ -95,10 +95,69 @@ Use `--json examples/quetzalcoatlus_northropi/audit.json` to refresh the report.
 MuJoCo `qpos` rows at 24 Hz including both endpoints. Only the recorded images and poses are
 interpolated. The air calculation always steps at 500 Hz in the reference run.
 
+## Train the aerial behaviors
+
+Start with [the aerial notebook](../../notebooks/aerial_training.ipynb) in local Jupyter or
+[open it in Colab](https://colab.research.google.com/github/mesozoic-labs/mesozoic-labs/blob/main/notebooks/aerial_training.ipynb).
+**Run all** trains Hold for 800 decisions with seed 0 and compares the saved policy with fixed
+4.6° wing targets. Each trial starts in midair and lasts up to four seconds.
+
+| Task | What the policy practises | Evaluation flights |
+| --- | --- | --- |
+| Hold | Settle into a steady descent at 24 m/s with wings level | Level start and ±1° banks |
+| Recover | Regain that glide after a roll upset | ±2.5° and ±5° banks, then two separate flights with opposite roll torques |
+| Locomote | Match a requested airspeed while limiting energy lost per metre | 23.5, 24 and 24.5 m/s |
+| Follow Direction | Steer the path of travel while limiting sideslip | Each speed with a course 2° left or right |
+
+To train locally from the repository root, run the following commands. Each writes a new
+directory. Omit `--warm-start` to train any task independently.
+
+```sh
+python -m pip install -c constraints.txt -e ".[train]"
+python -m examples.shared.train_aerial quetzalcoatlus_northropi \
+  --behavior hold --steps 800 --seed 0 --output logs/aerial/hold
+python -m examples.shared.train_aerial quetzalcoatlus_northropi \
+  --behavior recover --warm-start logs/aerial/hold --output logs/aerial/recover
+python -m examples.shared.train_aerial quetzalcoatlus_northropi \
+  --behavior locomote --warm-start logs/aerial/recover --output logs/aerial/locomote
+python -m examples.shared.train_aerial quetzalcoatlus_northropi \
+  --behavior follow_direction --warm-start logs/aerial/locomote --output logs/aerial/follow
+python -m examples.shared.train_aerial --evaluate logs/aerial/follow
+```
+
+The [PPO trainer](../shared/train_aerial.py) defaults to one 800-decision rollout on CPU and seed 0.
+Use a positive multiple of 800 for a longer run. A warm start transfers the previous task's policy
+weights and observation statistics for this species, then starts a new optimizer and step budget.
+The original [18-observation pilot](#try-the-controls) uses a different input format.
+
+Keep `run.json`, `policy.zip` and `observation.pkl` together. Only load trusted runs.
+Pickle can execute code. The trainer checks file hashes and the model, task and scoring code before
+loading. Evaluation freezes the statistics and uses deterministic actions. Training writes both
+controllers' results to `evaluation.json`. Using `--evaluate` alone prints a fresh report without
+changing the files.
+
+### Reading the first results
+
+A trial **completes** if the model flies for four seconds. It **settles** if it also stays within
+the [tracking limits](../shared/README.md#score-a-glide) for at least the final half-second.
+In one local run of the commands above both controllers completed all 18 flights.
+
+| Task | PPO settled | Fixed targets settled |
+| --- | ---: | ---: |
+| Hold | 1/3 | 1/3 |
+| Recover | 1/6 | 2/6 |
+| Locomote | 0/3 | 0/3 |
+| Follow Direction | 0/6 | 0/6 |
+
+In Follow Direction, the policy reduced mean absolute course error from 2.00° to 1.60° while
+peak sideslip rose from nearly zero to 7.57°. This single seed and short budget check the training
+workflow. Reliable speed and turn control remain open questions. The tasks have no registered
+Gymnasium ID or certification. The site replays still show the original reference controllers.
+
 ## Try the controls
 
-[GlideEnv](env.py) is an experimental Gymnasium task in the source checkout. It has no registered ID,
-notebook entry, certified policy or dependency on a land curriculum. To repeat the scripted glide, run
+[GlideEnv](env.py) preserves the original single-task experiment. To repeat the scripted glide
+from a source checkout, run
 
 ```python
 from examples.quetzalcoatlus_northropi.env import GlideEnv
