@@ -1,0 +1,76 @@
+name: Train aerial PPO
+run-name: Aerial PPO · ${{ inputs.behavior }} · seed ${{ inputs.seed }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      species:
+        description: Glider
+        required: true
+        type: choice
+        options:
+          - quetzalcoatlus_northropi
+        default: quetzalcoatlus_northropi
+      behavior:
+        description: Target behavior
+        required: true
+        type: choice
+        options:
+          - hold
+          - recover
+          - locomote
+          - follow_direction
+        default: hold
+      steps:
+        description: Decisions per behavior (positive multiple of 800)
+        required: true
+        type: number
+        default: 800
+      seed:
+        description: Training seed (0 to 4294967295)
+        required: true
+        type: number
+        default: 0
+      curriculum:
+        description: Train from Hold through the target, warm-starting each next behavior
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  train:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install CPU training dependencies
+        run: |
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch==2.13.0"
+          python -m pip install -e ".[train]" -c constraints.txt
+
+      - name: Train and compare with the scripted glide
+        env:
+          PYTHONPATH: .
+          SPECIES: ${{ inputs.species }}
+          BEHAVIOR: ${{ inputs.behavior }}
+          STEPS: ${{ inputs.steps }}
+          SEED: ${{ inputs.seed }}
+          CURRICULUM: ${{ inputs.curriculum }}
+        run: python .github/scripts/train_aerial.py
+
+      - name: Save policies, normalization and evaluation reports
+        uses: actions/upload-artifact@v7
+        with:
+          name: aerial-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/aerial
+          if-no-files-found: error
+          retention-days: 14
