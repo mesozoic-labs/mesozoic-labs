@@ -61,7 +61,7 @@ from environments.shared.observation_noise import OBSERVATION_NOISE_ENV_KEYS
 from environments.shared.plant_contract import load_plant_versions
 from environments.shared.plant_contract.policy_layer import _policy_interface_payload
 from environments.shared.reporting.stance_report import SpawnYaw, _apply_spawn_yaw
-from environments.shared.species_names import model_ids
+from environments.shared.species_names import curriculum_model_ids
 from environments.triceratops_horridus.robot.env import TriceratopsHorridusRobotEnv
 
 from .heading_free_helpers import (
@@ -127,7 +127,7 @@ def animal(request):
 
 def test_every_model_is_heading_free():
     """Every registered model is covered here, each on its schema (the plant's ``observation_schema``)."""
-    assert set(HEADING_FREE_ENVS) == set(EXPECTED_LAYOUTS) == set(model_ids())
+    assert set(HEADING_FREE_ENVS) == set(EXPECTED_LAYOUTS) == set(curriculum_model_ids())
     versions = load_plant_versions()[1]
     assert {model_id: versions[model_id].observation_schema for model_id in EXPECTED_LAYOUTS} == {
         model_id: schema for model_id, (schema, _) in EXPECTED_LAYOUTS.items()

@@ -23,7 +23,7 @@ from environments.shared.plant_contract import (
     validate_model_plant,
 )
 from environments.shared.species_config import SpeciesConfig
-from environments.shared.species_names import model_ids
+from environments.shared.species_names import curriculum_model_ids
 from environments.shared.tb_sync import _is_gcs_path, _make_local_tb_dir, _sync_tb_to_gcs
 from environments.shared.train_base import (
     _build_core_callbacks,
@@ -57,10 +57,10 @@ logger.setLevel(logging.INFO)
 importlib.import_module("environments.shared." + sys.argv[1])
 from environments.shared import curriculum, reporting, result_bundle
 from environments.shared.reporting import runs_summary
-from environments.shared.species_names import model_ids
+from environments.shared.species_names import curriculum_model_ids
 from environments.shared.species_registry import get_species_config
 
-for model in model_ids():
+for model in curriculum_model_ids():
     assert get_species_config(model).model_id == model
 for package in (curriculum, reporting, result_bundle):
     assert set(package.__all__) <= set(dir(package))
@@ -1336,7 +1336,7 @@ class TestFollowDirectionCurriculum(_MockCurriculum):
         monkeypatch.setattr(train_base, "_post_training_command_verdict", command_verdict)
         return events, results
 
-    @pytest.mark.parametrize("model_id", model_ids(), ids=str)
+    @pytest.mark.parametrize("model_id", curriculum_model_ids(), ids=str)
     def test_default_walks_every_declared_edge_with_frozen_recovery(
         self, tmp_path, monkeypatch, caplog, panels, model_id
     ):

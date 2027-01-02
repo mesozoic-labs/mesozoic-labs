@@ -37,13 +37,11 @@ solver, revised fin coefficients, scaled servos and fixed net weight in §5. The
 measurements with the operating model at both timesteps. The original measurements below describe the baseline.
 
 **Training update, 2026-12-12.** Both species now train as free swimmers. This supersedes the fixed-base
-`reach` proposal for *Keuppia* in §7 and the order of experimental training in §8. The dry arm trial
+`reach` proposal for *Keuppia* in §7 and the training order in §8. The dry arm trial
 remains a scripted reference. The [SB3 notebook](../notebooks/sb3_training.ipynb) offers `hold`,
 `locomote`, `follow_direction` and `recover` for both animals. The same
-[swimming tasks](../examples/shared/SWIMMING.md) run from `examples.shared.train_marine`, which now
-accepts `--output` for checkpoints and reports. These runs are experimental. The manifest, plant
-contracts and certification gates remain separate work. The following sections preserve the original
-decisions and proposed sequence.
+[swimming tasks](../environments/shared/motion/SWIMMING.md) also run from the command line
+and accept `--output` for checkpoints and reports.
 
 **Notebook update, 2026-12-13.** Both swimmers use the `anatomical` embodiment.
 Choose `SPECIES`, `EMBODIMENT` and `BEHAVIOR` in the
@@ -63,10 +61,16 @@ earlier body, that of commit `e9f6c797`. The net weight stays at 0.05%, which is
 15 mN and the commands their 0.02–0.04 m/s. Observations and actions keep their layout of 340 and 4 numbers, but 280 of
 the 340 describe seven arms that now stand in other places. No policy has trained on this body.
 
+**Current layout.** Both species appear in the [species catalog](SPECIES_CATALOG.md)
+and register with Gymnasium. Their trainers use `environments.shared.motion.train_marine`
+and the [shared log layout](DRIVE_LAYOUT.md#ppo-screens).
+The screens use a swimmer-specific plant fingerprint and evaluation criteria.
+The sections below preserve the original proposal and paths at the baseline revision.
+
 ## 1. The question and the answer
 
-The marine examples (`examples/nanaimoteuthis_haggarti`, the fin-swimming coleoid, and `examples/keuppia_levante`,
-the tendon-driven octopus arm) train today only through their command-line tasks
+At the baseline revision, the marine models (`examples/nanaimoteuthis_haggarti`, the fin-swimming coleoid, and `examples/keuppia_levante`,
+the tendon-driven octopus arm) trained only through their command-line tasks
 (`python -m examples.shared.train_marine`). The question was whether the SB3 notebook should train them, whether the
 behaviours should be standardised across land and sea, and whether a second training notebook is needed.
 

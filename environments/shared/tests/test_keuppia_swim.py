@@ -6,11 +6,18 @@ import mujoco
 import numpy as np
 import pytest
 
-from examples.keuppia_levante import swim
-from examples.keuppia_levante.swim import ACTION_NAMES, JET_N, NET_WEIGHT_FRACTION, TENDON_N, apply_action, load_swimmer
-from examples.nanaimoteuthis_haggarti import physics
-from examples.nanaimoteuthis_haggarti.motion import physics_fault
-from examples.shared.hydrodynamics import AddedMass
+from environments.keuppia_levante.anatomical import swim
+from environments.keuppia_levante.anatomical.swim import (
+    ACTION_NAMES,
+    JET_N,
+    NET_WEIGHT_FRACTION,
+    TENDON_N,
+    apply_action,
+    load_swimmer,
+)
+from environments.nanaimoteuthis_haggarti.anatomical import physics
+from environments.nanaimoteuthis_haggarti.anatomical.motion import physics_fault
+from environments.shared.motion.hydrodynamics import AddedMass
 
 
 @pytest.fixture(scope="module")

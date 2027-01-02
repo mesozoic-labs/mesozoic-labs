@@ -10,6 +10,7 @@ import pytest
 
 from environments.shared.file_io import sha256_file
 from environments.shared.model_id import ModelId
+from environments.shared.motion.robustness_marine import run_marine
 from environments.shared.reporting import robustness, robustness_batch
 from environments.shared.reporting.robustness_suite import (
     DEFAULT_PROFILES,
@@ -20,9 +21,8 @@ from environments.shared.reporting.robustness_suite import (
     suite_for,
 )
 from environments.shared.scripts.robustness_report import DEFAULT_SUITE, main
-from environments.shared.species_names import model_entry, model_ids
+from environments.shared.species_names import curriculum_model_ids, model_entry
 from environments.shared.swimmer_config import FIN, SPECIES
-from examples.shared.robustness_marine import run_marine
 
 ANIMAL = ModelId("velociraptor_mongoliensis", "anatomical")
 ROBOT = ModelId("triceratops_horridus", "robot")
@@ -39,7 +39,7 @@ def _profiles(path: Path, *edits: tuple[str, str]) -> Path:
 
 
 def test_profiles_cover_each_species_and_embodiment_once(capsys):
-    expected = {*model_ids(), *(ModelId(species, "anatomical") for species in SPECIES)}
+    expected = {*curriculum_model_ids(), *(ModelId(species, "anatomical") for species in SPECIES)}
     assert set(available_models()) == expected and len(available_models()) == len(expected)
     assert main(["--list"], marine_runner=run_marine) == 0
     listing = capsys.readouterr().out.splitlines()

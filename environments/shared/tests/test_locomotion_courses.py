@@ -4,12 +4,12 @@ import mujoco
 import numpy as np
 import pytest
 
-from examples.shared.footfalls import swing_events
-from examples.shared.ground_contacts import GroundContacts
-from examples.shared.locomotion_courses import Course, Mound
-from examples.shared.turn_metrics import TurnCourse, circular_path_metrics
-from examples.stegosaurus_stenops.build import MODEL_PATH as STEGOSAURUS_MODEL
-from examples.stegosaurus_stenops.walk import WalkController as StegosaurusWalk
+from environments.shared.motion.footfalls import swing_events
+from environments.shared.motion.ground_contacts import GroundContacts
+from environments.shared.motion.locomotion_courses import Course, Mound
+from environments.shared.motion.turn_metrics import TurnCourse, circular_path_metrics
+from environments.stegosaurus_stenops.anatomical.build import MODEL_PATH as STEGOSAURUS_MODEL
+from environments.stegosaurus_stenops.anatomical.walk import WalkController as StegosaurusWalk
 
 
 def test_swing_events_require_both_a_complete_unloading_and_local_clearance():

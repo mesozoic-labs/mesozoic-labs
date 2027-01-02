@@ -38,9 +38,9 @@ import numpy as np
 import pytest
 
 from environments.shared.surface_bounds import edge_crossings, mesh_points, skin_bounds, transverse_section
-from examples.stegosaurus_stenops.build import MODEL_PATH
-from examples.stegosaurus_stenops.validate import FEET, summarize, trial
-from examples.stegosaurus_stenops.walk import PERIOD, START, WalkController
+from environments.stegosaurus_stenops.anatomical.build import MODEL_PATH
+from environments.stegosaurus_stenops.anatomical.validate import FEET, summarize, trial
+from environments.stegosaurus_stenops.anatomical.walk import PERIOD, START, WalkController
 
 #: Best value, lowest, highest, and how close the model comes to the best value.
 PROPORTIONS = {

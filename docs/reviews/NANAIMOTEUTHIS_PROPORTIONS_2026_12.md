@@ -1,6 +1,6 @@
 # Nanaimoteuthis haggarti at the proportions of living finned octopuses
 
-**December 23, 2026 · MuJoCo 3.10.0 · experimental swimmer without a plant revision**
+**December 23, 2026 · MuJoCo 3.10.0 · swimmer without a plant revision**
 
 The 8 m swimmer has a new body. Only lower jaws of this animal have been found, so its shape now follows the living finned octopuses it is grouped with. The mantle runs into the head without a waist, eight arms trail together in four mirrored pairs, and the web reaches almost to the arm tips. The simulated animal weighs 3,162 kg (2,842 kg before), swims 2.54 m in its 12 s straight trial (2.12 m) and turns 11.0° (9.9°). The scripted steering controller still holds all 60 of its test goals. No policy has trained on this body yet. Decision D-D88 in the [recipes plan](../BEHAVIOR_RECIPES_PLAN.md) records the change.
 
@@ -81,9 +81,9 @@ Where sources disagree, living and fresh animals count for more than museum ones
 
 With its arms laid straight the animal is 8.00 m long. The slight flare of the arm tips costs 18 mm in the resting pose. The arm bases are spaced evenly around an oval that is wider than it is high, as the evidence gives them. Seen from the axis of the body, they therefore stand 4.0 to 4.5° nearer to the sides than the 22.5, 67.5, 112.5 and 157.5° of the evidence table. That is inside its range of ±5°.
 
-The mantle, the two fins, their four servos, the sensors and the four fin amplitudes that a policy sets keep their names, number and order. The arms have new names, `left_arm_1` to `right_arm_4` with pair 1 on top, because "long" and "curled" no longer describe them. Each arm still has four sections and three bends with two axes each. The simulated body is still made of 36 ellipsoids. Two of them stand for the mantle and head. They hold the estimated 1.28 m³ and stay within 0.125 m of the drawn skin. The swimmer has no plant revision. Its record is [`validation.json`](../../examples/nanaimoteuthis_haggarti/validation.json), measured again for this body.
+The mantle, the two fins, their four servos, the sensors and the four fin amplitudes that a policy sets keep their names, number and order. The arms have new names, `left_arm_1` to `right_arm_4` with pair 1 on top, because "long" and "curled" no longer describe them. Each arm still has four sections and three bends with two axes each. The simulated body is still made of 36 ellipsoids. Two of them stand for the mantle and head. They hold the estimated 1.28 m³ and stay within 0.125 m of the drawn skin. The swimmer has no plant revision. Its record is [`validation.json`](../../environments/nanaimoteuthis_haggarti/anatomical/assets/validation.json), measured again for this body.
 
-Arms, fins, mantle and head carry the mass and feel the water. The web, the suckers, the cirri, the eyes and the funnel are drawn and nothing more. The drawing comes from [`build_surfaces.py`](../../examples/nanaimoteuthis_haggarti/build_surfaces.py), a script in this repository. This model does not wear a skin made in Blender. The script reads the mantle tip, the fin hinges and the center lines of the arms from `model.xml`. All other dimensions stand in tables of the evidence inside the script. [`test_nanaimoteuthis_proportions.py`](../../environments/shared/tests/test_nanaimoteuthis_proportions.py) holds the drawing and the simulated body to the ranges above. It also keeps the simulated mantle, head and arms within 0.125 m of the drawn skin.
+Arms, fins, mantle and head carry the mass and feel the water. The web, the suckers, the cirri, the eyes and the funnel are drawn and nothing more. The drawing comes from [`build_surfaces.py`](../../environments/nanaimoteuthis_haggarti/anatomical/build_surfaces.py), a script in this repository. This model does not wear a skin made in Blender. The script reads the mantle tip, the fin hinges and the center lines of the arms from [`nanaimoteuthis_haggarti_anatomical.xml`](../../environments/nanaimoteuthis_haggarti/anatomical/assets/nanaimoteuthis_haggarti_anatomical.xml). All other dimensions stand in tables of the evidence inside the script. [`test_nanaimoteuthis_proportions.py`](../../environments/shared/tests/test_nanaimoteuthis_proportions.py) holds the drawing and the simulated body to the ranges above. It also keeps the simulated mantle, head and arms within 0.125 m of the drawn skin.
 
 ![View from behind into the previous and the revised arm crown, and a closer view of the suckers and cirri of the revised one](nanaimoteuthis_haggarti_2026_12/crown.png)
 
@@ -201,12 +201,12 @@ Run these from the repository root. A checkout of `5394b859` runs the same comma
 export PYTHONPATH=. OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
 D=docs/investigations/swimmer_hydrodynamics_2026_12
 python -m pytest environments/shared/tests/test_nanaimoteuthis_proportions.py
-python -m examples.nanaimoteuthis_haggarti.validate --output /tmp/swim-4ms.json
-python -m examples.nanaimoteuthis_haggarti.validate --timestep-factor 0.25 --output /tmp/swim-1ms.json
+python -m environments.nanaimoteuthis_haggarti.anatomical.validate --output /tmp/swim-4ms.json
+python -m environments.nanaimoteuthis_haggarti.anatomical.validate --timestep-factor 0.25 --output /tmp/swim-1ms.json
 python "$D/strokes.py" > /tmp/strokes.jsonl
 python "$D/recheck.py" --workers 3 > /tmp/panel.jsonl
 python "$D/roundoff_ensemble.py" --seed 8002 --timestep 0.004
-python -m examples.nanaimoteuthis_haggarti.render_review anatomy crown
+python -m environments.nanaimoteuthis_haggarti.anatomical.render_review anatomy crown
 ```
 
 The last command draws both figures. The lift, the inertias, the arm motion, the height of the fins, the steering panel, the hold at 0.1% and the cruise at 0.32 m/s were measured with scratch scripts that are not in the repository.

@@ -50,7 +50,7 @@ from environments.shared.species_catalog import (
     render_readme_species,
     render_readme_species_summary,
 )
-from environments.shared.species_names import model_ids
+from environments.shared.species_names import curriculum_model_ids, model_ids
 from environments.shared.stage_manifest import load_stage_manifest, resolve_stage_key
 from notebook_support.sb3.curriculum import Curriculum
 
@@ -86,7 +86,7 @@ def _models(catalog: dict[str, Any]) -> dict[ModelId, dict[str, Any]]:
 def test_catalog_derives_current_model_and_stage_facts() -> None:
     """Pin the schema consumed by the site and the model and stage facts."""
     catalog = build_catalog()
-    assert catalog["schema_version"] == 6
+    assert catalog["schema_version"] == 7
     models = _models(catalog)
 
     assert {
@@ -114,6 +114,10 @@ def test_catalog_derives_current_model_and_stage_facts() -> None:
         # T-Rex's bite box (0.2 kg) and the dibothrosuchus's snap box
         # (0.02 kg) left with it (85.72 -> 85.52, 8.65 -> 8.63 kg).  The T-Rex
         # rebuilt to the adult's proportions (note 30) weighs 85.57 kg.
+        ModelId("stegosaurus_stenops", "anatomical"): (64, 16, 31, 30, 16, 1559.999995),
+        ModelId("nanaimoteuthis_haggarti", "anatomical"): (124, 4, 59, 58, 4, 3162.196803),
+        ModelId("keuppia_levante", "anatomical"): (340, 4, 167, 166, 6, 0.186171),
+        ModelId("quetzalcoatlus_northropi", "anatomical"): (18, 2, 11, 10, 4, 200.0),
         ALLOSAURUS_FRAGILIS: (41, 10, 19, 18, 10, 1482.2),
         VELOCIRAPTOR_MONGOLIENSIS: (67, 17, 30, 29, 17, 15.0),
         TYRANNOSAURUS_REX: (59, 15, 28, 27, 15, 85.57068),
@@ -218,10 +222,17 @@ def test_catalog_publishes_layered_plant_contract() -> None:
         TRICERATOPS_HORRIDUS_ROBOT: (3, 2, 2, quadruped),
     }
     models = _models(catalog)
-    assert set(expected) == set(models) == set(model_ids())
+    assert set(models) == set(model_ids())
+    assert set(expected) == set(curriculum_model_ids())
     digest_pattern = re.compile(r"sha256:[0-9a-f]{64}")
     for model_id, entry in models.items():
         plant = entry["model"]["plant_contract"]
+        if model_id not in expected:
+            assert plant is None
+            assert not entry["stages"] and not entry["deliverable_metrics"]
+            assert entry["screen_budgets"] and all(b > 0 for b in entry["screen_budgets"].values())
+            assert entry["success_metrics"] and entry["training_notebooks"] == ["sb3_training"]
+            continue
         assert digest_pattern.fullmatch(plant["bundle_sha256"])
         assert digest_pattern.fullmatch(plant["source_closure_sha256"])
         assert (
@@ -542,7 +553,8 @@ def test_catalog_exports_effective_stage_gates() -> None:
         "recovery_dwell_steps": None,
     }
 
-    for model_id, entry in models.items():
+    for model_id in curriculum_model_ids():
+        entry = models[model_id]
         stages_by_id = {stage["id"]: stage for stage in entry["stages"]}
         assert list(stages_by_id) == ["hold", "recover", "locomote", "follow_direction"]
         if model_id != TYRANNOSAURUS_REX:
@@ -678,7 +690,7 @@ def test_catalog_scopes_success_semantics_to_training_backends() -> None:
     # velocity as their backend success metric, and the Allosaurus its walking
     # course; since decision D-D62 every model states its live locomote stage's
     # command-tracking gate, word for word the locomote deliverable's.
-    for model_id in model_ids():
+    for model_id in curriculum_model_ids():
         metrics = models[model_id]["success_metrics"]
         assert [metric["backends"] for metric in metrics] == [["stable-baselines3"]], model_id
         walk = next(metric for metric in models[model_id]["deliverable_metrics"] if metric["deliverable"] == "locomote")
@@ -1010,7 +1022,7 @@ def test_current_gate_kinds_follow_the_manifest() -> None:
         "locomote": "command_tracking/v1",
         "follow_direction": "command_tracking/v1",
     }
-    for model_id in model_ids():
+    for model_id in curriculum_model_ids():
         assert current_gate_kinds(model_id)["locomote"] == "command_tracking/v1", model_id
 
 
@@ -1134,7 +1146,9 @@ def test_stage_rows_carry_the_recipe_dag() -> None:
 
 def test_stage_rows_carry_recipe_edges_for_every_model() -> None:
     """Every non-root row names an EARLIER row id (list order is topological)."""
-    for model_id, entry in _models(build_catalog()).items():
+    models = _models(build_catalog())
+    for model_id in curriculum_model_ids():
+        entry = models[model_id]
         seen: list[str] = []
         roots = 0
         for stage in entry["stages"]:
@@ -1376,7 +1390,9 @@ def test_provisional_is_rederived_from_the_current_config(tmp_path: Path, monkey
 
 def test_stage_rows_carry_the_current_certification_seeds() -> None:
     """Every stage row exports ``certification_seeds`` top-level (never inside the gate): two hold stages 2, else 1."""
-    for model_id, entry in _models(build_catalog()).items():
+    models = _models(build_catalog())
+    for model_id in curriculum_model_ids():
+        entry = models[model_id]
         expected = current_certification_seeds(model_id)
         for stage in entry["stages"]:
             assert stage["certification_seeds"] == expected[stage["id"]]
@@ -1622,7 +1638,9 @@ def test_deliverable_metrics_cover_every_declared_deliverable() -> None:
     published semantics attach to the node a chain would actually target.
     """
     catalog = build_catalog()
-    for model_id, entry in _models(catalog).items():
+    models = _models(catalog)
+    for model_id in curriculum_model_ids():
+        entry = models[model_id]
         manifest = load_stage_manifest(model_id)
         metrics = entry["deliverable_metrics"]
         assert metrics, model_id
@@ -1753,7 +1771,8 @@ def test_hold_deliverable_metrics_name_the_current_quality_gate() -> None:
     """The published hold criteria follow the model's current gate."""
     models = _models(build_catalog())
 
-    for model_id, model in models.items():
+    for model_id in curriculum_model_ids():
+        model = models[model_id]
         assert current_gate_kinds(model_id)["hold"] == STANCE_HEADING_GATE_KIND, model_id
         hold = next(
             metric
@@ -1768,17 +1787,14 @@ def test_hold_deliverable_metrics_name_the_current_quality_gate() -> None:
         assert "-90, -45, 0, 45, 90 and 180 degrees" in definition, model_id
 
 
-def test_species_manifest_schema_version_is_3(tmp_path: Path) -> None:
-    """The committed manifest is schema 3 and the reader refuses schema 2.
-
-    Re-pinned 2 -> 3 on 2026-10-11 (decision D-D33): one table per species, one per embodiment.
-    """
+@pytest.mark.parametrize("version", [2, 3])
+def test_species_manifest_requires_workflow_schema(tmp_path: Path, version: int) -> None:
+    """Schema 4 adds the training workflow to the species/embodiment pair."""
     manifest_text = DEFAULT_MANIFEST_PATH.read_text(encoding="utf-8")
-    with DEFAULT_MANIFEST_PATH.open("rb") as handle:
-        assert tomllib.load(handle)["schema_version"] == 3
+    assert tomllib.loads(manifest_text)["schema_version"] == 4
     stale = tmp_path / "species_manifest.toml"
-    stale.write_text(manifest_text.replace("schema_version = 3", "schema_version = 2", 1), encoding="utf-8")
-    with pytest.raises(CatalogError, match="declares schema_version 2; this reader accepts 3"):
+    stale.write_text(manifest_text.replace("schema_version = 4", f"schema_version = {version}", 1), encoding="utf-8")
+    with pytest.raises(CatalogError, match=f"declares schema_version {version}; this reader accepts 4"):
         build_catalog(stale)
 
 
@@ -1823,6 +1839,9 @@ def test_committed_stage_videos_are_keyed_by_id() -> None:
     ]
     assert models
     for model_id, table in models:
+        if table["workflow"] != "curriculum":
+            assert not table.get("stage_videos")
+            continue
         declared = {entry.id for entry in load_stage_manifest(model_id).stages}
         for video in table.get("stage_videos", []):
             assert isinstance(video["stage"], str), (model_id, video["stage"])
@@ -1978,7 +1997,10 @@ def test_readme_species_summary_rows_keep_anchors_and_resolve() -> None:
         assert f"]({package_readme.as_posix()})" in row
         assert (REPOSITORY_ROOT / package_readme).is_file()
         assert f"](docs/SPECIES_CATALOG.md#{model_id.anchor})" in row
-        assert f"](https://mesozoiclabs.com/docs/models/{model_id.species}/{model_id.embodiment})" in row
+        if entry["screen_budgets"]:
+            assert f"](https://mesozoiclabs.com/animals/{model_id.species})" in row
+        else:
+            assert f"](https://mesozoiclabs.com/docs/models/{model_id.species}/{model_id.embodiment})" in row
     committed = DEFAULT_README_PATH.read_text(encoding="utf-8")
     begin, end = "<!-- BEGIN GENERATED: SPECIES -->\n", "\n<!-- END GENERATED: SPECIES -->"
     assert committed.split(begin, 1)[1].split(end, 1)[0] == rendered
@@ -2139,7 +2161,7 @@ def test_result_rows_keep_the_keys_of_the_catalog_schema(tmp_path: Path, monkeyp
         "deliverable": deliverables,
         "headline": [metric for row in deliverables for metric in row["headline"]],
     }
-    assert CATALOG_SCHEMA_VERSION == 6
+    assert CATALOG_SCHEMA_VERSION == 7
     assert {name: " ".join(sorted(set().union(*entries))) for name, entries in rows.items()} == {
         "result": (
             "algorithm backend backend_version date deliverables final_avg_reward hardware parallel_envs "

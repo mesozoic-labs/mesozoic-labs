@@ -23,8 +23,9 @@ past a couple of files get their own subdirectory (`investigations/`,
   program state, the run plan and the open items.
 - [PLANT_CONTRACT.md](PLANT_CONTRACT.md) — versioned policy-interface,
   physics, visual, and source identities for MuJoCo models and checkpoints.
-- [SB3_TRAINING.md](SB3_TRAINING.md) — choose a model and behavior, train or view a run,
-  resume an interrupted stage and publish results from the SB3 notebook.
+- [SB3_TRAINING.md](SB3_TRAINING.md) covers training any model in
+  [Colab](SB3_TRAINING.md#train-in-colab), [GitHub Actions](SB3_TRAINING.md#train-with-github-actions)
+  or [the terminal](SB3_TRAINING.md#run-the-same-session-from-a-terminal).
 - [MODEL_HUB.md](MODEL_HUB.md) covers publishing multiple certified training seeds
   to Hugging Face, running inference and loading a parent for further training.
 - [RESULT_BUNDLES.md](RESULT_BUNDLES.md) — canonical Colab/Google Drive result
@@ -41,17 +42,20 @@ past a couple of files get their own subdirectory (`investigations/`,
 - [TRAIN_DIRECTION_AND_TERRAIN.md](TRAIN_DIRECTION_AND_TERRAIN.md) covers
   changing commands on flat ground and 3D commands in open water. The final
   sections document the earlier direction and terrain pilots.
-- [SPECIES_CATALOG.md](SPECIES_CATALOG.md) lists the **registered training environments**, with their
-  specifications, stage budgets, gates, success definitions and historical run summaries.
+- [SPECIES_CATALOG.md](SPECIES_CATALOG.md) lists all 13 models across 11 species.
+  It includes each model's capabilities and the available training criteria and results.
   `python -m environments.shared.species_catalog` generates the whole file.
-- The [flight experiment](../examples/quetzalcoatlus_northropi/README.md) explains the free-flight
-  reference, the [shared air model](../examples/shared/README.md#add-another-glider) and
-  [four aerial behaviors](../examples/quetzalcoatlus_northropi/README.md#train-the-aerial-behaviors)
+- On land, explore the [Stegosaurus walk](../environments/stegosaurus_stenops/README.md),
+  [Triceratops courses](../environments/triceratops_horridus/anatomical/reference/README.md)
+  and [land training curriculum](SB3_TRAINING.md).
+- The [Quetzalcoatlus guide](../environments/quetzalcoatlus_northropi/README.md) explains the free-flight
+  reference, the [shared air model](../environments/shared/motion/README.md#add-another-glider) and
+  [four aerial behaviors](../environments/quetzalcoatlus_northropi/README.md#train-the-aerial-behaviors)
   in the [aerial notebook](../notebooks/aerial_training.ipynb).
 - [Aquatic modeling guide](https://mesozoiclabs.com/docs/aquatic-models) covers marine animals and the physics
-  of their simulated tasks. [*Nanaimoteuthis*](../examples/nanaimoteuthis_haggarti/README.md) uses paired fins.
-  [*Keuppia*](../examples/keuppia_levante/OPEN_WATER.md) uses a modeled jet and arm tendons.
-  Both support the same [open-water training tasks](../examples/shared/SWIMMING.md) in the SB3 notebook.
+  of their simulated tasks. [*Nanaimoteuthis*](../environments/nanaimoteuthis_haggarti/README.md) uses paired fins.
+  [*Keuppia*](../environments/keuppia_levante/OPEN_WATER.md) uses a modeled jet and arm tendons.
+  Both support the same [open-water training tasks](../environments/shared/motion/SWIMMING.md) in the SB3 notebook.
   The [contributor guide](../CONTRIBUTING.md#adding-a-marine-reference) describes how to add another sea animal.
 - [SPECIES_NAMING.md](SPECIES_NAMING.md) — the species IDs, the
   embodiments and the one rule that derives every model identifier from the
@@ -79,7 +83,7 @@ past a couple of files get their own subdirectory (`investigations/`,
 | [GAIT_QUALITY_PLAN_2026_09.md](GAIT_QUALITY_PLAN_2026_09.md) | 2026-09-28 | Gate proposals and decisions following the [gait audit](investigations/GAIT_AUDIT_2026_09.md) |
 | [HEADING_INVARIANCE_DESIGN_2026_10.md](HEADING_INVARIANCE_DESIGN_2026_10.md) | 2026-10-08 | Heading-free observations and six-heading checks, with [experimental evidence](investigations/heading_2026_10/README.md) |
 | [TRICERATOPS_ROBOT_PORT_2026_11.md](TRICERATOPS_ROBOT_PORT_2026_11.md) | 2026-11-27 | Design for the [registered 60 cm simulation](SPECIES_CATALOG.md#triceratops_horridus-robot), including delay, physics variation and noise |
-| [MARINE_TRAINING_PLAN_2026_12.md](MARINE_TRAINING_PLAN_2026_12.md) | 2026-12-07 | Experimental free swimming for both animals. Registration and certification remain open. |
+| [MARINE_TRAINING_PLAN_2026_12.md](MARINE_TRAINING_PLAN_2026_12.md) | 2026-12-07 | Free swimming for both animals. Covers the design of the tasks and proposed certification criteria. |
 | [REFACTORING.md](REFACTORING.md) | 2026-03-19 | **Complete** — v0.3.0 consolidation plan |
 | [CODE_CONSOLIDATION.md](CODE_CONSOLIDATION.md) | 2026-03-19 | **Complete** — v0.3.0 implementation record |
 
@@ -247,5 +251,5 @@ package.
   `environments/shared/tests/test_landing_records.py` fails a later PR's
   landing record ("landed as #NNN", "#NNN merged", "#NNN's CI", a row of a
   landed-PR table) in the root README, CONTRIBUTING, `results/README.md`, the
-  species READMEs and every document under `docs/` outside `investigations/`
-  and `reviews/`.
+  species READMEs, nested reference and motion guides, and every document
+  under `docs/` outside `investigations/` and `reviews/`.

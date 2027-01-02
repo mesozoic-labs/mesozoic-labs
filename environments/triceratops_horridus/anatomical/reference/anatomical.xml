@@ -1,0 +1,4 @@
+<mujoco model="triceratops_horridus_anatomical">
+  <compiler texturedir="../assets"/>
+  <include file="../assets/triceratops_horridus_anatomical.xml"/>
+</mujoco>

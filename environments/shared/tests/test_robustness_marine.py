@@ -12,10 +12,10 @@ import pytest
 
 from environments.shared.file_io import sha256_file
 from environments.shared.model_id import ModelId
+from environments.shared.motion import robustness_marine as marine
+from environments.shared.motion.swimming import SwimmingEnv
 from environments.shared.reporting.robustness_suite import suite_for
 from environments.shared.swimmer_config import FIN, SPECIES
-from examples.shared import robustness_marine as marine
-from examples.shared.swimming import SwimmingEnv
 
 
 def _small(species=FIN, **kwargs):

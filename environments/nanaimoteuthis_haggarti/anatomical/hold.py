@@ -1,0 +1,235 @@
+"""Standalone station keeping for the submerged swimmer, following the marine training plan §4.7."""
+
+from collections.abc import Callable
+from math import cos, radians, sin
+
+import gymnasium as gym
+import mujoco
+import numpy as np
+
+from environments.shared.hold_timing import SWIM_OPERATING_S
+from environments.shared.mechanical_work import absolute_work_j, validate_work_weight
+from environments.shared.motion.hydrodynamics import AddedMass
+from environments.shared.motion.swim_observation import DECISION_S, observation_space, stroke_phase, swim_observation
+from environments.shared.motion.swim_screen import (
+    FIN,
+    decision_substeps,
+    hard_stop,
+    hold_violations,
+    horizon_s,
+    limits,
+    reward_terms,
+)
+
+from .motion import MotionTrace, physics_fault
+from .physics import load_swimmer
+
+
+def fin_targets(action, step: int, substeps: int) -> np.ndarray:
+    """Hold the four signed amplitudes and advance phase at each substep start."""
+    values = np.asarray(action, dtype=np.float64)
+    if values.shape != (4,) or not np.isfinite(values).all() or np.any(np.abs(values) > 1):
+        raise ValueError("Expected four finite fin amplitudes within [-1, 1]")
+    phase = np.linspace(stroke_phase(step), stroke_phase(step + 1), substeps, endpoint=False)
+    flap, pitch = 0.76 * np.sin(phase), -0.67 * np.cos(phase)
+    return 1.25 * values * np.column_stack((flap, pitch, flap, pitch))
+
+
+def _start(data: mujoco.MjData, seed: int) -> None:
+    """Match the frozen hold study's draw order so its judge can replay these starts."""
+    rng = np.random.default_rng(seed)
+    hard = 8001 <= seed <= 8999
+    angle, hinge, v, w = (6, 0.06, 0.02, 0.01) if hard else (3, 0.04, 0.005, 0.005)
+    roll = radians(rng.uniform(-angle, angle)) / 2
+    pitch = -radians(rng.uniform(-angle, angle)) / 2
+    yaw = radians(rng.uniform(-180, 180)) / 2
+    qx = np.array([cos(roll), sin(roll), 0, 0])
+    qy = np.array([cos(pitch), 0, sin(pitch), 0])
+    qz = np.array([cos(yaw), 0, 0, sin(yaw)])
+    temp = np.empty(4)
+    mujoco.mju_mulQuat(temp, qz, qy)
+    mujoco.mju_mulQuat(data.qpos[3:7], temp, qx)
+    data.qpos[7:] += rng.uniform(-hinge, hinge, 52)
+    data.qvel[:3] = rng.uniform(-v, v, 3)
+    data.qvel[3:6] = rng.uniform(-w, w, 3)
+
+
+class FinHoldEnv(gym.Env):
+    """Hold the spawn position. A recovered excursion still fails the episode.
+
+    Only a severe departure or physics fault ends a trial early. The reward continues
+    to encourage recovery after a smaller excursion. No heading command is imposed.
+    """
+
+    metadata = {"render_modes": []}
+    decision_dt = DECISION_S
+    bounds = limits(FIN)
+    max_steps = round(horizon_s("hold") / decision_dt)
+
+    def __init__(
+        self,
+        *,
+        timestep_s: float = SWIM_OPERATING_S,
+        endurance: bool = False,
+        on_episode: Callable[[dict], None] | None = None,
+        record_forces: bool = False,
+        mechanical_work_weight: float = 0.0,
+    ):
+        self.mechanical_work_weight = validate_work_weight(mechanical_work_weight)
+        self.substeps = decision_substeps(timestep_s)
+        if record_forces and on_episode is None:
+            raise ValueError("Force recording requires an episode recorder")
+        self.horizon_s = horizon_s("hold", endurance=endurance)
+        if endurance:
+            self.max_steps = round(self.horizon_s / DECISION_S)
+        self.record_forces = record_forces
+        self.model = load_swimmer()
+        self.model.opt.timestep = timestep_s
+        self._body_weight_n = mujoco.mj_getTotalmass(self.model) * abs(float(self.model.opt.gravity[2]))
+        self.solver = AddedMass(self.model, record_forces=record_forces)
+        self.data = mujoco.MjData(self.model)
+        self.mantle = self.data.body("mantle")
+        self.action_space = gym.spaces.Box(-1.0, 1.0, (4,), np.float32)
+        self.observation_space = observation_space(self.model)
+        self.on_episode = on_episode
+        self.motion: MotionTrace | None = None
+        self._active = False
+
+    def reset(self, *, seed=None, options=None):
+        super().reset(seed=seed)
+        self._active = False
+        if options:
+            raise ValueError("Choose the hold start with reset(seed=...)")
+        # On automatic SB3 resets, draw a replayable start from the seeded Gymnasium stream.
+        self.seed_used = int(seed) if seed is not None else int(self.np_random.integers(2**32))
+        mujoco.mj_resetDataKeyframe(self.model, self.data, self.model.key("home").id)
+        _start(self.data, self.seed_used)
+        self.solver.forward(self.data)
+        self.origin = self.mantle.subtree_com.copy()
+        self.steps = 0
+        self.motion = None
+        if self.on_episode is not None:
+            self.motion = MotionTrace(
+                self.data,
+                "hold",
+                DECISION_S,
+                seed=self.seed_used,
+                target_speed_m_s=0.0,
+                record_forces=self.record_forces,
+            )
+            self.motion.report.update(
+                controller="hold policy",
+                target_timing="stroke_phase",
+                actions=[],
+                horizon_s=self.horizon_s,
+                max_steps=self.max_steps,
+            )
+        self.first_failure: str | None = None
+        self.first_failure_s: float | None = None
+        self.peak_vertical = self.peak_tilt = self.peak_drift = 0.0
+        self.last_obs = swim_observation(self.data, self.origin, self.steps)
+        self.last_info = self._measure()
+        self._active = True
+        return self.last_obs.copy(), self.last_info.copy()
+
+    def _fail(self, reason, time_s, **details):
+        if self.first_failure is None:
+            self.first_failure, self.first_failure_s = reason, time_s
+        if self.motion is not None:
+            self.motion.fail(reason, time_s, **details)
+
+    def _measure(self):
+        dx, dy, dz = self.mantle.subtree_com - self.origin
+        drift = float(np.hypot(dx, dy))
+        tilt = float(np.degrees(np.arccos(np.clip(self.mantle.xmat[8], -1, 1))))
+        self.peak_vertical = max(self.peak_vertical, abs(float(dz)))
+        self.peak_tilt = max(self.peak_tilt, tilt)
+        self.peak_drift = max(self.peak_drift, drift)
+        t = self.steps * DECISION_S
+        violations = hold_violations(dz, tilt, drift)
+        if violations["depth"]:
+            self._fail("depth", t, vertical_m=float(dz))
+        if violations["tilt"]:
+            self._fail("tilt", t, tilt_deg=tilt)
+        if violations["drift"]:
+            self._fail("drift", t, drift_m=drift)
+        return {
+            "seed": self.seed_used,
+            "vertical_m": float(dz),
+            "tilt_deg": tilt,
+            "drift_m": drift,
+            "peak_vertical_m": self.peak_vertical,
+            "peak_tilt_deg": self.peak_tilt,
+            "peak_drift_m": self.peak_drift,
+            "within_limits": not any(violations.values()),
+            "first_failure": self.first_failure,
+            "first_failure_s": self.first_failure_s,
+            "physics_failure": False,
+            "is_success": self.steps == self.max_steps and t >= self.horizon_s and self.first_failure is None,
+        }
+
+    def _advance(self, targets):
+        dt = self.model.opt.timestep
+        self._work_j = 0.0
+        for i, target in enumerate(targets):
+            self.data.ctrl[:] = target
+            self.solver.step(self.data)
+            if self.mechanical_work_weight:
+                self._work_j += absolute_work_j(self.data, dt)
+            expected = (self.steps * self.substeps + i + 1) * dt
+            if self.motion is not None:
+                self.motion.after_step(self.data, self.solver)
+                if self.motion.invalid:
+                    return self.motion.failures[-1]["reason"], expected
+            else:
+                fault = physics_fault(self.data, expected)
+                if fault:
+                    return fault, expected
+        self.solver.forward(self.data)
+        end = (self.steps + 1) * DECISION_S
+        return physics_fault(self.data, end), end
+
+    def step(self, action):
+        if not self._active:
+            raise gym.error.ResetNeeded("Call reset() before starting a hold episode")
+        targets = fin_targets(action, self.steps, self.substeps)
+        if self.motion is not None:
+            self.motion.report["actions"].append(np.asarray(action, dtype=float).tolist())
+        fault, time_s = self._advance(targets)
+        self.steps += 1
+        if not fault:
+            obs = swim_observation(self.data, self.origin, self.steps)
+            if not np.isfinite(obs).all():
+                fault = "nonfinite_observation"
+        if fault:
+            # A fault in forward() or observation invalidates the closing pose too.
+            if self.motion is not None and len(self.motion.samples) == self.steps + 1:
+                self.motion.samples.pop()
+            self._fail(fault, time_s)
+            info = dict(
+                self.last_info,
+                physics_failure=True,
+                within_limits=False,
+                is_success=False,
+                first_failure=self.first_failure,
+                first_failure_s=self.first_failure_s,
+            )
+            terminated = True
+        else:
+            self.last_obs = obs
+            info = self._measure()
+            self.last_info = info
+            terminated = hard_stop(info["vertical_m"], info["tilt_deg"])
+        if self.mechanical_work_weight:
+            info["mechanical_work_j"] = 0.0 if fault else self._work_j
+        terms = reward_terms(
+            info, self.bounds, terminated, work_weight=self.mechanical_work_weight, body_weight_n=self._body_weight_n
+        )
+        reward = sum(terms.values())
+        info["reward_terms"] = terms
+        truncated = not terminated and self.steps == self.max_steps
+        self._active = not (terminated or truncated)
+        if not self._active and self.motion is not None and self.on_episode is not None:
+            self.motion.report.update(passed=info["is_success"], terminated=terminated, truncated=truncated)
+            self.on_episode(self.motion.report)
+        return self.last_obs.copy(), reward, terminated, truncated, info.copy()

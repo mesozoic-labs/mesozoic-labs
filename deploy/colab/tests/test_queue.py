@@ -6,7 +6,7 @@ from unittest.mock import Mock
 import pytest
 
 from deploy.colab import cli, launch, queue, resume, status
-from deploy.colab.plan import AERIAL_NOTEBOOK, NOTEBOOK, ROOT, Campaign
+from deploy.colab.plan import NOTEBOOK, ROOT, Campaign
 from deploy.colab.queue import Limits, Store, observe
 from deploy.colab.transport import Colab, Inventory, Slot
 
@@ -80,25 +80,14 @@ def test_clean_only_campaign(ctx, capsys):
     assert job["settings"]["REPLAY_DASHBOARD"] is False
 
 
-def test_aerial_queue_pins_the_gliding_notebook_and_reports_phases(ctx, monkeypatch, capsys):
+def test_named_aerial_pilot_uses_cpu_and_canonical_run_id(ctx):
     store, client = ctx
-    source = Mock(return_value=(REVISION, (ROOT / AERIAL_NOTEBOOK).read_text()))
-    monkeypatch.setattr(launch, "source", source)
-    args = ["--campaign", "glide", "--species", "quetzalcoatlus_northropi", "--seeds", "0", "--submit"]
-    with pytest.raises(SystemExit):
-        launch.main(args + ["--run-kind", "certify"])
-    launch.main(args)
-    source.assert_called_once_with(path=AERIAL_NOTEBOOK)
+    launch.main(["--species", "quetzalcoatlus_northropi", "--behavior", "hold", "--seeds", "0", "--submit"])
     assert client.requests == ["CPU"]
-    run_id = "glide-quetzalcoatlus_northropi-hold-s0"
-    assert store.load(run_id)["job"]["settings"]["STEPS"] == 800
-    capsys.readouterr()
-    status.main(["--state-dir", str(store.root), "--run-id", run_id])
-    (report,) = json.loads(capsys.readouterr().out)["runs"]
-    assert report["status"] == "active" and report["event"] == "training"
-    with pytest.raises(SystemExit):
-        resume.main(["--run-id", run_id])
-    assert "do not save periodic checkpoints" in capsys.readouterr().err
+    run = store.load("sb3-quetzalcoatlus_northropi-anatomical-hold-s0")
+    settings = run["job"]["settings"]
+    assert settings["TOTAL_TIMESTEPS"] == "800" and settings["RUN_KIND"] == "screen"
+    assert settings["TRUNK_FROM"] == ""
 
 
 def test_offline_all_species(tmp_path, monkeypatch, capsys):
@@ -110,6 +99,18 @@ def test_offline_all_species(tmp_path, monkeypatch, capsys):
     assert len({j["run_id"] for j in jobs}) == 27
     assert all(j["revision"] == REVISION and "TOTAL_TIMESTEPS" not in j["settings"] for j in jobs)
     assert not state.exists()
+
+
+@pytest.mark.parametrize(
+    ("behavior", "species", "count"),
+    [("glide", "quetzalcoatlus_northropi", 1), ("locomote", "stegosaurus_stenops", 10)],
+)
+def test_offline_all_eligible_species(ctx, behavior, species, count, capsys):
+    launch.main(["--species", "all", "--behavior", behavior, "--seeds", "42"])
+    jobs = json.loads(capsys.readouterr().out)["jobs"]
+    assert len(jobs) == count
+    assert species in {job["settings"]["SPECIES"] for job in jobs}
+    assert all(job["settings"]["BEHAVIOR"] == behavior for job in jobs)
 
 
 @pytest.mark.parametrize(
@@ -125,6 +126,11 @@ def test_offline_all_species(tmp_path, monkeypatch, capsys):
         {"checkpoint_every": 0},
         {"behavior": "mystery"},
         {"species": ["keuppia_levante"], "run_kind": "quick_test"},
+        {"species": ["all"], "behavior": "mystery"},
+        {"species": ["stegosaurus_stenops"], "behavior": "hold"},
+        {"species": ["stegosaurus_stenops"], "algorithm": "sac"},
+        {"species": ["quetzalcoatlus_northropi"], "total_timesteps": 799},
+        {"species": ["quetzalcoatlus_northropi"], "checkpoint_every": 800},
     ],
 )
 def test_bad_campaign(overrides):

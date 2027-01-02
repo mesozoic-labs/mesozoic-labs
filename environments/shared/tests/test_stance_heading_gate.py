@@ -155,10 +155,10 @@ class TestRegistration:
         others = frozenset().union(*(keys for kind, keys in GATE_KINDS.items() if kind != STANCE_HEADING_GATE_KIND))
         assert gate_schema._ALL_THRESHOLD_KEYS == others
         from environments.shared.config import load_all_stages
-        from environments.shared.species_names import model_ids
+        from environments.shared.species_names import curriculum_model_ids
 
-        assert model_ids()
-        for model_id in model_ids():
+        assert curriculum_model_ids()
+        for model_id in curriculum_model_ids():
             for stage, cfg in load_all_stages(model_id).items():
                 curriculum = cfg["curriculum_kwargs"]
                 if curriculum.get("gate_kind") == STANCE_HEADING_GATE_KIND:

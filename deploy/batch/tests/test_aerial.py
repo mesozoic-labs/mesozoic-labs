@@ -77,7 +77,7 @@ def test_worker_executes_generated_commands_and_checks_published_parents(tmp_pat
         result = json.loads(capsys.readouterr().out.splitlines()[-1])
         assert result["science"] == "screen_only" and result["publication"] == "verified"
         assert result["execution"] == "completed" and result["run_id"] == run_id
-        root = f"mesozoic-labs/logs/aerial/{SPECIES}/{behavior}/{run_id}/"
+        root = f"mesozoic-labs/logs/{SPECIES}/anatomical/ppo_screen/{run_id}/"
         assert list(bucket.data)[-1] == root + aerial.SUMMARY
         summary = json.loads(bucket.data[root + aerial.SUMMARY])
         assert summary["behavior"] == behavior and summary["parent"] == parent
@@ -92,7 +92,7 @@ def test_worker_executes_generated_commands_and_checks_published_parents(tmp_pat
     assert json.loads(bucket.data[child + "run.json"])["warm_start"]["behavior"] == "hold"
     with pytest.raises(FileExistsError):
         execute("hold", "meso-first")
-    with pytest.raises(ValueError, match="incomplete"):
+    with pytest.raises(ValueError, match="parent"):
         execute("locomote", "meso-wrong", "meso-first")
     bucket.data[root + "policy.zip"] = b"corrupt"
     with pytest.raises(ValueError, match="Corrupt"):

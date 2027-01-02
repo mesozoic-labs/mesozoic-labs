@@ -92,7 +92,7 @@ def _selection(creds, key, app_id, species, exports):
     names = ["recovery"]
     for name in dict.fromkeys(species):
         if name in marine_training.SPECIES:
-            names.extend(destination(name, "screen", behavior) for behavior in marine_training.BEHAVIORS)
+            names.append(destination(name, "screen"))
         else:
             names.extend(destination(name, kind) for kind in ("quick_test", "certify"))
     selected = choose_items(creds.token, key, app_id, [*names, *exports])

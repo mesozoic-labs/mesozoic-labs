@@ -23,7 +23,7 @@ from environments.shared.behavior_checkpoint import (  # noqa: E402
 from environments.shared.model_id import ModelId  # noqa: E402
 from environments.shared.plant_contract import attach_plant_identity, current_plant_identity  # noqa: E402
 from environments.shared.result_bundle import sha256_file  # noqa: E402
-from environments.shared.species_names import model_ids  # noqa: E402
+from environments.shared.species_names import curriculum_model_ids  # noqa: E402
 from environments.shared.species_registry import get_species_config  # noqa: E402
 from environments.shared.task_fingerprint import MODEL_TASK_ATTRIBUTE  # noqa: E402
 from environments.shared.train_behaviors import (  # noqa: E402
@@ -35,9 +35,7 @@ from environments.shared.train_behaviors import (  # noqa: E402
 )
 
 
-@pytest.fixture(
-    scope="module", params=model_ids(backend="stable-baselines3"), ids=lambda m: f"{m.species}-{m.embodiment}"
-)
+@pytest.fixture(scope="module", params=curriculum_model_ids(), ids=lambda m: f"{m.species}-{m.embodiment}")
 def walker(request, tmp_path_factory):
     """A short optimizer smoke fixture, explicitly not a trained locomotion policy.
 
@@ -231,7 +229,7 @@ def test_robot_eval_only_links_multiple_commands_to_one_drive_record_per_episode
 
 @pytest.mark.parametrize(
     "model_id",
-    [m for m in model_ids(backend="stable-baselines3") if m.embodiment == "robot"],
+    [m for m in curriculum_model_ids() if m.embodiment == "robot"],
     ids=lambda m: f"{m.species}-{m.embodiment}",
 )
 def test_terrain_model_swap_preserves_scored_trajectory_and_prior_probe(model_id, tmp_path):
@@ -270,7 +268,7 @@ def test_terrain_model_swap_preserves_scored_trajectory_and_prior_probe(model_id
 
 def test_explicit_model_cannot_disagree_with_behavior_parent(walker):
     model_id, checkpoint, stats = walker
-    other = next(other for other in model_ids() if other != model_id)
+    other = next(other for other in curriculum_model_ids() if other != model_id)
     # Check before loading a network: some different models share tensor shapes.
     with pytest.raises(BehaviorCheckpointError, match="task fingerprint and the requested model .* disagree"):
         prepare_behavior_checkpoint(

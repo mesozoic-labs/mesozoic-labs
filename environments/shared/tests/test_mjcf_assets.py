@@ -26,6 +26,10 @@ ENVIRONMENTS_DIR = Path(__file__).resolve().parents[2]
 
 #: One pin per model, keyed by the model (review M4); its MJCF is ``ModelId.asset_path`` (decision D-D33).
 EXPECTED_MODELS = {
+    ModelId("stegosaurus_stenops", "anatomical"): ModelExpectations(31, 30, 16, 1560),
+    ModelId("nanaimoteuthis_haggarti", "anatomical"): ModelExpectations(59, 58, 4, 3162.196803),
+    ModelId("keuppia_levante", "anatomical"): ModelExpectations(160, 160, 3, 0.041908906),
+    ModelId("quetzalcoatlus_northropi", "anatomical"): ModelExpectations(11, 10, 4, 200),
     ModelId("allosaurus_fragilis", "anatomical"): ModelExpectations(19, 18, 10, 1482.2),
     ModelId("brachiosaurus_altithorax", "anatomical"): ModelExpectations(38, 37, 30, 175.3),
     ModelId("compsognathus_longipes", "anatomical"): ModelExpectations(24, 23, 14, 1.0),
@@ -45,7 +49,13 @@ EXPECTED_MODELS = {
 
 def _discover_mjcf_assets() -> tuple[Path, ...]:
     """Return every model's MJCF asset (``<species>/<embodiment>/assets/``) in a deterministic order."""
-    return tuple(sorted(ENVIRONMENTS_DIR.glob("*/*/assets/*.xml")))
+    return tuple(
+        sorted(
+            path
+            for path in ENVIRONMENTS_DIR.glob("*/*/assets/*.xml")
+            if path.name not in {"limb_skins.xml", "surfaces.xml"}
+        )
+    )
 
 
 MJCF_ASSETS = _discover_mjcf_assets()
@@ -62,7 +72,7 @@ def test_adult_example_loads_the_registered_plant(monkeypatch):
     monkeypatch.chdir(root)
     registered = ModelId("triceratops_horridus", "anatomical").asset_path(ENVIRONMENTS_DIR)
     direct = mujoco.MjModel.from_xml_path(str(registered))
-    example = mujoco.MjModel.from_xml_path("examples/triceratops_horridus/anatomical.xml")
+    example = mujoco.MjModel.from_xml_path("environments/triceratops_horridus/anatomical/reference/anatomical.xml")
     assert direct.names == example.names
     np.testing.assert_array_equal(direct.tex_data, example.tex_data)
     states = []

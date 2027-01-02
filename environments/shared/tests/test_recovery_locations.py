@@ -7,7 +7,7 @@ import pytest
 from environments.shared.config import load_stage_config
 from environments.shared.model_id import ModelId
 from environments.shared.recovery_locations import LOCATIONS, LocationPush
-from environments.shared.species_names import model_ids
+from environments.shared.species_names import curriculum_model_ids
 from environments.shared.species_registry import env_class
 
 _ROBOT = ModelId("compsognathus_longipes", "robot")
@@ -38,7 +38,7 @@ def _env(model_id):
     return env_class(model_id)(**kwargs)
 
 
-@pytest.mark.parametrize("model_id", model_ids(backend="stable-baselines3"), ids=str)
+@pytest.mark.parametrize("model_id", curriculum_model_ids(), ids=str)
 def test_center_is_the_native_rollout_through_a_pulse(model_id):
     with _env(model_id) as env, _env(model_id) as direct:
         env.reset(seed=3042)
@@ -56,7 +56,7 @@ def test_center_is_the_native_rollout_through_a_pulse(model_id):
         assert "_substep_probe_hook" not in vars(env)
 
 
-@pytest.mark.parametrize("model_id", model_ids(backend="stable-baselines3"), ids=str)
+@pytest.mark.parametrize("model_id", curriculum_model_ids(), ids=str)
 @pytest.mark.parametrize("location,sign", [("forward_torso", 1), ("rear_torso", -1)])
 def test_every_substep_matches_a_point_force_in_generalized_coordinates(model_id, location, sign):
     with _env(model_id) as env:

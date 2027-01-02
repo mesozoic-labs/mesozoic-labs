@@ -9,7 +9,8 @@ tree is its kind (:func:`run_tree_name` picks it from ``ALGORITHM`` and ``RUN_KI
   (``replication.discover_replicates``, which scans a run's own siblings) counts a
   certification run's replicates there.
 * ``<algo>_screen/`` (``RUN_KIND = "screen"``): branch screens, pilots and other
-  experiments.  Neither scan reaches it, so a screen whose task, gate, plant and
+  non-certifying runs, including standalone swimming, walking and gliding.
+  Neither scan reaches it, so a screen whose task, gate, plant and
   recipe digests equal a landed recipe's is never a seed replicate of a
   certification run nor its auto trunk.  Screens may count one another as
   replicates, as quick tests do, and a screen still builds on certified ancestors:
@@ -20,7 +21,7 @@ tree is its kind (:func:`run_tree_name` picks it from ``ALGORITHM`` and ``RUN_KI
   50,000-step pipeline check, never a trunk or a replicate of a real run (decision
   D-D16 (b)).
 
-New runs in the notebook trees capture their kind in hashed provenance. A
+Curriculum runs in the notebook trees capture their kind in hashed provenance. A
 screen or quick test stays ineligible after a copy. Historical runs still
 use their tree. The Drive reader checks the placement against the record
 before including a run in its tables. The storage cell refuses, before
@@ -43,6 +44,7 @@ from __future__ import annotations
 
 import os
 from collections.abc import Mapping
+from datetime import datetime
 from pathlib import Path
 
 from .file_io import read_json_object
@@ -66,6 +68,21 @@ def run_tree_name(algorithm: str, *, run_kind: str) -> str:
     if run_kind not in RUN_KINDS:
         raise ValueError(f'RUN_KIND={run_kind!r} is not a run kind. Choose "{CERTIFY}", "{SCREEN}" or "{QUICK_TEST}".')
     return algorithm.lower() + TREE_SUFFIXES[run_kind]
+
+
+def ppo_screen_tree(model: ModelId) -> Path:
+    """Relative log tree for a model's non-certifying PPO runs, across all behaviors."""
+    return model.path(Path()) / run_tree_name("ppo", run_kind=SCREEN)
+
+
+def new_ppo_screen(model: ModelId, logs_root: Path) -> Path:
+    """Choose a new run path without creating files before input validation."""
+    return logs_root / ppo_screen_tree(model) / datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+
+
+def ppo_screen_identity(model: ModelId, behavior: str) -> dict[str, str]:
+    """Record the model and task in each standalone screen, independent of its location."""
+    return {**model.record(), "algorithm": "PPO", "run_kind": SCREEN, "behavior": behavior}
 
 
 def run_tree_names(algorithm: str) -> tuple[str, ...]:

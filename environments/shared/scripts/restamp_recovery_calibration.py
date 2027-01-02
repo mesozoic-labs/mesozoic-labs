@@ -172,7 +172,7 @@ def restamp_recovery_calibration(
 
 def main(argv: "list[str] | None" = None) -> int:
     from environments.shared.recovery_calibration import CONFIGS_ROOT
-    from environments.shared.species_names import model_ids, require_model_id
+    from environments.shared.species_names import curriculum_model_ids, require_model_id
 
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n", 1)[0])
     parser.add_argument(
@@ -211,7 +211,7 @@ def main(argv: "list[str] | None" = None) -> int:
         # model owns is never picked up by a glob.
         targets = [
             model_id
-            for model_id in model_ids()
+            for model_id in curriculum_model_ids()
             if (model_id.path(configs_root) / "recovery_calibration.json").is_file()
         ]
     changed = 0

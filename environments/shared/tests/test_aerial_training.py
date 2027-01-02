@@ -6,10 +6,10 @@ import shutil
 import pytest
 
 from environments.shared.file_io import sha256_file
+from environments.shared.motion import train_aerial
+from environments.shared.motion.aerial import Task
 from environments.shared.policy_loading import load_sb3_model
 from environments.shared.sb3_runtime import configure_tensorboard
-from examples.shared import train_aerial
-from examples.shared.aerial import Task
 
 SPECIES = "quetzalcoatlus_northropi"
 HOLD = Task(SPECIES, "hold")
@@ -63,7 +63,7 @@ def test_replay_scores_frozen_policy_and_fixed_glide(hold_run, capsys):
     assert metadata == json.loads((path / "run.json").read_text())
     assert metadata["warm_start"] is None
     assert metadata["steps"] == 800 and metadata["seed"] == 0
-    assert metadata["contract"]["model.xml"] == sha256_file(HOLD.model_path)
+    assert metadata["contract"][HOLD.model_path.name] == sha256_file(HOLD.model_path)
     for key in ("policy", "scripted"):
         panel = report[key]
         assert panel["behavior"] == "hold"

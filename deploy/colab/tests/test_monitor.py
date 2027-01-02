@@ -153,9 +153,10 @@ def test_reject_local_symlink_outside_drive(tmp_path):
     assert training_health(RECEIPT, drive=drive)["issues"] == ["check_training_evidence"]
 
 
-def test_swimmer_requires_matching_settings_and_latest_relative_checkpoint(tmp_path):
+@pytest.mark.parametrize("tree", ["keuppia_levante/anatomical/ppo_screen", "marine/keuppia_levante/hold"])
+def test_swimmer_requires_matching_settings_and_latest_relative_checkpoint(tmp_path, tree):
     species = "keuppia_levante"
-    path = LOGS / "marine" / species / "hold/20261010_112233_111111"
+    path = LOGS / tree / "20261010_112233_111111"
     receipt = dict(RECEIPT, species=species, path=str(path))
     settings = dict(species=species, seed=43, behavior="hold")
     row = dict(state="checkpoint", total_decisions=256, latest_checkpoint="checkpoints/hold-256.zip")
@@ -166,7 +167,9 @@ def test_swimmer_requires_matching_settings_and_latest_relative_checkpoint(tmp_p
     result = training_health(receipt, read_json=read, drive=tmp_path, now=NOW)
     assert result["checkpoint_files"] == "present" and result["steps"] == result["checkpoint_step"] == 256
     assert not result["issues"]
-    row.update(state="screening")
+    row.update(behavior="locomote")
+    assert training_health(receipt, read_json=read, drive=tmp_path, now=NOW)["issues"] == ["check_training_evidence"]
+    row.update(behavior="hold", state="screening")
     assert training_health(receipt, read_json=read, now=LATER) == {}
     row.update(state="training", latest_checkpoint=None)
     settings["checkpoint_every"] = 0

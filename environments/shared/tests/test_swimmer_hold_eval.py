@@ -5,7 +5,7 @@ import json
 import numpy as np
 import pytest
 
-from examples.nanaimoteuthis_haggarti import evaluate_hold as screen
+from environments.nanaimoteuthis_haggarti.anatomical import evaluate_hold as screen
 
 
 def test_hold_summary_requires_matching_starts():

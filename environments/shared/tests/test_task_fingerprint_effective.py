@@ -89,8 +89,8 @@ class TestEffectiveEnvSection:
         assert retuned["task_sha256"] != base["task_sha256"]
 
     def test_unknown_model_fails_closed(self):
-        with pytest.raises(TaskFingerprintError, match="Unknown species 'stegosaurus_stenops'"):
-            _fingerprint(model_id=ModelId("stegosaurus_stenops", "anatomical"))
+        with pytest.raises(TaskFingerprintError, match="Unknown species 'unknown_animal'"):
+            _fingerprint(model_id=ModelId("unknown_animal", "anatomical"))
 
 
 @pytest.mark.parametrize("mode", ["resume_same_stage", "initialize_next_stage"])

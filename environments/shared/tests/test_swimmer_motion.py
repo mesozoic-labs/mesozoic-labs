@@ -9,11 +9,11 @@ import mujoco
 import numpy as np
 import pytest
 
-from examples.nanaimoteuthis_haggarti.heading_pilot import motion_writer
-from examples.nanaimoteuthis_haggarti.motion import MotionTrace, save_trace
-from examples.nanaimoteuthis_haggarti.physics import load_swimmer
-from examples.nanaimoteuthis_haggarti.replay_heading import replay_heading
-from examples.nanaimoteuthis_haggarti.training import FinHeadingEnv
+from environments.nanaimoteuthis_haggarti.anatomical.heading_pilot import motion_writer
+from environments.nanaimoteuthis_haggarti.anatomical.motion import MotionTrace, save_trace
+from environments.nanaimoteuthis_haggarti.anatomical.physics import load_swimmer
+from environments.nanaimoteuthis_haggarti.anatomical.replay_heading import replay_heading
+from environments.nanaimoteuthis_haggarti.anatomical.training import FinHeadingEnv
 
 from .swimmer_judge import check_with_judge, short_hold
 
@@ -119,7 +119,7 @@ def test_controller_adapter_tracks_the_frozen_judge_at_both_timesteps(monkeypatc
 
 
 def _check_controller_adapter(recheck, replay_targets):
-    from examples.nanaimoteuthis_haggarti.motion_metrics import summarize_motion
+    from environments.nanaimoteuthis_haggarti.anatomical.motion_metrics import summarize_motion
 
     for dt in recheck.TIMESTEPS:
         swimmer, row = short_hold(recheck, 9004, dt)
@@ -149,7 +149,7 @@ def test_fixed_replay_stops_at_last_completed_interval_before_hold_fault(tmp_pat
 
 
 def _check_interrupted_hold(_recheck, replay_targets, tmp_path):
-    from examples.nanaimoteuthis_haggarti.hold import FinHoldEnv
+    from environments.nanaimoteuthis_haggarti.anatomical.hold import FinHoldEnv
 
     traces = []
     with FinHoldEnv(on_episode=traces.append) as env:
@@ -222,7 +222,7 @@ def _check_crossings(recheck, _replay_targets):
 
 
 def test_replay_refuses_to_overwrite_an_existing_comparison(tmp_path, monkeypatch, capsys):
-    from examples.nanaimoteuthis_haggarti.replay_heading import main
+    from environments.nanaimoteuthis_haggarti.anatomical.replay_heading import main
 
     source = tmp_path / "heading-4ms.json"
     source.write_text("{}")

@@ -213,7 +213,7 @@ seed updates its file, and the earlier Hub revision still identifies the origina
 
 Each source must be a complete, current-layout [managed certification run](RESULT_BUNDLES.md)
 with a passing target and complete compatible ancestors. Screens, quick tests,
-partial runs, failed gates and marine experiments are ineligible. Every seed must
+partial runs and failed gates are ineligible. Every seed must
 pass individually. The release is provisional below the configured
 `certification_seeds` threshold, certified for a single seed that meets it, and
 replicated when at least two seeds meet it. A passing seed can start the next

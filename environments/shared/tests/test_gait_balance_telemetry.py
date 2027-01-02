@@ -39,7 +39,7 @@ from environments.shared.gait.morphology import Morphology
 from environments.shared.gait.recorder import EpisodeTrace, SubstepContactRecorder
 from environments.shared.heading_observation import body_to_world, world_to_heading
 from environments.shared.model_id import ModelId
-from environments.shared.species_names import model_ids
+from environments.shared.species_names import curriculum_model_ids
 from environments.shared.species_registry import get_species_config
 
 TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
@@ -454,7 +454,7 @@ def test_the_window_means_and_the_actuator_fractions_read_the_trace(statue_episo
 # ── which keys exist ─────────────────────────────────────────────────────────
 
 
-@pytest.mark.parametrize("model_id", model_ids(), ids=str)
+@pytest.mark.parametrize("model_id", curriculum_model_ids(), ids=str)
 def test_each_key_exists_only_where_the_model_has_what_it_measures(envs, model_id):
     env = envs(model_id)
     morphology, layout = _layout(env, model_id)

@@ -14,7 +14,7 @@ import pytest
 from environments.shared.evaluation import eval_policy, eval_policy_quality, evaluate, record_stage_video
 from environments.shared.model_id import ModelId
 from environments.shared.plant_contract import PlantCompatibilityError, attach_plant_identity
-from environments.shared.species_names import model_ids
+from environments.shared.species_names import curriculum_model_ids
 
 from .reporting_helpers import make_plant_identity as _plant_identity
 
@@ -554,7 +554,7 @@ class TestStanceCsvPadColumns:
             rows = list(csv.DictReader(handle))
         return rows, trace, morphology
 
-    @pytest.mark.parametrize("model_id", model_ids(), ids=str)
+    @pytest.mark.parametrize("model_id", curriculum_model_ids(), ids=str)
     def test_floor_columns_match_every_step_and_limb(self, tmp_path, model_id):
         from environments.shared.gait.events import down_mask
 

@@ -27,9 +27,9 @@ def _checkpoint_parameters(path: Path) -> dict[str, Any]:
 
 def _policy_recipe(session: TrainingSession) -> dict:
     # A sparse Colab checkout gains these sources during preflight.
+    from environments.nanaimoteuthis_haggarti.anatomical.hold import DECISION_S
     from environments.shared.hold_timing import SWIM_TIMESTEPS_MS
-    from examples.nanaimoteuthis_haggarti.hold import DECISION_S
-    from examples.shared.train_marine import PPO_KWARGS, Task
+    from environments.shared.motion.train_marine import PPO_KWARGS, Task
 
     config = session._settings()
     task = Task(config.species, config.behavior)
@@ -137,7 +137,11 @@ def stage_settings(session: TrainingSession, stage: Stage) -> dict[str, Any]:
         raise RuntimeError("Run preflight for the current plan before inspecting the recipe.")
     driver = session._curriculum
     periodic_resume = False
-    if driver is None:
+    if session.single_task:
+        recipe = session.single_task.settings()
+        if session.single_task.aerial and config.trunk_from:
+            recipe["source"] = f"PPO weights and observation statistics from {config.trunk_from}"
+    elif driver is None:
         recipe = _policy_recipe(session)
     else:
         load_mode = config.manual_load_mode if config.checkpoint_path else None

@@ -2,7 +2,10 @@
 
 **December 27, 2026 · MuJoCo 3.10.0 · reference model without a plant revision**
 
-The *Stegosaurus* of the examples has a new body. It follows one mounted skeleton in London, known as Sophie, whose surface scan is free to use. From beak to tail tip it measures 5.70 m (5.79 m before). Its hip joints stand 1.48 m above the ground (1.49 m), its shoulder joints 0.84 m (0.95 m), and its highest plate ends at 2.38 m (2.73 m). It weighs 1,560 kg as before. When it stands, its hind feet carry 66% of the weight (80%). The scripted walk keeps its order of steps, its stride and its speed of 0.25 m/s. The model belongs to no training task, and nobody has trained a policy on it. Decision D-D89 in the [recipes plan](../BEHAVIOR_RECIPES_PLAN.md) records the change.
+> The measurements here predate the [Stegosaurus training task](../../environments/stegosaurus_stenops/README.md).
+> References to training availability below describe the repository at the time of this review.
+
+The *Stegosaurus* model has a new body. It follows one mounted skeleton in London, known as Sophie, whose surface scan is free to use. From beak to tail tip it measures 5.70 m (5.79 m before). Its hip joints stand 1.48 m above the ground (1.49 m), its shoulder joints 0.84 m (0.95 m), and its highest plate ends at 2.38 m (2.73 m). It weighs 1,560 kg as before. When it stands, its hind feet carry 66% of the weight (80%). The scripted walk keeps its order of steps, its stride and its speed of 0.25 m/s. The model belongs to no training task, and nobody has trained a policy on it. Decision D-D89 in the [recipes plan](../BEHAVIOR_RECIPES_PLAN.md) records the change.
 
 ![First body above and present body below, each from the right and from the front at one scale. Blue lines outline the scanned skeleton with its replicas. A dashed line marks plate 14, which was never found, and dots mark the joint centers of the model](stegosaurus_stenops_2026_12/anatomy.webp)
 
@@ -142,9 +145,9 @@ The table shows the pose in which the file stores the model. In the simulation n
 
 Two more plates of pictures show both bodies [from six sides](stegosaurus_stenops_2026_12/matched_standing.webp) and [in detail](stegosaurus_stenops_2026_12/matched_details.webp): head, shoulder, hips, highest plate, spikes and feet.
 
-The shapes now stand in tables beside the code. [`cross_sections.csv`](../../examples/stegosaurus_stenops/cross_sections.csv) holds 42 cuts through tail, trunk and neck, [`plate_outlines.csv`](../../examples/stegosaurus_stenops/plate_outlines.csv) the outline and thickness of each plate, and [`sole_outlines.csv`](../../examples/stegosaurus_stenops/sole_outlines.csv) the soles. The first lines of each file name the paper behind it and its license, and say what was changed. The cuts are estimates drawn round the bones of the scan. The plates show the bones as they are today, with their gaps and rebuilt parts, except for plate 14. With these finer shapes `model.xml` grew from 0.43 to 1.28 MB and `limb_skins.xml` from 0.35 to 0.62 MB.
+The shapes now stand in tables beside the code. [`cross_sections.csv`](../../environments/stegosaurus_stenops/anatomical/assets/cross_sections.csv) holds 42 cuts through tail, trunk and neck, [`plate_outlines.csv`](../../environments/stegosaurus_stenops/anatomical/assets/plate_outlines.csv) the outline and thickness of each plate, and [`sole_outlines.csv`](../../environments/stegosaurus_stenops/anatomical/assets/sole_outlines.csv) the soles. The first lines of each file name the paper behind it and its license, and say what was changed. The cuts are estimates drawn round the bones of the scan. The plates show the bones as they are today, with their gaps and rebuilt parts, except for plate 14. With these finer shapes [`stegosaurus_stenops_anatomical.xml`](../../environments/stegosaurus_stenops/anatomical/assets/stegosaurus_stenops_anatomical.xml) grew from 0.43 to 1.28 MB and `limb_skins.xml` from 0.35 to 0.62 MB.
 
-[`test_stegosaurus_proportions.py`](../../environments/shared/tests/test_stegosaurus_proportions.py) measures the finished model. It holds the main proportions to the ranges of the evidence, and it holds the model close to the values chosen here. [`test_stegosaurus_reference.py`](../../environments/shared/tests/test_stegosaurus_reference.py) repeats the walk of 60 seconds and compares every number with the record, [`validation.json`](../../examples/stegosaurus_stenops/validation.json).
+[`test_stegosaurus_proportions.py`](../../environments/shared/tests/test_stegosaurus_proportions.py) measures the finished model. It holds the main proportions to the ranges of the evidence, and it holds the model close to the values chosen here. [`test_stegosaurus_reference.py`](../../environments/shared/tests/test_stegosaurus_reference.py) repeats the walk of 60 seconds and compares every number with the record, [`validation.json`](../../environments/stegosaurus_stenops/anatomical/assets/validation.json).
 
 ## Decisions
 
@@ -210,9 +213,9 @@ From second 4 on, the present body carries its center of mass inside the area be
 
 Walks of 24 s that began rolled by 2° to either side, and walks on floors with a friction coefficient of 0.65 and 0.85 instead of 1, passed the same 21 checks on both bodies. Walks of 14 s of the present body also passed with 5% more and 5% less weight, and with the center of mass moved 3 cm forward or back.
 
-![The walk of the present body over two strides: weight on each foot, height of each foot above the ground, and distance of the center of mass from the edge of the area between the feet on the ground](../../examples/stegosaurus_stenops/gait.png)
+![The walk of the present body over two strides: weight on each foot, height of each foot above the ground, and distance of the center of mass from the edge of the area between the feet on the ground](../../environments/stegosaurus_stenops/anatomical/gait.png)
 
-The shared [terrain example](../../examples/shared/README.md) lets the model walk over a mound of 3.5 cm. There the present body tilts by at most 2.2° (3.8°) and loads the mound with up to 5,153 N (6,701 N). Each of its feet lands three times. The forefeet of the first body landed four and five times.
+The shared [terrain example](../../environments/shared/motion/README.md) lets the model walk over a mound of 3.5 cm. There the present body tilts by at most 2.2° (3.8°) and loads the mound with up to 5,153 N (6,701 N). Each of its feet lands three times. The forefeet of the first body landed four and five times.
 
 ## Limits
 
@@ -251,10 +254,10 @@ Run these from the repository root, with the test and viz extras installed (`pyt
 ```bash
 export PYTHONPATH=. OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
 python -m pytest environments/shared/tests/test_stegosaurus_proportions.py environments/shared/tests/test_stegosaurus_reference.py
-python -m examples.stegosaurus_stenops.validate --walk-seconds 60
-python -m examples.stegosaurus_stenops.validate --walk-seconds 24 --roll-deg 2
-python -m examples.stegosaurus_stenops.validate --walk-seconds 24 --roll-deg -2
-MUJOCO_GL=egl python -m examples.stegosaurus_stenops.render_review anatomy cuts plates standing details gait
+python -m environments.stegosaurus_stenops.anatomical.validate --walk-seconds 60
+python -m environments.stegosaurus_stenops.anatomical.validate --walk-seconds 24 --roll-deg 2
+python -m environments.stegosaurus_stenops.anatomical.validate --walk-seconds 24 --roll-deg -2
+MUJOCO_GL=egl python -m environments.stegosaurus_stenops.anatomical.render_review anatomy cuts plates standing details gait
 ```
 
 The last command draws every figure of this page. It takes the first body from commit `e9f6c797`, which a shallow clone has to fetch first. `MUJOCO_GL=egl` lets it draw on a Linux machine without a display. On a machine without a graphics card it uses up to 5.9 GB of memory. The numbers of both bodies that these commands do not print were measured with scratch scripts that are not in the repository. Among them are the table of both bodies, the weights of the parts, the added muscle, the sag and the bends of neck and tail, the trials with other settings, friction, weight and starts, the stops, the mound, the bones outside the skin, and the comparisons with the hidden bodies, the jaws and the chest.

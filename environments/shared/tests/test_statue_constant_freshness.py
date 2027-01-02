@@ -23,7 +23,7 @@ import tomllib
 from pathlib import Path
 
 from environments.shared.model_id import ModelId
-from environments.shared.species_names import model_ids
+from environments.shared.species_names import curriculum_model_ids
 from environments.shared.stage_manifest import load_stage_manifest
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -35,7 +35,7 @@ def _stage_curriculum_tables() -> list[tuple[ModelId, Path, dict]]:
     """Every model's stage TOML [curriculum] table, with its model: the stage files its stages.toml lists, and its
     behavior recipes (decision D-D33: one directory per model, ``configs/<species>/<embodiment>/``)."""
     tables = []
-    for model_id in model_ids():
+    for model_id in curriculum_model_ids():
         model_dir = model_id.path(CONFIGS_ROOT)
         stage_files = [model_dir / entry.config_file for entry in load_stage_manifest(model_id).stages]
         for toml_path in [*stage_files, *sorted(model_dir.glob("behaviors/*.toml"))]:

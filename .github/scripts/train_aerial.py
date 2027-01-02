@@ -3,9 +3,9 @@
 import os
 from pathlib import Path
 
-from examples.shared.aerial import Task
-from examples.shared.aerial_config import BEHAVIORS
-from examples.shared.train_aerial import train
+from environments.shared.motion.aerial import Task
+from environments.shared.motion.aerial_config import BEHAVIORS
+from environments.shared.motion.train_aerial import train
 
 
 def main() -> None:
@@ -46,7 +46,7 @@ def main() -> None:
         "To replay a trusted run, extract this artifact into `aerial/` at the source commit above "
         "and run the following command with the training dependencies installed.",
         "",
-        f"`python -m examples.shared.train_aerial --evaluate aerial/{target.behavior}`",
+        f"`python -m environments.shared.motion.train_aerial --evaluate aerial/{target.behavior}`",
         "",
     ]
     summary = "\n".join(lines)

@@ -23,7 +23,7 @@ import pytest
 
 from environments.shared import stage_manifest
 from environments.shared.model_id import ModelId
-from environments.shared.species_names import model_ids
+from environments.shared.species_names import curriculum_model_ids
 from environments.shared.stage_manifest import (
     _CONFIGS_DIR,
     LEGACY_STAGE_IDS,
@@ -55,7 +55,7 @@ COMPSOGNATHUS_LONGIPES_ROBOT = ModelId("compsognathus_longipes", "robot")
 TRICERATOPS_HORRIDUS_ANATOMICAL = ModelId("triceratops_horridus", "anatomical")
 TRICERATOPS_HORRIDUS_ROBOT = ModelId("triceratops_horridus", "robot")
 #: Every manifest model; each has a committed stages.toml.
-MODEL_IDS = model_ids()
+MODEL_IDS = curriculum_model_ids()
 # Three models have custom Recover settings. The rest use the shared defaults.
 CUSTOM_RECOVERY = {TYRANNOSAURUS_REX, COMPSOGNATHUS_LONGIPES, COMPSOGNATHUS_LONGIPES_ROBOT}
 SHARED_RECOVERY = sorted(set(MODEL_IDS) - CUSTOM_RECOVERY)

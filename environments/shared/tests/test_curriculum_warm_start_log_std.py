@@ -84,11 +84,11 @@ class TestSchema:
             validate_gate_config("locomote", dict(_GATE, warm_start_logstd=-1.5))
 
     def test_no_committed_stage_declares_it(self):
-        from environments.shared.species_names import model_ids
+        from environments.shared.species_names import curriculum_model_ids
         from environments.shared.stage_manifest import load_stage_manifest
 
         declared = {}
-        for model_id in model_ids():
+        for model_id in curriculum_model_ids():
             for entry in load_stage_manifest(model_id).stages:
                 curriculum = load_stage_config(model_id, entry.reference)["curriculum_kwargs"]
                 validate_gate_config(entry.id, curriculum)

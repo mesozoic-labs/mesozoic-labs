@@ -6,11 +6,11 @@ import mujoco
 import numpy as np
 import pytest
 
+from environments.nanaimoteuthis_haggarti.anatomical.motion import MotionTrace
+from environments.nanaimoteuthis_haggarti.anatomical.physics import load_swimmer
+from environments.shared.motion.hydrodynamics import AddedMass, actuator_work
+from environments.shared.motion.train_marine import Task
 from environments.shared.swimmer_config import FIN, SPECIES
-from examples.nanaimoteuthis_haggarti.motion import MotionTrace
-from examples.nanaimoteuthis_haggarti.physics import load_swimmer
-from examples.shared.hydrodynamics import AddedMass, actuator_work
-from examples.shared.train_marine import Task
 
 
 @pytest.mark.parametrize("dt", [0.004, 0.001])

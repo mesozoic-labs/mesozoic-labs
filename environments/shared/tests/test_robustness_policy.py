@@ -26,7 +26,7 @@ from environments.shared.reporting.robustness_suite import suite_for
 from environments.shared.result_bundle import write_gate_verdict
 from environments.shared.run_layout import ARTIFACT_LAYOUT, ARTIFACT_LAYOUT_KEY, StageLayout
 from environments.shared.seed_plan import curriculum_seed_roles
-from environments.shared.species_names import model_ids
+from environments.shared.species_names import curriculum_model_ids
 from environments.shared.species_registry import env_class
 from environments.shared.stage_manifest import load_stage_manifest, stage_dirname
 from environments.shared.task_fingerprint import (
@@ -164,7 +164,7 @@ def _load(stage, seed=91000, model_id=MODEL):
     )
 
 
-@pytest.mark.parametrize("model_id", model_ids(), ids=str)
+@pytest.mark.parametrize("model_id", curriculum_model_ids(), ids=str)
 def test_deterministic_frozen_policy_is_read_only(source, tmp_path, model_id):
     stage, sample, expected = source if model_id == MODEL else _write_handoff(tmp_path, model_id)
 

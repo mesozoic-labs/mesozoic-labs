@@ -83,8 +83,8 @@ def test_save_and_evaluation_intervals_survive_resume(gcs, capsys, species):
     assert json.loads(cloud.call_args.kwargs["input"]) == body
 
 
-def test_swimmer_submit_and_resume_preserve_screen_controls(gcs):
-    checkpoint = "hold/prior/checkpoints/hold-16384.zip"
+@pytest.mark.parametrize("checkpoint", ["prior/checkpoints/hold-16384.zip", "hold/prior/checkpoints/hold-16384.zip"])
+def test_swimmer_submit_and_resume_preserve_screen_controls(gcs, checkpoint):
     cloud = gcs(
         SWIMMER,
         "--behavior=recover",
@@ -133,6 +133,8 @@ def test_swimmer_evaluation_only_preview(gcs, capsys):
         (SWIMMER, "--eval-seeds", "42"),
         (SWIMMER, "--total-timesteps", "0"),
         (SWIMMER, "--checkpoint-path", "hold/../hold.zip"),
+        (SWIMMER, "--checkpoint-path", "../hold.zip"),
+        (SWIMMER, "--checkpoint-path", "recover/prior/hold.zip"),
         (SWIMMER, "--behavior", "recover", "--checkpoint-path", "hold/prior/hold.zip", "--total-timesteps", "0"),
         ("--resume", RUN + "-0", "--eval-workers", "2"),
     ],

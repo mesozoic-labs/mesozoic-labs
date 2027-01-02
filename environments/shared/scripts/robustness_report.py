@@ -19,16 +19,16 @@ from environments.shared.reporting.robustness_suite import (
     select_conditions,
     suite_for,
 )
-from environments.shared.species_names import model_ids
+from environments.shared.species_names import curriculum_model_ids
 from environments.shared.swimmer_config import SPECIES as SWIMMERS
 
 DEFAULT_SUITE = REPOSITORY_ROOT / "configs" / "triceratops_horridus" / "robot" / "robustness_follow_v1.toml"
 
 
 def _suites(args: argparse.Namespace, marine: bool) -> list[Suite]:
-    models = available_models() if marine else model_ids()
+    models = available_models() if marine else curriculum_model_ids()
     if args.all or args.all_land:
-        selected = model_ids() if args.all_land else models
+        selected = curriculum_model_ids() if args.all_land else models
     elif args.model_id:
         selected = tuple(ModelId(*pair) for pair in args.model_id)
     elif args.profiles is not None or args.controller == "zero":
@@ -107,9 +107,7 @@ def main(argv: Sequence[str] | None = None, *, marine_runner: MarineRunner | Non
     )
     selection.add_argument("--all-land", action="store_true", help="Run all registered land models")
     if marine_runner is not None:
-        selection.add_argument(
-            "--all", action="store_true", help="Include all land models and both open-water examples"
-        )
+        selection.add_argument("--all", action="store_true", help="Include all land models and both open-water models")
         parser.add_argument("--checkpoint", type=Path, help="Trusted swimming PPO archive")
     else:
         parser.set_defaults(all=False, checkpoint=None)
@@ -139,7 +137,7 @@ def main(argv: Sequence[str] | None = None, *, marine_runner: MarineRunner | Non
     args = parser.parse_args(argv)
     try:
         if args.list:
-            for model in available_models() if marine_runner else model_ids():
+            for model in available_models() if marine_runner else curriculum_model_ids():
                 suite = suite_for(model, args.profiles or DEFAULT_PROFILES)
                 print(
                     f"{model.species} {model.embodiment} · {suite.raw['gait']} · "

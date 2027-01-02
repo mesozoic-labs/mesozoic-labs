@@ -1,0 +1,135 @@
+name: Train a model
+
+on:
+  workflow_dispatch:
+    inputs:
+      species:
+        description: Species
+        required: true
+        type: choice
+        options:
+          - velociraptor_mongoliensis
+          - tyrannosaurus_rex
+          - brachiosaurus_altithorax
+          - dibothrosuchus_elaphros
+          - compsognathus_longipes
+          - allosaurus_fragilis
+          - triceratops_horridus
+          - stegosaurus_stenops
+          - nanaimoteuthis_haggarti
+          - keuppia_levante
+          - quetzalcoatlus_northropi
+      embodiment:
+        description: Model (robot applies only to Compsognathus and Triceratops)
+        required: true
+        type: choice
+        options:
+          - anatomical
+          - robot
+      mode:
+        description: Check the configuration first or start training
+        required: true
+        type: choice
+        default: preflight
+        options:
+          - preflight
+          - train
+      behavior:
+        description: Behavior or stage ID. For flight choose glide (default), hold, recover, locomote or follow_direction.
+        type: string
+      seed:
+        description: Training seed
+        type: string
+        default: "0"
+      total_timesteps:
+        description: Training steps (leave blank for the model budget, which can exceed the runner time limit)
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    env:
+      MUJOCO_GL: osmesa
+      MPLBACKEND: Agg
+      PYTHONUNBUFFERED: "1"
+      SPECIES: ${{ inputs.species }}
+      EMBODIMENT: ${{ inputs.embodiment }}
+      MODE: ${{ inputs.mode }}
+      BEHAVIOR: ${{ inputs.behavior }}
+      SEED: ${{ inputs.seed }}
+      TOTAL_TIMESTEPS: ${{ inputs.total_timesteps }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            configs
+            environments
+            notebook_support
+            notebooks
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Validate the model and dispatch inputs before installing PyTorch
+        shell: bash
+        run: |
+          python - <<'PY'
+          import os
+          import re
+          from environments.shared.motion.aerial_config import BEHAVIORS, ROLLOUT, SPECIES
+          from environments.shared.species_names import require_model_id
+
+          require_model_id(os.environ["SPECIES"], os.environ["EMBODIMENT"])
+          for key, pattern in {
+              "MODE": "preflight|train",
+              "BEHAVIOR": "[a-z0-9_]*",
+              "SEED": "[0-9]+",
+              "TOTAL_TIMESTEPS": "[0-9]*",
+          }.items():
+              if not re.fullmatch(pattern, os.environ[key]):
+                  raise SystemExit(f"Invalid {key}")
+          if os.environ["SPECIES"] in SPECIES:
+              if os.environ["BEHAVIOR"] not in ("", "glide", *BEHAVIORS):
+                  raise SystemExit("Choose glide, hold, recover, locomote or follow_direction")
+              budget = os.environ["TOTAL_TIMESTEPS"]
+              if budget and (int(budget) < 1 or int(budget) % ROLLOUT):
+                  raise SystemExit(f"Flight budgets must be positive multiples of {ROLLOUT}")
+              if int(os.environ["SEED"]) >= 2**32:
+                  raise SystemExit("Choose a seed below 2**32")
+          PY
+
+      - name: Install CPU training and headless rendering dependencies
+        run: |
+          sudo apt-get update && sudo apt-get install -y libosmesa6-dev
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch==2.13.0"
+          python -m pip install -e ".[train,viz]" -c constraints.txt
+
+      # Reserve time to recover partial results from long training runs.
+      - name: Run the managed SB3 session
+        timeout-minutes: 320
+        shell: bash
+        env:
+          MESOZOIC_LOGS_ROOT: ${{ runner.temp }}/mesozoic-logs
+        run: |
+          set -euo pipefail
+          mkdir -p "$MESOZOIC_LOGS_ROOT"
+          args=(--species "$SPECIES" --embodiment "$EMBODIMENT" run --mode "$MODE" --seed "$SEED")
+          if [[ -n "$BEHAVIOR" ]]; then args+=(--behavior "$BEHAVIOR"); fi
+          if [[ -n "$TOTAL_TIMESTEPS" ]]; then args+=(--total-timesteps "$TOTAL_TIMESTEPS"); fi
+          python -m environments.shared.train "${args[@]}" 2>&1 | tee "$MESOZOIC_LOGS_ROOT/console.log"
+
+      - name: Save console output and the complete run tree
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: training-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/mesozoic-logs/
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 14

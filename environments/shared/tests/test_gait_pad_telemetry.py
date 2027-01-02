@@ -459,9 +459,9 @@ PAD_FEET = {
 
 
 def test_the_table_covers_every_manifest_model():
-    from environments.shared.species_names import model_ids
+    from environments.shared.species_names import curriculum_model_ids
 
-    assert set(PAD_FEET) == set(model_ids()) == set(WHOLE_FOOT)
+    assert set(PAD_FEET) == set(curriculum_model_ids()) == set(WHOLE_FOOT)
 
 
 def _rollout(model_id: ModelId, steps: int) -> tuple[EpisodeTrace, Any]:

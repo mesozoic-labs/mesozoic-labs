@@ -1,4 +1,4 @@
-# Run training notebooks from a terminal
+# Run the SB3 notebook from a terminal
 
 Use this launcher for Google Colab sessions paid for with existing compute
 units. It never buys units or configures billing. For Google Cloud Batch,
@@ -8,9 +8,8 @@ still works independently.
 ## Start with an offline preview
 
 Run from a Git checkout on Linux or macOS. The launcher reads the committed
-[SB3 notebook](../../notebooks/sb3_training.ipynb) for land and marine models
-or the [aerial notebook](../../notebooks/aerial_training.ipynb) for gliders.
-It passes the full commit ID to the setup cell. For live use, choose a commit available in the upstream
+[SB3 notebook](../../notebooks/sb3_training.ipynb) and passes the full commit
+ID to its setup cell. For live use, choose a commit available in the upstream
 GitHub repository. Commit or set aside any notebook edits first. Use the same
 checkout revision to launch a campaign. For recovery, the host reads the
 notebook from the original commit in local Git even after a launcher upgrade.
@@ -23,42 +22,51 @@ python -m deploy.colab.launch --campaign trial --species velociraptor_mongoliens
 ```
 
 The preview validates the form and compiles all code cells without credentials,
-a runtime, or a queue write. A land quick test requests 50,000 steps per stage.
+a runtime, or a queue write. A curriculum quick test requests 50,000 steps per stage.
 For a short swimmer run use `--total-timesteps 5120` with the default run kind.
+For Stegosaurus and Quetzalcoatlus the launcher selects the model's own behavior
+when omitted. These PPO screens save the final policy and observation statistics
+under `logs/<species>/anatomical/ppo_screen/<timestamp>/`. They have no periodic
+checkpoints. Start a fresh campaign after an interruption.
+
+```sh
+python -m deploy.colab.launch --species stegosaurus_stenops --seeds 42 --behavior locomote --total-timesteps 168
+python -m deploy.colab.launch --species quetzalcoatlus_northropi --seeds 42 --behavior glide --total-timesteps 800
+```
 
 ## Train a glider
 
-Preview an experimental *Quetzalcoatlus northropi* pilot. The launcher uses a CPU
-by default for aerial PPO. The following command requests one rollout of 800
-decisions. Follow [Connect and submit](#connect-and-submit) and add `--submit`
-when ready to allocate the runtime.
+To train a specific *Quetzalcoatlus northropi* behavior, name the species
+and behavior explicitly. The launcher runs the same
+[SB3 notebook](../../notebooks/sb3_training.ipynb) as interactive Colab.
+Omitting the behavior keeps the original `glide` screen.
 
 ```sh
 python -m deploy.colab.launch --campaign glide --species quetzalcoatlus_northropi \
     --behavior hold --seeds 0 --total-timesteps 800 --hardware CPU
 ```
 
-Each behavior can train from scratch. Choose `hold` for a steady descending
-glide, `recover` for a roll disturbance, `locomote` for speed tracking or
-`follow_direction` for a turn. Set `--total-timesteps` to a positive multiple
-of 800. Use a separate campaign for aerial species. The existing `--species all`
-selection covers land and marine models. Aerial pilots have no certification,
-embodiment selection or periodic checkpoints.
+Choose `hold` for a steady descent, `recover` for a roll disturbance,
+`locomote` for speed tracking or `follow_direction` for a turn. These four
+experimental PPO tasks can each start from scratch. Aerial pilots default
+to one rollout of 800 decisions on CPU. Longer runs take positive multiples
+of 800. Follow [Connect and submit](#connect-and-submit) and add `--submit`
+to allocate a runtime.
 
-The notebook saves `run.json`, `evaluation.json`, `policy.zip` and
-`observation.pkl` under `MyDrive/mesozoic-labs/logs/aerial/<run_id>/`. Check
-`python -m deploy.colab.status` for the current phase and inspect the policy
-and scripted results in `evaluation.json` after verification and release.
-An interrupted pilot needs a fresh campaign name.
+For these four behaviors, the launcher uses the campaign run ID as the
+folder name. After verification and release, inspect `evaluation.json` under
+`MyDrive/mesozoic-labs/logs/quetzalcoatlus_northropi/anatomical/ppo_screen/<run_id>/`.
+It compares the policy with the scripted glide. The same folder holds
+`run.json`, `policy.zip` and `observation.pkl`. Start a new campaign after
+an interruption. The runner saves only the final policy.
 
-To transfer weights and observation statistics from a completed run, give
-`--trunk-from` the trusted run ID of the preceding behavior in the order above.
-The runner checks the saved model and behavior before training. For example,
-after the Hold run above has synced, preview a Recover pilot with
+To reuse a trusted policy and its observation statistics, give
+`--trunk-from` the completed run ID of the previous behavior in the order
+above. After the Hold run has synced, preview a Recover pilot with
 
 ```sh
 python -m deploy.colab.launch --campaign glide --species quetzalcoatlus_northropi \
-    --behavior recover --seeds 0 --trunk-from glide-quetzalcoatlus_northropi-hold-s0
+    --behavior recover --seeds 0 --trunk-from glide-quetzalcoatlus_northropi-anatomical-hold-s0
 ```
 
 ## Connect and submit
@@ -84,7 +92,7 @@ the consent terminal into logs, or commit credentials.
 
 A submission sends one Python request containing the actual code cells in
 notebook order. This avoids waiting on a local connection between cells.
-The land notebook installs its own dependencies, runs preflight, the baseline,
+The notebook installs its own dependencies, runs preflight, the baseline,
 training and checkpoint selection, and applies the usual behavior gates.
 The final cells run evaluation, plots, replays, verification, Drive flush
 and automatic disconnect. The terminal prints paths for saved media. A
@@ -99,15 +107,17 @@ python -m deploy.colab.launch --campaign raptor --species velociraptor_mongolien
 python -m deploy.colab.status
 ```
 
-For land models, train `hold`, `recover`, `locomote` and `follow_direction` in
+For curriculum models, train `hold`, `recover`, `locomote` and `follow_direction` in
 successive campaigns. Confirm the preceding run passed and synced its artifacts
 before scheduling the next behavior. The notebook checks the full chain.
 Add `--no-replay-dashboard` or set `replay_dashboard = false` in a TOML
 manifest to save clean camera videos only. The default also saves a
 [dashboard](../../docs/SB3_TRAINING.md#choose-clean-videos-or-dashboards).
 
-The [sample manifest](hold.toml) requests full Hold budgets for all nine
-anatomical species and three seeds each. Review all 27 jobs before adding
+`--species all` selects models supporting the requested behavior and embodiment.
+It defaults to Hold and includes Quetzalcoatlus only for `--behavior glide`.
+The [sample manifest](hold.toml) requests full Hold budgets
+for all nine eligible anatomical models and three seeds each. Review all 27 jobs before adding
 `--submit`. A TOML manifest accepts the notebook options in `launch --help`
 using underscores and arrays for species and seeds. Runtime limits and
 submission are always explicit command-line choices.
@@ -131,8 +141,8 @@ python -m deploy.colab.launch --manifest deploy/colab/hold.toml --submit --watch
   Only an explicit refusal and unchanged live inventory allow fallback.
 * `--min-units` blocks new work at or below the requested balance. This is a
   launch threshold. Already running sessions can consume the reserve.
-* Run IDs include campaign, species, behavior, seed and, outside aerial pilots, embodiment. Give
-  independent experiments distinct campaign names. A changed revision or
+* Run IDs include campaign, species, embodiment, behavior and seed. Give
+  independent runs distinct campaign names. A changed revision or
   conflicting settings under an existing ID stop submission.
 
 ## Check results and recover
@@ -161,7 +171,7 @@ cannot confirm release.
 | --- | --- |
 | `queued` | No notebook has been submitted. |
 | `active` or `finishing` | Check the event and UTC timestamp. Allow time for evaluation, reports and flush. |
-| `verified_and_released` | Notebook verification was observed and the assignment is gone. Inspect the gate verdict or swimmer summary separately for policy quality. |
+| `verified_and_released` | Notebook verification was observed and the assignment is gone. Inspect the gate verdict or saved evaluation separately for policy quality. |
 | `failed` | Inspect the attempt log, Drive artifacts and live assignment. Save any unsynced work before manually releasing a failed, idle runtime. |
 | `review_interruption` | The last observation was during training and the assignment is gone. Check Drive before resuming. |
 | `released_unverified` or `check_*` | Reconcile the CLI, journal and Drive. Never infer success or retry from a missing marker or timeout. |
@@ -215,7 +225,7 @@ Drive evidence with `--drive-root` on the resume command too.
 The reviewed attempt number prevents a repeated command from submitting the
 next retry. Keep a copy of the original files before continuing. Use trusted
 checkpoints only because loading VecNormalize deserializes Python objects.
-Land PPO requires `--checkpoint-step` on submission. On the new runtime,
+Curriculum PPO requires `--checkpoint-step` on submission. On the new runtime,
 the launcher checks the reviewed pair, training counters, plant identity,
 seed and original budget. A newer save, orphan, damaged pair or changed
 selection stops recovery for review. The trainer resumes the same stage in

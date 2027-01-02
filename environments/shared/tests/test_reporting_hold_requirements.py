@@ -14,10 +14,10 @@ from environments.shared.reporting.hold_requirements import (
     hold_metric_label,
     render_hold_requirements,
 )
-from environments.shared.species_names import model_ids
+from environments.shared.species_names import curriculum_model_ids
 
 
-@pytest.mark.parametrize("model_id", model_ids(backend="stable-baselines3"), ids=str)
+@pytest.mark.parametrize("model_id", curriculum_model_ids(), ids=str)
 def test_hold_requirements_follow_declared_criteria_only(model_id):
     stages = load_all_stages(model_id)
     before = deepcopy(stages)

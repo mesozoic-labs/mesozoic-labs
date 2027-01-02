@@ -17,7 +17,7 @@ from environments.shared.result_bundle import DEFAULT_PROVENANCE_NAME, load_prov
 from environments.shared.result_scope import certification_fields
 from environments.shared.run_layout import RunLayout
 from environments.shared.seed_plan import stage_seed_conflicts
-from environments.shared.species_names import require_model_id, species_ids
+from environments.shared.species_names import curriculum_species_ids, require_model_id
 from environments.shared.stage_manifest import find_stage_dir, load_stage_manifest
 
 from . import gcs
@@ -114,7 +114,7 @@ def publish_counts(storage, species):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("species", choices=species_ids())
+    parser.add_argument("species", choices=curriculum_species_ids())
     parser.add_argument("run_ids", nargs="*", help="Restrict the count to these published run IDs")
     parser.add_argument("--cohort", help="Restrict the recount to one archived hold_campaign.json cohort hash")
     parser.add_argument("--save", action="store_true", help="Save the full species recount to Cloud Storage")

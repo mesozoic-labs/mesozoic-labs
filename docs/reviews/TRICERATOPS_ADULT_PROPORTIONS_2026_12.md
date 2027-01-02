@@ -111,7 +111,7 @@ Both columns were measured with the same scripts. The December 10 review has 2.3
 
 The joints, motors, sensors, 71 observations and 26 actions are the same in number, order and meaning. The policy interface moves to r3 because the contact volumes under the feet changed. The joint ranges follow the new home pose. Elbow and knee still reach inner angles of 77–150° and 80–156° (r1 78–148° and 81–163°).
 
-The visible skin is built in this repository by [`build_surface.py`](../../examples/triceratops_horridus/build_surface.py) from the evidence's outline, with 34,718 triangles (r1 32,660). (The T. rex wears a skin that was sculpted in Blender, from the skins repository.) The outlines of model and evidence share 97.9% of the area that they cover together in side view and 96.9% from above. The skin has no mass. The skin of the neck ends inside the frill and moves with it, so the neck does not come through when the head is raised. Both bodies are shown side by side [standing](triceratops_horridus_2026_12/matched_standing.webp), [in mid-stride](triceratops_horridus_2026_12/matched_mid-stride.webp) and [from close by](triceratops_horridus_2026_12/matched_details.webp).
+The visible skin is built in this repository by [`build_surface.py`](../../environments/triceratops_horridus/anatomical/reference/build_surface.py) from the evidence's outline, with 34,718 triangles (r1 32,660). (The T. rex wears a skin that was sculpted in Blender, from the skins repository.) The outlines of model and evidence share 97.9% of the area that they cover together in side view and 96.9% from above. The skin has no mass. The skin of the neck ends inside the frill and moves with it, so the neck does not come through when the head is raised. Both bodies are shown side by side [standing](triceratops_horridus_2026_12/matched_standing.webp), [in mid-stride](triceratops_horridus_2026_12/matched_mid-stride.webp) and [from close by](triceratops_horridus_2026_12/matched_details.webp).
 
 The contact shapes follow the visible animal. Three pads carry each foot. Every part above the feet, from the beak and the horns to the tip of the tail, has the smallest convex shape that encloses it, because on level ground such a shape touches down exactly when the part does. The ellipsoids and capsules that carry the mass touch nothing, except those inside the feet. In 80 poses, each lowered to the ground in 1,500 directions, the visible animal without its feet was at most 25 mm in the ground when the first shape touched it. The toes and the skin around the wrist and the ankle have no contact shape. Counted with them, the animal was up to 188 mm in the ground (92 mm in the home pose). On r1 the shapes of the mass served as contact shapes too. The logs name the part that ended an episode on the ground: `head_contact`, `tail_contact`, or `body_contact` for any other.
 
@@ -208,7 +208,7 @@ The main changes to the constants of the walk:
 | Point where the weight is taken to act on a sole | Its center | 0.1 m behind it |
 | Damping gain of the joint control | 1,000 N·m·s/rad | 2,000 N·m·s/rad |
 
-The planned foot height, 0.045 m, and the stiffness gain stay. On slopes and mounds the feet follow the height of the ground by 0.9 instead of 0.8 of its differences. The feet move forward on steep descents three times as far as before, and no longer back on climbs. On a bank they move downhill under the weight, the animal crouches a little and the hind feet step uphill. All constants are in [`reference_walk.py`](../../examples/triceratops_horridus/reference_walk.py) and [`terrain_walk.py`](../../examples/triceratops_horridus/terrain_walk.py).
+The planned foot height, 0.045 m, and the stiffness gain stay. On slopes and mounds the feet follow the height of the ground by 0.9 instead of 0.8 of its differences. The feet move forward on steep descents three times as far as before, and no longer back on climbs. On a bank they move downhill under the weight, the animal crouches a little and the hind feet step uphill. All constants are in [`reference_walk.py`](../../environments/triceratops_horridus/anatomical/reference/reference_walk.py) and [`terrain_walk.py`](../../environments/triceratops_horridus/anatomical/reference/terrain_walk.py).
 
 Three faults that dropped a foot or folded a leg on the mounds were found and removed. The planned share of the weight jumped at each touchdown and now passes through a filter with a time constant of 0.05 s. The contact normals described [above](#springs-and-motors) came out reversed. The leg angles could leave the joint ranges, which bent a nearly straight knee backward.
 
@@ -251,7 +251,7 @@ On slopes and mounds the walk knows the shape of the ground in advance. All ten 
 - With every mass raised to a total of 6,586 or 8,344 kg, the two masses preferred by Dempsey et al. 2025, it walks at 0.244 and 0.245 m/s. The leg motors are at their limit for 4.6 and 4.9% of the time.
 - The walk bears small changes better than before. Its constants and the elbow and wrist motors were changed at random by small amounts, for example 4 mm of stride, 2 mm of foot height and 0.02 s of stride time (standard deviations). Of 30 such versions, 26 pass the level walk, both turns and all ten courses. The old walk on the old body managed 3 of 30. The four that fail keep walking. Two of them miss the smallest allowed distance of 25 cm between a sole and the midline of the trunk in the right turn by less than 2 mm. In one the center of mass passes 24 cm outside the contact points on the mounds, where 12 cm are allowed. In one a foot gives up and takes up its load seven times without a step on a cross slope of 5°, where five are allowed. The shift of the trunk and the wrist motors had been chosen with the help of 15 other versions, which are not counted here. Of those, 14 pass on the new body and 2 on the old one.
 
-Pictures of the turns and mounds are in the [example's guide](../../examples/triceratops_horridus/README.md).
+Pictures of the turns and mounds are in the [reference guide](../../environments/triceratops_horridus/anatomical/reference/README.md).
 
 ## Limits and open points
 
@@ -274,20 +274,20 @@ Run these from the repository root.
 
 ```bash
 python -m pytest environments/triceratops_horridus/tests/test_adult_proportions.py environments/shared/tests/test_triceratops_reference.py
-python -m examples.triceratops_horridus.measure_proportions
+python -m environments.triceratops_horridus.anatomical.reference.measure_proportions
 python -m environments.shared.scripts.stance_gate_report --species triceratops_horridus --embodiment anatomical --zero-action
 python -m environments.shared.scripts.stance_gate_report --species triceratops_horridus --embodiment anatomical --zero-action --seed 3082 --episodes 80
 python -m environments.shared.scripts.zero_action_baseline --model-id triceratops_horridus anatomical --episodes 40
 python -m environments.shared.scripts.zero_action_baseline --model-id triceratops_horridus anatomical --episodes 40 --stage 2
-python -m examples.triceratops_horridus.check_recovery
-python -m examples.triceratops_horridus.check_anatomy
-python -m examples.triceratops_horridus.check_anatomy --cycles 40
-python -m examples.triceratops_horridus.check_turns
-python -m examples.triceratops_horridus.check_terrain
-python -m examples.triceratops_horridus.check_terrain --course uphill_8deg --course downhill_8deg --course cross_left_5deg --course cross_right_5deg
+python -m environments.triceratops_horridus.anatomical.reference.check_recovery
+python -m environments.triceratops_horridus.anatomical.reference.check_anatomy
+python -m environments.triceratops_horridus.anatomical.reference.check_anatomy --cycles 40
+python -m environments.triceratops_horridus.anatomical.reference.check_turns
+python -m environments.triceratops_horridus.anatomical.reference.check_terrain
+python -m environments.triceratops_horridus.anatomical.reference.check_terrain --course uphill_8deg --course downhill_8deg --course cross_left_5deg --course cross_right_5deg
 ```
 
-`check_anatomy` also takes `--friction` and `--total-mass-kg`, and `check_terrain --baseline` runs the walk for level ground. The results of the current body are in [`validation.json`](../../examples/triceratops_horridus/validation.json), [`course_validation.json`](../../examples/triceratops_horridus/course_validation.json) and [`review_trials.json`](../../examples/triceratops_horridus/review_trials.json). `python -m examples.triceratops_horridus.build_surface` rebuilds the skin, and [`render_review.py`](../../examples/triceratops_horridus/render_review.py) draws the figures. The pushed zero torque, the noise and motor trials, the heights at rest, the contact shapes in the 80 poses, the widths of the soles, the shares of the outline, the visible feet on the cross slopes, the roll of the forefeet, the count of reversed normals and the changed versions of the walk used scratch scripts that are not in the repository. The numbers of the r1 body come from the same trials on commit `5394b859`. Its dimensions were measured with the present `measure_proportions` on the model file of that commit.
+`check_anatomy` also takes `--friction` and `--total-mass-kg`, and `check_terrain --baseline` runs the walk for level ground. The results of the current body are in [`validation.json`](../../environments/triceratops_horridus/anatomical/reference/validation.json), [`course_validation.json`](../../environments/triceratops_horridus/anatomical/reference/course_validation.json) and [`review_trials.json`](../../environments/triceratops_horridus/anatomical/reference/review_trials.json). `python -m environments.triceratops_horridus.anatomical.reference.build_surface` rebuilds the skin, and [`render_review.py`](../../environments/triceratops_horridus/anatomical/reference/render_review.py) draws the figures. The pushed zero torque, the noise and motor trials, the heights at rest, the contact shapes in the 80 poses, the widths of the soles, the shares of the outline, the visible feet on the cross slopes, the roll of the forefeet, the count of reversed normals and the changed versions of the walk used scratch scripts that are not in the repository. The numbers of the r1 body come from the same trials on commit `5394b859`. Its dimensions were measured with the present `measure_proportions` on the model file of that commit.
 
 ## Sources
 

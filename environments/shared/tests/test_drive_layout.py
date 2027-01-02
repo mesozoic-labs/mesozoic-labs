@@ -21,7 +21,7 @@ import pytest
 from environments.shared.config import load_stage_config
 from environments.shared.reporting import run_index
 from environments.shared.result_bundle import inventory
-from environments.shared.species_names import model_ids
+from environments.shared.species_names import curriculum_model_ids
 from environments.shared.stage_manifest import load_stage_manifest, stage_dirname
 
 from .notebook_cells import cell_source, load_notebook
@@ -113,7 +113,7 @@ def test_every_private_function_the_page_cites_is_defined() -> None:
 def test_the_hunt_is_named_only_as_what_older_runs_hold() -> None:
     """No committed manifest declares the hunt's ``behavior`` node (decision D-D59), so every paragraph or table that
     names a hunt directory or its gate says so: what runs written before the decision hold."""
-    for model_id in model_ids():
+    for model_id in curriculum_model_ids():
         assert "behavior" not in [entry.id for entry in load_stage_manifest(model_id).stages], model_id
     blocks = re.split(r"\n\s*\n", _text())
     named = [block for block in blocks if re.search(r"_behavior/|task_success/v1|`stage3/`", block)]
@@ -121,7 +121,7 @@ def test_the_hunt_is_named_only_as_what_older_runs_hold() -> None:
     assert not [block for block in named if "D-D59" not in block], "a hunt directory named without decision D-D59"
 
 
-@pytest.mark.parametrize("model_id", model_ids(), ids=str)
+@pytest.mark.parametrize("model_id", curriculum_model_ids(), ids=str)
 @pytest.mark.parametrize("stage", ["locomote", "follow_direction"])
 def test_the_stage_level_names_the_live_command_and_gate(model_id, stage) -> None:
     """The stage level names each movement stage's command, gate kind and profile."""
@@ -132,7 +132,7 @@ def test_the_stage_level_names_the_live_command_and_gate(model_id, stage) -> Non
     assert f'`command_mode = "{env["command_mode"]}"`' in section, model_id
 
 
-@pytest.mark.parametrize("model_id", model_ids(), ids=str)
+@pytest.mark.parametrize("model_id", curriculum_model_ids(), ids=str)
 def test_the_stage_level_names_every_stage_directory_of_the_model(model_id) -> None:
     section = _section("The stage level")
     for entry in load_stage_manifest(model_id).stages:

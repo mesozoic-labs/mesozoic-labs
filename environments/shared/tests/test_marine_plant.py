@@ -7,19 +7,19 @@ import sys
 import numpy as np
 import pytest
 
-from examples.keuppia_levante import swim
-from examples.nanaimoteuthis_haggarti import hold
-from examples.nanaimoteuthis_haggarti.hold import FinHoldEnv
-from examples.shared import hydrodynamics, marine_plant, swim_observation
-from examples.shared.marine_plant import (
+from environments.keuppia_levante.anatomical import swim
+from environments.nanaimoteuthis_haggarti.anatomical import hold
+from environments.nanaimoteuthis_haggarti.anatomical.hold import FinHoldEnv
+from environments.shared.motion import hydrodynamics, marine_plant, swim_observation
+from environments.shared.motion.marine_plant import (
     PlantChangeError,
     check_plant,
     current_plant,
     plant_changes,
     plant_fingerprint,
 )
-from examples.shared.swimming import BEHAVIORS, FIN, SPECIES, SwimmingEnv
-from examples.shared.train_marine import Task
+from environments.shared.motion.swimming import BEHAVIORS, FIN, SPECIES, SwimmingEnv
+from environments.shared.motion.train_marine import Task
 
 
 def _gated(fingerprint):

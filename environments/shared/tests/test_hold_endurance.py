@@ -11,13 +11,13 @@ from environments.shared.constants import PUBLICATION_SEED_START
 from environments.shared.curriculum.stance_heading_gate import HEADING_GRID_DEG
 from environments.shared.hold_timing import ENDURANCE_SECONDS, HOLD_CONTROL_HZ, HOLD_SECONDS, SWIM_TIMESTEPS_S
 from environments.shared.model_id import ModelId
+from environments.shared.motion.train_marine import Task
 from environments.shared.reporting import hold_endurance, stance_report
 from environments.shared.result_bundle.inventory import classify
 from environments.shared.run_layout import ARTIFACT_LAYOUT, ARTIFACT_LAYOUT_KEY, StageLayout
-from environments.shared.species_names import model_ids
+from environments.shared.species_names import curriculum_model_ids
 from environments.shared.species_registry import env_class
 from environments.shared.swimmer_config import SPECIES as SWIMMERS
-from examples.shared.train_marine import Task
 
 MODEL = ModelId("compsognathus_longipes", "anatomical")
 
@@ -33,7 +33,7 @@ def _check_timing(env, dt, steps, seconds):
     assert (HOLD_SECONDS, ENDURANCE_SECONDS) == (10, 20)
 
 
-@pytest.mark.parametrize("model", [m for m in model_ids() if m.embodiment == "anatomical"], ids=str)
+@pytest.mark.parametrize("model", [m for m in curriculum_model_ids() if m.embodiment == "anatomical"], ids=str)
 def test_land_hold_and_published_endurance_clocks(model, panels):
     cfg = load_stage_config(model, "hold")
     factory = env_class(model)

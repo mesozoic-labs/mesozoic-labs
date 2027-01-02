@@ -8,8 +8,10 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from environments.shared.file_io import atomic_write_json, read_json_object, sha256_hex
+from environments.shared.motion.aerial_config import BEHAVIORS, ROLLOUT, SPECIES
 from environments.shared.paths import REPOSITORY_ROOT, training_logs_root
-from examples.shared.aerial_config import BEHAVIORS, ROLLOUT, SPECIES
+from environments.shared.run_tree import ppo_screen_tree
+from environments.shared.species_names import require_model_id
 
 from .outcome import Outcome
 from .recipe import validate_bucket
@@ -78,7 +80,8 @@ def _parent(bucket, task, parent, temp):
     """Read a published, adjacent run from the worker's trusted create-only bucket."""
     from .gcs import ROOT
 
-    prefix = f"{ROOT}/logs/aerial/{task.species}/{task.parent}/{parent}/"
+    tree = ppo_screen_tree(require_model_id(task.species, "anatomical")).as_posix()
+    prefix = f"{ROOT}/logs/{tree}/{parent}/"
     entries = {item["name"].removeprefix(prefix): item for item in bucket.list(prefix)}
     if set(entries) != {*FILES, SUMMARY}:
         raise ValueError("Missing or incomplete aerial parent")
@@ -101,8 +104,8 @@ def _parent(bucket, task, parent, temp):
 
 
 def run(bucket, *, species, seed, run_id, behavior, steps, image, parent=None):
-    from examples.shared.aerial import Task
-    from examples.shared.train_aerial import train, verify_run
+    from environments.shared.motion.aerial import Task
+    from environments.shared.motion.train_aerial import train, verify_run
 
     from .gcs import GCSStorage
 
@@ -111,7 +114,7 @@ def run(bucket, *, species, seed, run_id, behavior, steps, image, parent=None):
     outcome = Outcome(seed)
     identity = dict(species=species, behavior=behavior, run_id=run_id)
     try:
-        tree = f"aerial/{species}/{behavior}"
+        tree = ppo_screen_tree(require_model_id(species, "anatomical")).as_posix()
         directory = training_logs_root() / tree / run_id
         commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=REPOSITORY_ROOT, text=True).strip()
         record = dict(

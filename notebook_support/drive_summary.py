@@ -13,7 +13,9 @@ from pathlib import Path
 from typing import Any
 
 from environments.shared.config import read_recorded_stage_config
+from environments.shared.file_io import read_json_object
 from environments.shared.model_id import ModelId
+from environments.shared.motion import ppo
 from environments.shared.reporting import parse_optional_bool
 from environments.shared.reporting.domain_randomization import randomization_columns, stage_randomization
 from environments.shared.reporting.run_index import discover_runs
@@ -28,8 +30,8 @@ from environments.shared.result_bundle import (
 from environments.shared.result_scope import canonical_stage_records, certification_fields, reported_run_kind
 from environments.shared.run_exclusions import excluded_run_reason
 from environments.shared.run_layout import ReportLayoutError, RunLayout
-from environments.shared.run_tree import CERTIFY, SCREEN, run_placement_error
-from environments.shared.species_names import model_ids
+from environments.shared.run_tree import CERTIFY, SCREEN, ppo_screen_identity, ppo_screen_tree, run_placement_error
+from environments.shared.species_names import model_entry, model_ids
 from environments.shared.stage_manifest import (
     StageManifestError,
     find_stage_dir,
@@ -37,6 +39,7 @@ from environments.shared.stage_manifest import (
     retired_stage_dir_message,
     stage_ref_from_dirname,
 )
+from environments.shared.swimmer_config import BEHAVIORS as SWIM_BEHAVIORS
 
 Row = dict[str, Any]
 
@@ -46,6 +49,7 @@ class DriveScan:
     """A fresh set of rows, audit records and migration notices for one scan."""
 
     rows: list[Row] = field(default_factory=list)
+    screens: list[Row] = field(default_factory=list)
     audits: dict[str, Row] = field(default_factory=dict)
     quarantined: list[Row] = field(default_factory=list)
     skipped_dirs: list[str] = field(default_factory=list)
@@ -77,10 +81,48 @@ def scan_logs(logs_dir: Path) -> DriveScan:
     species = {model.species for model in models}
     scan.skipped_dirs = sorted(path.name for path in logs_dir.iterdir() if path.is_dir() and path.name not in species)
     for model in models:
+        if model_entry(model)["workflow"] != "curriculum":
+            _scan_screens(scan, model, logs_dir)
+            continue
         model_dir = model.path(logs_dir)
         for run in discover_runs(model_dir, max_depth=6, strict=True):
             _scan_run(scan, model, run, run.relative_to(model_dir).as_posix())
     return scan
+
+
+def _scan_screens(scan: DriveScan, model: ModelId, logs_dir: Path) -> None:
+    """List native PPO records separately. They cannot populate audited stage results."""
+    root = logs_dir.resolve()
+    tree = root / ppo_screen_tree(model)
+    if not tree.is_dir() or tree.resolve() != tree:
+        return
+    recipe = ppo.recipe_for(model)
+    behaviors = (recipe.behavior,) if recipe else SWIM_BEHAVIORS
+    if recipe and recipe.behavior == "glide":
+        from environments.shared.motion.aerial_config import BEHAVIORS
+
+        behaviors = (*behaviors, *BEHAVIORS)
+    for run in sorted(tree.iterdir()):
+        path = run / "run.json"
+        if run.name.startswith(".") or run.is_symlink() or path.is_symlink() or not path.is_file():
+            continue
+        record = read_json_object(path) or {}
+        behavior = record.get("behavior")
+        steps, seed = record.get("steps"), record.get("seed")
+        row = {**model.record(), "run_path": run.relative_to(model.path(root)).as_posix()}
+        if (
+            not isinstance(behavior, str)
+            or behavior not in behaviors
+            or any(record.get(k) != v for k, v in ppo_screen_identity(model, behavior).items())
+            or type(steps) is not int
+            or steps < 0
+            or (seed is not None and (type(seed) is not int or seed < 0))
+        ):
+            scan.quarantined.append({**row, "status": "screen-conflict", "errors": ["Invalid run.json"]})
+            continue
+        scan.screens.append(
+            {**row, "algorithm": "PPO", "run_kind": SCREEN, "behavior": behavior, "steps": steps, "seed": seed}
+        )
 
 
 def _scan_run(scan: DriveScan, model: ModelId, run: Path, relative: str) -> None:

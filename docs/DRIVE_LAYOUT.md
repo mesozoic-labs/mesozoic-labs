@@ -16,9 +16,7 @@ deletes with the runtime. The Drive summary notebook
 
 ```text
 <LOG_BASE>/
-├── runs_summary.csv                    registered models, from the Drive summary notebook
-├── aerial/<run_id>/                   experimental glides, one behavior per run
-├── marine/<species>/<behavior>/<stamp>/  experimental swimmer runs
+├── runs_summary.csv                    audited rows from the Drive summary notebook
 ├── <species>/<embodiment>/             one directory per model of configs/species_manifest.toml
 │   ├── runs_summary.csv                this model's rows
 │   ├── zero_action_baselines/          <stamp>.json per model scored, <stamp>.txt tables
@@ -27,7 +25,7 @@ deletes with the runtime. The Drive summary notebook
 │   │   ├── stages/                     records and checkpoints for each trained stage
 │   │   ├── publication/                result CSV, summary when certified, manifest
 │   │   └── reports/                    run page, file index and stage media
-│   ├── <algo>_screen/<run_id>/         screens, pilots, experiments (RUN_KIND = "screen")
+│   ├── <algo>_screen/<run_id>/         screens on land, in water and in flight
 │   └── <algo>_quick_test/<run_id>/     pipeline checks (RUN_KIND = "quick_test")
 └── <old id>/                           everything written before decision D-D33: not read
 ```
@@ -35,27 +33,47 @@ deletes with the runtime. The Drive summary notebook
 `<algo>` is the lowercase `ALGORITHM`, `ppo` or `sac`
 (`environments/shared/run_tree.py`, `run_tree_name`).
 
-## Aerial runs
+All training runs use the species and embodiment as the first two folders.
+For example, these paths identify three anatomical models trained with PPO.
 
-The [aerial notebook](../notebooks/aerial_training.ipynb) writes to
-`MyDrive/mesozoic-labs/logs/aerial/<run_id>/` with `USE_GOOGLE_DRIVE` enabled.
-The [Colab launcher](../deploy/colab/README.md#train-a-glider) selects Drive and supplies
-the run ID. Both keep the saved policy (`policy.zip`), observation statistics
-(`observation.pkl`), metadata and hashes (`run.json`) and results for both controllers
-(`evaluation.json`) together. Only load trusted runs. The launcher writes a separate
-`mesozoic-labs/colab-runs/<run_id>/1.json` receipt for progress and verification.
-Read the per-run results directly. The registered species summary excludes these pilots.
+```text
+velociraptor_mongoliensis/anatomical/ppo_screen/<run_id>/
+nanaimoteuthis_haggarti/anatomical/ppo_screen/<run_id>/
+quetzalcoatlus_northropi/anatomical/ppo_screen/<run_id>/
+```
 
-## Marine runs
+## PPO screens
 
-The [two swimmers](../examples/shared/SWIMMING.md) use the same `USE_GOOGLE_DRIVE`
-setting and log root as registered models. Each run writes a fresh directory under
-`marine/<species>/<behavior>/`. Completed runs include evaluation traces,
-`reports/summary.md` and charts. Training also saves a checkpoint. To reopen a report,
-set `MODE = "view"`, paste the absolute path of the timestamped run directory into
-`REPORT_DIR` and select **Run all**.
+All species use the same `USE_GOOGLE_DRIVE` setting and log root. Training
+[Stegosaurus](../environments/stegosaurus_stenops/README.md), the
+[two swimmers](../environments/shared/motion/SWIMMING.md) or
+[Quetzalcoatlus](../environments/quetzalcoatlus_northropi/README.md) defaults to
+`<species>/anatomical/ppo_screen/<run_id>/`. The `run.json` file records
+the species, embodiment and behavior. The Drive summary lists these runs
+separately from audited curriculum bundles. A screen measures performance and
+carries no certification.
 
-The rest of this page covers registered models. Choose run settings in section 2
+For Stegosaurus and Quetzalcoatlus, keep `policy.zip` and `observation.pkl`
+together. Their trainers save the final policy and its observation statistics
+before scoring it. Open `evaluation.json` for the results.
+
+### Aerial runs
+
+The [aerial notebook](../notebooks/aerial_training.ipynb) uses the same
+`quetzalcoatlus_northropi/anatomical/ppo_screen/<run_id>/` tree for Hold, Recover, Locomote and
+Follow Direction. Select `USE_GOOGLE_DRIVE` for persistent storage. The
+[Colab CLI](../deploy/colab/README.md#train-a-glider) also writes a receipt to
+`mesozoic-labs/colab-runs/<run_id>/1.json`. Keep the two JSON files, policy and observation
+statistics together. Load only trusted checkpoints.
+
+### Swimming runs
+
+Completed swimming runs include evaluation traces, `reports/summary.md` and charts.
+Training also saves a checkpoint. To reopen a swimming report, set `MODE = "view"`,
+paste the absolute run directory into `REPORT_DIR` and select **Run all**.
+Older swimmer runs used `marine/<species>/<behavior>/<stamp>/`.
+
+The rest of this page covers the land curriculum. Choose run settings in section 2
 of the SB3 notebook. The [training guide](SB3_TRAINING.md#advanced-settings)
 also shows the lowercase keys for `ADVANCED` overrides.
 
@@ -370,7 +388,7 @@ instead: `03_behavior/` or `04_behavior/` beside these (`stage3/` before
 A stage directory is `stages/NN_<stage_id>/` in a new run. The number
 `NN` is the node's position in
 the model's stage manifest (`configs/<species>/<embodiment>/stages.toml`,
-`stage_manifest.stage_dirname`). All nine land models now use
+`stage_manifest.stage_dirname`). All nine models in the land curriculum now use
 `01_hold/`, `02_recover/`, `03_locomote/` and `04_follow_direction/`.
 Reused stages keep their own names under `ancestors/` and leave gaps under `stages/`.
 
@@ -539,7 +557,7 @@ this model's species and embodiment, and the plant contract refuses their
 checkpoints. To read or rerun a pre-rename run, check out `f40c11d3`
 (CHANGELOG, decision D-D33).
 
-Under a registered model, the Drive summary accepts an older flat result
+Under a land model, the Drive summary accepts an older flat result
 bundle if it passes the same audit as a structured bundle. A run without
 both provenance and an artifact manifest can appear in the audit, but it
 contributes no training rows to the tables or CSV exports. The scanner

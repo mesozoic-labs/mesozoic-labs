@@ -8,7 +8,7 @@ import pytest
 pytest.importorskip("stable_baselines3")
 torch = pytest.importorskip("torch")
 
-from examples.shared import train_marine  # noqa: E402
+from environments.shared.motion import train_marine  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -39,8 +39,8 @@ def test_marine_training_and_paired_evaluation(tmp_path, monkeypatch, capsys, sp
     """Use real PPO updates and dynamics. Inject a warning to stop each trial after two decisions."""
     import stable_baselines3 as sb3
 
-    from examples.nanaimoteuthis_haggarti import evaluate_hold, report_plot
-    from examples.shared import swim_report
+    from environments.nanaimoteuthis_haggarti.anatomical import evaluate_hold, report_plot
+    from environments.shared.motion import swim_report
 
     class TinyRollout(sb3.PPO):
         def __init__(self, *args, **kwargs):
@@ -81,6 +81,11 @@ def test_marine_training_and_paired_evaluation(tmp_path, monkeypatch, capsys, sp
     )
     result = json.loads(capsys.readouterr().out)
     assert result["species"] == species and result["behavior"] == behavior
+    run = json.loads((tmp_path / "run.json").read_text())
+    assert run == {**task.identity, "steps": 8, "seed": 42}
+    for name in ("progress.json", "training.json", "screen.json", "settings.json"):
+        record = json.loads((tmp_path / name).read_text())
+        assert all(record[key] == value for key, value in task.identity.items())
     # The run's own checkpoints and screens agree on the plant.
     plant = json.loads((tmp_path / "settings.json").read_text())["plant"]
     assert result["plant"]["sha256"] == plant["sha256"] == result["checkpoint_plant_sha256"]
@@ -163,8 +168,8 @@ def test_marine_training_and_paired_evaluation(tmp_path, monkeypatch, capsys, sp
 def test_hold_cli_saves_and_reloads_a_policy_for_paired_screening(tmp_path, monkeypatch, capsys):
     from stable_baselines3 import PPO
 
-    from examples.nanaimoteuthis_haggarti import evaluate_hold
-    from examples.nanaimoteuthis_haggarti.hold import FinHoldEnv
+    from environments.nanaimoteuthis_haggarti.anatomical import evaluate_hold
+    from environments.nanaimoteuthis_haggarti.anatomical.hold import FinHoldEnv
 
     # Exercise one real PPO rollout. End only the held-out evaluation trials early.
     original = FinHoldEnv.step
@@ -200,8 +205,8 @@ def test_hold_intermediate_screen_and_rebuild_without_training(tmp_path, monkeyp
 
     import stable_baselines3 as sb3
 
-    from examples.nanaimoteuthis_haggarti import evaluate_hold, report_plot
-    from examples.nanaimoteuthis_haggarti.hold import FinHoldEnv
+    from environments.nanaimoteuthis_haggarti.anatomical import evaluate_hold, report_plot
+    from environments.nanaimoteuthis_haggarti.anatomical.hold import FinHoldEnv
 
     class TinyRollout(sb3.PPO):
         def __init__(self, *args, **kwargs):
@@ -314,8 +319,8 @@ def test_notebook_ppo_defaults_match_installed_sb3(tmp_path, monkeypatch):
 
 def test_settings_record_the_net_weight_each_plant_applies(tmp_path, monkeypatch, tiny_ppo):
     """Keuppia has its own constant. Its settings must follow it even when the two species' values part."""
-    from examples.keuppia_levante import swim
-    from examples.nanaimoteuthis_haggarti import physics
+    from environments.keuppia_levante.anatomical import swim
+    from environments.nanaimoteuthis_haggarti.anatomical import physics
 
     monkeypatch.setattr(swim, "NET_WEIGHT_FRACTION", 2 * physics.NET_WEIGHT_FRACTION)
     for species in train_marine.SPECIES:
@@ -335,9 +340,9 @@ def test_checkpoints_and_screens_record_the_plant_and_refuse_another(tmp_path, m
 
     from stable_baselines3 import PPO
 
-    from examples.nanaimoteuthis_haggarti import evaluate_hold, physics, report_plot
-    from examples.nanaimoteuthis_haggarti.hold import FinHoldEnv
-    from examples.shared import marine_plant
+    from environments.nanaimoteuthis_haggarti.anatomical import evaluate_hold, physics, report_plot
+    from environments.nanaimoteuthis_haggarti.anatomical.hold import FinHoldEnv
+    from environments.shared.motion import marine_plant
 
     original = FinHoldEnv.step
 
@@ -372,6 +377,11 @@ def test_checkpoints_and_screens_record_the_plant_and_refuse_another(tmp_path, m
     # Even the original 124-input, four-action policy requires explicit species and behavior tags.
     untagged = tmp_path / "untagged.zip"
     model = PPO.load(source, device="cpu")
+    assert model.marine_embodiment == "anatomical"
+    model.marine_embodiment = "robot"
+    model.save(untagged)
+    with pytest.raises(ValueError, match="embodiment"):
+        train_marine._load_policy(untagged.read_bytes(), train_marine.Task())
     del model.marine_species, model.marine_behavior
     model.save(untagged)
     with pytest.raises(ValueError, match="marine_species and marine_behavior"):
@@ -420,8 +430,8 @@ def test_checkpoints_and_screens_record_the_plant_and_refuse_another(tmp_path, m
 
 def test_screens_reuse_the_neutral_pairs_of_their_run(tmp_path, monkeypatch, capsys, tiny_ppo):
     """Each start's zero-action pair is simulated once per run, then copied, and a continued run inherits it."""
-    from examples.nanaimoteuthis_haggarti import evaluate_hold, report_plot
-    from examples.nanaimoteuthis_haggarti.hold import FinHoldEnv
+    from environments.nanaimoteuthis_haggarti.anatomical import evaluate_hold, report_plot
+    from environments.nanaimoteuthis_haggarti.anatomical.hold import FinHoldEnv
 
     original = FinHoldEnv.step
 
@@ -475,9 +485,9 @@ def test_hold_endurance_replays_selected_bytes_after_ranking(tmp_path, species, 
     import runpy
     import sys
 
-    from examples.nanaimoteuthis_haggarti import evaluate_hold, report_plot
-    from examples.shared import swim_report
-    from examples.shared.swim_endurance import ENDURANCE_STEM, publish_endurance
+    from environments.nanaimoteuthis_haggarti.anatomical import evaluate_hold, report_plot
+    from environments.shared.motion import swim_report
+    from environments.shared.motion.swim_endurance import ENDURANCE_STEM, publish_endurance
 
     task = train_marine.Task(species)
     env_type = train_marine.FinHoldEnv if task.fin_hold else train_marine.SwimmingEnv
@@ -495,7 +505,7 @@ def test_hold_endurance_replays_selected_bytes_after_ranking(tmp_path, species, 
         monkeypatch.setattr(swim_report, plot, lambda *args, **kwargs: None)
     # Exercise python -m, where the CLI's Task and an imported Task are distinct classes.
     monkeypatch.delitem(sys.modules, train_marine.__name__)
-    monkeypatch.delattr("examples.shared.train_marine")
+    monkeypatch.delattr("environments.shared.motion.train_marine")
     monkeypatch.setattr(
         sys, "argv", ["train_marine", species, "--timesteps", "4", "--output", str(tmp_path), "--eval-seeds", "9001"]
     )
@@ -524,7 +534,7 @@ def test_swimmer_ledger_flushes_bounded_blocks_before_screen_and_at_exit(tmp_pat
     import stable_baselines3 as sb3
 
     from environments.shared import file_io
-    from examples.shared import swim_saturation
+    from environments.shared.motion import swim_saturation
 
     writes = []
     atomic = file_io.atomic_write_chunks

@@ -281,10 +281,10 @@ class TestSpeciesSuccessKeys:
 
     def test_the_cases_name_every_species_success_key(self):
         """Every key a manifest model's env class lists is a case above (the cases cannot go stale)."""
-        from environments.shared.species_names import model_ids
+        from environments.shared.species_names import curriculum_model_ids
         from environments.shared.species_registry import env_class
 
-        declared = {key for model_id in model_ids() for key in env_class(model_id).SUCCESS_KEYS}
+        declared = {key for model_id in curriculum_model_ids() for key in env_class(model_id).SUCCESS_KEYS}
         assert declared == {key for _, key in SPECIES_SUCCESS_CASES}
 
     def test_a_species_list_is_accepted_as_well_as_a_tuple(self):

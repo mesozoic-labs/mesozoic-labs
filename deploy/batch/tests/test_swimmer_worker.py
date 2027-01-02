@@ -75,7 +75,7 @@ def _finish(session, total, *, target=None):
 def test_warm_start_and_interrupted_job_use_only_remaining_budget(tmp_path, monkeypatch, backend):
     client = backend()
     species = marine_training.SPECIES[0]
-    targets = {"recovery": "backup", f"marine/{species}/hold": "hold", f"marine/{species}/recover": "recover"}
+    targets = {"recovery": "backup", f"{species}/anatomical/ppo_screen": "swim"}
     monkeypatch.setattr(worker, "training_logs_root", lambda: root)
     monkeypatch.setattr(worker, "publish_counts", Mock(side_effect=AssertionError))
     args = dict(species=species, seed=42, kind="screen", image="offline")
@@ -118,7 +118,7 @@ def test_warm_start_and_interrupted_job_use_only_remaining_budget(tmp_path, monk
     monkeypatch.setattr(worker.WorkerSession, "run", train)
     root = tmp_path / "first"
     worker.run(client, targets, **args, run_id="parent", swimmer_options={"total_timesteps": 4096})
-    source = {"checkpoint_path": "hold/parent/hold.zip"}
+    source = {"checkpoint_path": "parent/hold.zip"}
     worker.run(client, targets, **args, run_id="evaluate", swimmer_options={**source, "total_timesteps": 0})
     args.update(
         run_id="trial", behavior="recover", swimmer_options={**source, "total_timesteps": 2048, "checkpoint_every": 512}
@@ -129,7 +129,7 @@ def test_warm_start_and_interrupted_job_use_only_remaining_budget(tmp_path, monk
     with pytest.raises(RuntimeError, match="original"):
         worker.run(client, targets, **{**args, "seed": 60}, resume=True)
     worker.run(client, targets, **args, resume=True)
-    run = root / f"marine/{species}/recover/trial"
+    run = root / f"{species}/anatomical/ppo_screen/trial"
     batch = json.loads((run / "batch.json").read_text())
     assert batch["resumed_after"] == 512 and batch["initial_decisions"] == 4096
     assert batch["resumptions"] == [
@@ -138,9 +138,9 @@ def test_warm_start_and_interrupted_job_use_only_remaining_budget(tmp_path, monk
     assert (run / "recover.zip").read_bytes() == b"updated"
     assert "Resumed after 512 of 2,048" in (run / "reports/summary.md").read_text()
     if backend is FakeBucket:
-        assert list(client.data)[-1].endswith("recover/trial/reports/summary.json")
+        assert list(client.data)[-1].endswith("ppo_screen/trial/reports/summary.json")
     else:
-        assert client.child("recover", "trial")
+        assert client.child("swim", "trial")
 
 
 def test_missing_final_policy_blocks_publication(tmp_path, monkeypatch):
@@ -194,8 +194,8 @@ def test_native_report_after_interruption_keeps_prior_screens(tmp_path, monkeypa
     """Tiny offline PPO and early faults exercise the real screen, restore and report path."""
     import stable_baselines3 as sb3
 
-    from examples.nanaimoteuthis_haggarti import evaluate_hold, report_plot
-    from examples.shared import swim_report, train_marine
+    from environments.nanaimoteuthis_haggarti.anatomical import evaluate_hold, report_plot
+    from environments.shared.motion import swim_report, train_marine
 
     class TinyRollout(sb3.PPO):
         def __init__(self, *args, **kwargs):

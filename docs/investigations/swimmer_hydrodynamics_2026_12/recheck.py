@@ -13,13 +13,25 @@ from pathlib import Path
 
 import mujoco
 
-from examples.nanaimoteuthis_haggarti.motion import MotionTrace, save_trace
-from examples.nanaimoteuthis_haggarti.physics import NET_WEIGHT_FRACTION, load_swimmer
-from examples.shared.hydrodynamics import AddedMass
+from environments.nanaimoteuthis_haggarti import anatomical
+from environments.nanaimoteuthis_haggarti.anatomical.motion import MotionTrace, save_trace
+from environments.nanaimoteuthis_haggarti.anatomical.physics import NET_WEIGHT_FRACTION, load_swimmer
+from environments.shared.motion.hydrodynamics import AddedMass
 
 STUDY = Path(__file__).resolve().parents[1] / "swimmer_hold_2026_12"
 sys.path.insert(0, str(STUDY))
-import harness  # noqa: E402
+# hold_core in the checksummed study imports only MODEL_PATH under its old name.
+# Resolve that import locally without changing the archived judge or its checksums.
+_legacy = "examples.nanaimoteuthis_haggarti.validate"
+_previous = sys.modules.get(_legacy)
+sys.modules[_legacy] = anatomical
+try:
+    import harness
+finally:
+    if _previous is None:
+        del sys.modules[_legacy]
+    else:
+        sys.modules[_legacy] = _previous
 
 CONTROLLERS = {"hold": "s_A4_loiter_r_d0.0005", "cruise": "crC_V0.27_d0.0005"}
 TIMESTEPS = (0.004, 0.001)
@@ -146,7 +158,7 @@ def main():
         for row in pool.map(run, cases):
             print(json.dumps(row, allow_nan=False), flush=True)
     if args.plot:
-        from examples.nanaimoteuthis_haggarti.motion_plot import plot_motion
+        from environments.nanaimoteuthis_haggarti.anatomical.motion_plot import plot_motion
 
         for task, seed in selected:
             traces = [json.loads(trace_file(args.trace_dir, task, seed, dt).read_text()) for dt in TIMESTEPS]

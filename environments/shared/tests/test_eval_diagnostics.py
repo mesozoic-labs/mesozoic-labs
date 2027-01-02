@@ -19,7 +19,7 @@ from environments.shared.eval_diagnostics import (
     StageGatePlateauCallback,
 )
 from environments.shared.model_id import ModelId
-from environments.shared.species_names import model_entry, model_ids
+from environments.shared.species_names import curriculum_model_ids, model_entry
 
 VELOCIRAPTOR_MONGOLIENSIS = ModelId("velociraptor_mongoliensis", "anatomical")
 TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
@@ -1923,7 +1923,7 @@ def test_a_real_evaluation_records_each_models_pads_and_leg_dc(model_id, tmp_pat
     from environments.shared.gait.pad_telemetry import FOOT_COP_EPISODE_FIELDS, PAD_EPISODE_FIELDS
     from environments.shared.gait.stance_metrics import episode_stance_metrics
 
-    assert set(REAL_FOOT_FIELDS) == set(REAL_TELEMETRY) == set(REAL_RAIL_FEET) == set(model_ids())
+    assert set(REAL_FOOT_FIELDS) == set(REAL_TELEMETRY) == set(REAL_RAIL_FEET) == set(curriculum_model_ids())
     pad_feet, has_digits, pairs = REAL_TELEMETRY[model_id]
     rail_keys = _rail_keys(model_id)
     whole_foot, digits = REAL_FOOT_FIELDS[model_id]
@@ -2527,7 +2527,9 @@ class TestTheInTrainingScreen:
         assert scalars["screen_v2_fail_horizon_count"] == 0.0
 
     @pytest.mark.parametrize(
-        "model_id", [mid for mid in model_ids() if model_entry(mid)["gait"] in ("Bipedal", "Quadrupedal")], ids=str
+        "model_id",
+        [mid for mid in curriculum_model_ids() if model_entry(mid)["gait"] in ("Bipedal", "Quadrupedal")],
+        ids=str,
     )
     def test_every_legged_hold_runs_the_floor_contact_screen(self, model_id):
         from environments.shared.config import load_stage_config
@@ -3140,7 +3142,7 @@ class TestTheExtensionsOnARealEvaluation:
                 assert row["neck_pitch_mean_deg"] == plain["neck_pitch_mean_deg"] != "nan"
                 assert all(row[column] == "nan" != plain[column] for column in chord)
 
-    @pytest.mark.parametrize("model_id", [mid for mid in model_ids() if not REAL_RAIL_FEET[mid]], ids=str)
+    @pytest.mark.parametrize("model_id", [mid for mid in curriculum_model_ids() if not REAL_RAIL_FEET[mid]], ids=str)
     def test_generic_telemetry_without_box_soles(self, tmp_path, monkeypatch, model_id):
         import csv
 

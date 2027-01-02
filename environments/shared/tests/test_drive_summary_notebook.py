@@ -402,6 +402,53 @@ def test_scan_quarantines_copied_screens_under_a_different_model_algorithm_or_ki
         assert any(reason in error for error in audit["errors"])
 
 
+@pytest.mark.parametrize(
+    ("species", "behavior"),
+    [
+        ("quetzalcoatlus_northropi", "glide"),
+        ("quetzalcoatlus_northropi", "hold"),
+        ("quetzalcoatlus_northropi", "recover"),
+        ("quetzalcoatlus_northropi", "locomote"),
+        ("quetzalcoatlus_northropi", "follow_direction"),
+        ("stegosaurus_stenops", "locomote"),
+        ("nanaimoteuthis_haggarti", "hold"),
+        ("keuppia_levante", "follow_direction"),
+    ],
+)
+def test_native_screens_are_visible_without_certifying_or_trusting_another_model(tmp_path, species, behavior):
+    model = ModelId(species, "anatomical")
+    tree = model.path(tmp_path) / "ppo_screen"
+    record = {**model.record(), "behavior": behavior, "algorithm": "PPO", "run_kind": "screen", "steps": 800, "seed": 0}
+    for name, change in (("selected", {}), ("other", {"embodiment": "robot"}), ("wrong", {"run_kind": "certify"})):
+        run = tree / name
+        run.mkdir(parents=True)
+        (run / "run.json").write_text(json.dumps({**record, **change}))
+    (tree / "link").symlink_to(tree / "selected")
+    scan = scan_logs(tmp_path)
+    assert scan.screens == [{**record, "run_path": "ppo_screen/selected"}]
+    assert {row["run_path"] for row in scan.quarantined} == {"ppo_screen/other", "ppo_screen/wrong"}
+    assert not scan.skipped_dirs and not scan.rows and not scan.audits
+
+
+def test_drive_reader_displays_screen_metadata_and_conflicts_without_a_bundle(tmp_path):
+    pytest.importorskip("pandas")
+    model = ModelId("quetzalcoatlus_northropi", "anatomical")
+    tree = model.path(tmp_path) / "ppo_screen"
+    good = {**model.record(), "behavior": "glide", "algorithm": "PPO", "run_kind": "screen", "steps": 800, "seed": 42}
+    for name, record in (("trusted", good), ("conflict", {**good, "species": "stegosaurus_stenops"})):
+        (tree / name).mkdir(parents=True)
+        (tree / name / "run.json").write_text(json.dumps(record))
+    displayed = []
+    namespace = {"LOGS_DIR": tmp_path, "Path": Path, "display": displayed.append}
+    for marker in READER_CELL_MARKERS:
+        exec(compile(code_cell(DRIVE_SUMMARY_PATH, marker), marker, "exec"), namespace)
+    screens, quarantined = displayed
+    assert screens["species"].to_list() == ["Quetzalcoatlus northropi"]
+    assert screens["run_path"].to_list() == ["ppo_screen/trusted"]
+    assert quarantined["status"].to_list() == ["screen-conflict"]
+    assert namespace["df"].empty
+
+
 def test_drive_scan_refuses_to_export_a_partial_listing_when_a_run_tree_is_unreadable(tmp_path, monkeypatch):
     tree = ModelId("velociraptor_mongoliensis", "anatomical").path(tmp_path) / "ppo"
     _legacy_run(tree / "20261001_000000")
@@ -541,11 +588,11 @@ def test_a_pre_rename_run_is_discovered_and_its_retired_folders_are_named_once(
 def test_display_and_export_cells_align_historical_stance_names_without_rewriting_ids(tmp_path, monkeypatch, capsys):
     pd = pytest.importorskip("pandas")
     from environments.shared import reporting
-    from environments.shared.species_names import model_ids, species_display_name, species_ids
+    from environments.shared.species_names import curriculum_model_ids, curriculum_species_ids, species_display_name
 
     monkeypatch.setattr(reporting, "OFFLINE_JUDGEMENTS_PATH", tmp_path / "no_ledger.csv")
 
-    labels = {species: species_display_name(species) for species in species_ids()}
+    labels = {species: species_display_name(species) for species in curriculum_species_ids()}
 
     rows = [
         {
@@ -561,7 +608,7 @@ def test_display_and_export_cells_align_historical_stance_names_without_rewritin
             "stage_passed": index != 0,
             "best_mean_reward": float(index),
         }
-        for model_id in model_ids()
+        for model_id in curriculum_model_ids()
         for index, name in enumerate(("balance", "hold", "stance", None))
     ]
     frame = pd.DataFrame(rows)
@@ -579,17 +626,19 @@ def test_display_and_export_cells_align_historical_stance_names_without_rewritin
     assert not any("balance" in column for column in pivot)
     details = displayed[1].data
     assert set(details["stage_name"]) == {"Hold", "Stance"}
-    assert list(details["stage_name"]) == ["Hold", "Hold", "Stance", "Hold"] * len(model_ids())
+    assert list(details["stage_name"]) == ["Hold", "Hold", "Stance", "Hold"] * len(curriculum_model_ids())
     assert set(details["species"]) == set(labels.values())
     output = capsys.readouterr().out
     assert all(label in output for label in labels.values())
     pd.testing.assert_frame_equal(frame, before)
     exported = pd.read_csv(tmp_path / "runs_summary.csv")
     assert set(exported["species"]) == set(labels)
-    assert set(zip(exported["species"], exported["embodiment"])) == {(m.species, m.embodiment) for m in model_ids()}
+    assert set(zip(exported["species"], exported["embodiment"])) == {
+        (m.species, m.embodiment) for m in curriculum_model_ids()
+    }
     assert set(exported["stage_name"].dropna()) == {"balance", "hold", "stance"}
     # One file per model, in its own directory (decision D-D33).
-    for model_id in model_ids():
+    for model_id in curriculum_model_ids():
         assert (model_id.path(tmp_path) / "runs_summary.csv").is_file()
         assert not (model_id.path(tmp_path) / "sweeps").exists()
 

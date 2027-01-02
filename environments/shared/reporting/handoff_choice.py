@@ -22,6 +22,8 @@ selection key (``command_tracking_gate.handoff_selection_key``,
 ``stance_heading_gate.handoff_selection_key``, :func:`recovery_selection_key`:
 passed first, then the certifying bound). Biped Hold stages that price actuator
 work break ties with the selection panel's survival and motion measurements.
+The read-only stability preview requires a complete selection panel
+even for one pair and never replaces the stage's choice.
 Remaining ties keep the candidate order. The hold
 and recover choosers roll candidates that are one policy once
 (``robust_best_model`` and ``best_model`` are often the same checkpoint, saved
@@ -128,6 +130,7 @@ def _rank(
     *,
     stage: "int | str",
     deduplicate: bool,
+    require_scores: bool = False,
 ) -> tuple[list[dict[str, Any]], dict[str, Any], tuple[float, ...]]:
     """Return every candidate's record, the winner and its ranking key.
 
@@ -138,14 +141,15 @@ def _rank(
     Command tracking scores every named pair. Hold and recovery set
     *deduplicate* to share scores for identical archives and normalizers
     (see :func:`_pair_content`). Duplicate records name the first candidate
-    in ``same_pair_as``. With this option, a single distinct pair wins
-    without a selection panel and carries :data:`ONLY_PAIR_NOTE`.
+    in ``same_pair_as``. Unless *require_scores* is set, a single distinct
+    pair wins without a selection panel and carries :data:`ONLY_PAIR_NOTE`.
+    With *require_scores*, a scoring error prevents any new choice.
     """
     entries = [{"name": name, **_pair_record(f"{stem}.zip", vecnorm)} for name, stem, vecnorm in candidates]
     # Candidate names are unique. Only group them by file contents when
     # the gate allows reusing a score.
     pairs = [_pair_content(f"{stem}.zip", vecnorm) if deduplicate else name for name, stem, vecnorm in candidates]
-    if deduplicate and len(set(pairs)) == 1:
+    if deduplicate and not require_scores and len(set(pairs)) == 1:
         for index, entry in enumerate(entries):
             entry.update(passed=None, key=None, note=ONLY_PAIR_NOTE)
             if index:
@@ -161,6 +165,8 @@ def _rank(
             try:
                 fields, key = score(name, stem, vecnorm)
             except Exception as exc:
+                if require_scores:
+                    raise HandoffChoiceError(f"stage {stage}: incomplete selection evidence for {name}: {exc}") from exc
                 logger.warning(
                     "Handoff choice for stage %s: candidate %s could not be scored", stage, name, exc_info=True
                 )
@@ -193,15 +199,16 @@ def _record_choice(
     winner: Mapping[str, Any],
     best_key: tuple[float, ...],
     extra: "Mapping[str, Any] | None" = None,
+    preview: bool = False,
 ) -> dict[str, Any]:
-    """Write the choice record (schema ``checkpoints.HANDOFF_CHOICE_SCHEMA``) and return it."""
-    from ..curriculum.checkpoints import HANDOFF_CHOICE_SCHEMA, write_handoff_choice
+    """Write a standard choice or return a diagnostic that cannot serve as a handoff."""
+    from ..curriculum.checkpoints import HANDOFF_CHOICE_SCHEMA, handoff_choice_candidates_problem, write_handoff_choice
     from ..curriculum.gate_schema import gate_config_sha256, gate_config_view
     from ..task_fingerprint import stage_task_fingerprint
 
     curriculum = stage_config["curriculum_kwargs"]
     record = {
-        "schema": HANDOFF_CHOICE_SCHEMA,
+        "schema": "mesozoic.hold-stability-preview/v2" if preview else HANDOFF_CHOICE_SCHEMA,
         **model_id.record(),
         "stage": stage,
         "gate_kind": kind,
@@ -219,6 +226,11 @@ def _record_choice(
         "candidates": scored,
     }
     serialized = dict(json_safe_metrics(record))
+    if preview:
+        problem = handoff_choice_candidates_problem(serialized, model_dir)
+        if problem is not None:
+            raise HandoffChoiceError(f"invalid handoff preview: {problem}")
+        return serialized
     write_handoff_choice(model_dir, serialized)
     logger.info(
         "Handoff chosen by the gated statistic for stage %s: %s (%s; key %s) among %s",
@@ -260,6 +272,134 @@ def _quiet_hold_tiebreak(report: Mapping[str, Any]) -> tuple[dict[str, Any], tup
     return {"full_horizon_episodes": len(rows), "medians": medians}, key
 
 
+_STABILITY_P95 = ("window_path_length_m", "total_loaded_slip_m", "hold_loaded_slip_m")
+_STABILITY_MEDIANS = ("hold_work_j", "action_oscillation_rms")
+_STABILITY_MEANS = (*_STABILITY_MEDIANS, "window_path_length_m")
+_MIN_HOLD_REDUCTION = 0.10
+_MAX_MEAN_INCREASE = 0.10
+
+
+def hold_stability_tiebreak(rows: Sequence[Mapping[str, Any]]) -> tuple[dict[str, Any], tuple[float, ...]]:
+    """Summarize a single policy and order eligible alternatives by sustained Hold.
+
+    Survival precedes movement. Compare nearest-rank p95 loaded travel after
+    settling first, then full travel, root path, and typical effort. Keep the
+    original movement sum for single-pair diagnostics. The preview checks
+    eligibility separately against a fixed production choice.
+    """
+    if not rows or any(type(row.get("reached_horizon")) is not bool for row in rows):
+        raise HandoffChoiceError("expected a nonempty policy panel with boolean reached_horizon flags")
+    full = [row for row in rows if row["reached_horizon"]]
+    if not full:
+        # All falls. The gate will reject this pair, with no movement statistic to compare.
+        return {"full_horizon_episodes": 0}, (0.0,)
+
+    def values(metric: str) -> list[float]:
+        result = []
+        for row in full:
+            value = row.get(metric)
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0:
+                raise HandoffChoiceError(f"missing or invalid {metric} on a full selection episode")
+            result.append(float(value))
+        return result
+
+    index = math.ceil(0.95 * len(full)) - 1
+    samples = {metric: values(metric) for metric in (*_STABILITY_P95, *_STABILITY_MEDIANS)}
+    p95 = {metric: sorted(samples[metric])[index] for metric in _STABILITY_P95}
+    medians = {metric: statistics.median(samples[metric]) for metric in _STABILITY_MEDIANS}
+    means = {metric: statistics.fmean(samples[metric]) for metric in _STABILITY_MEANS}
+    stats = {
+        "full_horizon_episodes": len(full),
+        "p95": p95,
+        "movement_m": p95["window_path_length_m"] + p95["total_loaded_slip_m"],
+        "medians": medians,
+        "means": means,
+    }
+    key = (
+        float(len(full)),
+        -p95["hold_loaded_slip_m"],
+        -p95["total_loaded_slip_m"],
+        -p95["window_path_length_m"],
+        *(-v for v in medians.values()),
+    )
+    return stats, key
+
+
+def _stability_failures(candidate: Mapping[str, Any], reference: Mapping[str, Any]) -> list[str]:
+    """Compare matched survivors in SI units. Zero baselines need no division."""
+    failures = []
+    hold = candidate["p95"]["hold_loaded_slip_m"]
+    baseline = reference["p95"]["hold_loaded_slip_m"]
+    if hold >= baseline or hold > (1 - _MIN_HOLD_REDUCTION) * baseline:
+        failures.append("hold_loaded_slip_m")
+    if candidate["p95"]["total_loaded_slip_m"] > reference["p95"]["total_loaded_slip_m"]:
+        failures.append("total_loaded_slip_m")
+    for metric in _STABILITY_MEANS:
+        if candidate["means"][metric] > (1 + _MAX_MEAN_INCREASE) * reference["means"][metric]:
+            failures.append(metric)
+    return failures
+
+
+def _guarded_preview(
+    scored: list[dict[str, Any]],
+    reference: Mapping[str, Any],
+    survival: Mapping[str, tuple[bool, ...]],
+    motion: Mapping[str, tuple[float, ...]],
+) -> dict[str, Any]:
+    """Keep the production winner eligible. Never chain allowances between challengers.
+
+    The production key starts with the gate statistics and survival count.
+    Only compare movement when the same ordered heading/reset cells survived.
+    Store eligibility in the ranking key so readers can reproduce the winner.
+    """
+    baseline = reference["name"]
+    gate = reference["key"][:4]
+    for entry in scored:
+        name = entry.get("same_pair_as", entry["name"])
+        production = entry["key"]
+        entry["production_key"] = production
+        failures = []
+        if production[:4] != gate:
+            failures.append("gate")
+        if survival[name] != survival[baseline]:
+            failures.append("survival")
+        if not failures and name != baseline:
+            failures = _stability_failures(entry["stability_first"], reference["stability_first"])
+        entry["guardrail_failures"] = failures
+        entry["key"] = [*production[:5], float(not failures), *motion[name][1:]]
+    return max(scored, key=lambda entry: entry["key"])
+
+
+def _stability_rows(report: Mapping[str, Any], plan: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """Take only the policy's evidence and verify every planned heading and reset once."""
+    headings = report["headings"]
+    if [cell["yaw_deg"] for cell in headings] != plan["heading_grid_deg"]:
+        raise HandoffChoiceError("stability comparison requires the complete selection heading grid")
+    rows = []
+    for cell in headings:
+        episodes = cell["episode_evidence"]
+        if [row["seed"] for row in episodes] != plan["seeds"]:
+            raise HandoffChoiceError("stability comparison requires every planned reset at each heading")
+        for row in episodes:
+            if row.get("yaw_deg") != cell["yaw_deg"]:
+                raise HandoffChoiceError("stability comparison found an episode from another heading")
+            rows.append({**(row.get("biped_hold") or {}), "reached_horizon": row["reached_horizon"]})
+    return rows
+
+
+def _require_complete_hold_pairs(model_dir: str | Path, candidates: Sequence[tuple[str, str, str]]) -> None:
+    """Reject a half-saved handoff or an omitted final pair before any rollouts."""
+    from ..run_layout import FINAL_PAIR_SUFFIX
+
+    included = {name for name, _, _ in candidates}
+    directory = Path(model_dir)
+    for suffix in (".zip", "_vecnorm.pkl"):
+        for path in directory.glob(f"*{suffix}"):
+            name = path.name.removesuffix(suffix)
+            if name not in included and (name in HANDOFF_CANDIDATE_NAMES or name.endswith(FINAL_PAIR_SUFFIX)):
+                raise HandoffChoiceError(f"incomplete or omitted Hold candidate {name}")
+
+
 def stance_certificate_episodes(curriculum: Mapping[str, Any]) -> int:
     """The six-heading certificate's seeds per heading: ``hold_report_episodes``, else ``min_eval_episodes``.
 
@@ -294,6 +434,7 @@ def choose_stance_heading_handoff(
     model_dir: "str | Path",
     final_stem: "str | Path | None" = None,
     seed_start: int = HANDOFF_SELECTION_SEED_START,
+    stability_preview: bool = False,
 ) -> dict[str, Any] | None:
     """Choose a ``hold_quality_heading/v1`` stage's handoff by the certificate's statistic and record it.
 
@@ -304,7 +445,12 @@ def choose_stance_heading_handoff(
     rolled once and shared), judged by the certificate's own gate and ranked
     by ``curriculum.stance_heading_gate.handoff_selection_key``. A positive
     ``hold_work_weight`` adds the selection panel's quietness tie-break
-    unless the model opts out with ``HOLD_WORK_TIEBREAK = False``. Raises
+    unless the model opts out with ``HOLD_WORK_TIEBREAK = False``.
+    For a work-priced anatomical biped, *stability_preview* shows how
+    :func:`hold_stability_tiebreak` would rank the candidates. It requires
+    matching task fingerprints, complete measurements on every candidate
+    and a passing winner. This mode only returns a diagnostic. It never
+    writes a choice or changes which policy the handoff loads. Raises
     :class:`HandoffChoiceError` (writing nothing) when the stage is not of
     the kind, its certificate rolls no episode, the selection seeds meet the
     certification panel's, or no candidate could be rolled.
@@ -319,6 +465,8 @@ def choose_stance_heading_handoff(
             f"stage {stage} declares gate_kind {curriculum.get('gate_kind')!r}, not {STANCE_HEADING_GATE_KIND!r}"
         )
     candidates = handoff_candidates(model_dir, final_stem)
+    if stability_preview:
+        _require_complete_hold_pairs(model_dir, candidates)
     if not candidates:
         return None
     plan = stance_selection_plan(curriculum, seed_start=seed_start)
@@ -340,8 +488,38 @@ def choose_stance_heading_handoff(
     quiet_hold = stage_config["env_kwargs"].get("hold_work_weight", 0.0) > 0 and getattr(
         env_class(model_id), "HOLD_WORK_TIEBREAK", True
     )
+    survival: dict[str, tuple[bool, ...]] = {}
+    motion: dict[str, tuple[float, ...]] = {}
     rule = HANDOFF_SELECTION_RULE
-    if quiet_hold:
+    if stability_preview:
+        if not quiet_hold or model_id.embodiment != "anatomical":
+            raise HandoffChoiceError("stability_preview requires an anatomical biped Hold stage with work enabled")
+        from ..task_fingerprint import (
+            TaskFingerprintError,
+            read_checkpoint_task_fingerprint,
+            stage_task_fingerprint,
+            validate_recorded_task,
+        )
+
+        # Check every archive before loading a policy or spending time on the grid.
+        task = stage_task_fingerprint(model_id, stage, env_kwargs=stage_config["env_kwargs"])
+        for name, stem, _ in candidates:
+            try:
+                validate_recorded_task(
+                    read_checkpoint_task_fingerprint(f"{stem}.zip"), task, mode="resume_same_stage", artifact=name
+                )
+            except TaskFingerprintError as exc:
+                raise HandoffChoiceError(str(exc)) from exc
+        rule = (
+            HANDOFF_SELECTION_RULE.partition(";")[0]
+            + ", then more full-horizon episodes. Compare only identical survivors against the production choice. "
+            + f"Require at least {_MIN_HOLD_REDUCTION:.0%} less p95 hold_loaded_slip_m, no higher p95 total_loaded_slip_m "
+            + f"and at most {_MAX_MEAN_INCREASE:.0%} increases in mean "
+            + ", ".join(_STABILITY_MEANS)
+            + ". Rank eligible pairs by lower p95 Hold slide, full slide and Hold path, then lower median work "
+            + "and command oscillation. Remaining ties keep the candidate order."
+        )
+    elif quiet_hold:
         rule = (
             HANDOFF_SELECTION_RULE.partition(";")[0]
             + ", then more full-horizon episodes, then lower post-settle medians on those episodes for "
@@ -359,11 +537,16 @@ def choose_stance_heading_handoff(
             episodes=episodes,
             seed=seed_start,
             statue_cache=statue_cache,
+            stability_first=stability_preview,
         )
         if report.get("seeds") != plan["seeds"]:  # the grid rolled is the plan recorded
             raise HandoffChoiceError(f"the selection grid of {name} rolled seeds other than the plan's")
         key = handoff_selection_key(verdict)
         extra = {}
+        if stability_preview:
+            rows = _stability_rows(report, plan)
+            extra["stability_first"], motion[name] = hold_stability_tiebreak(rows)
+            survival[name] = tuple(row["reached_horizon"] for row in rows)
         if quiet_hold:
             extra["quiet_hold"], tiebreak = _quiet_hold_tiebreak(report)
             key += tiebreak
@@ -378,7 +561,18 @@ def choose_stance_heading_handoff(
             **extra,
         }, key
 
-    scored, winner, best_key = _rank(candidates, score, stage=stage, deduplicate=True)
+    scored, winner, best_key = _rank(candidates, score, stage=stage, deduplicate=True, require_scores=stability_preview)
+    preview_info = None
+    if stability_preview:
+        if not winner["passed"] or not any(survival[winner["name"]]):
+            raise HandoffChoiceError(f"stage {stage}: no candidate passed the Hold selection gate")
+        preview_info = {
+            "production_selected": winner["name"],
+            "min_hold_reduction": _MIN_HOLD_REDUCTION,
+            "max_mean_increase": _MAX_MEAN_INCREASE,
+        }
+        winner = _guarded_preview(scored, winner, survival, motion)
+        best_key = tuple(winner["key"])
     return _record_choice(
         model_dir,
         model_id=model_id,
@@ -391,6 +585,8 @@ def choose_stance_heading_handoff(
         scored=scored,
         winner=winner,
         best_key=best_key,
+        extra=preview_info,
+        preview=stability_preview,
     )
 
 

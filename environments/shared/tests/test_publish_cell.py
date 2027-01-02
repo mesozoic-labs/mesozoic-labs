@@ -79,7 +79,7 @@ from environments.shared.result_bundle import (
     write_gate_verdict,
 )
 from environments.shared.run_layout import RunLayout, StageLayout, stage_file
-from environments.shared.species_names import model_ids
+from environments.shared.species_names import curriculum_model_ids
 from environments.shared.species_registry import get_species_config
 from environments.shared.stage_manifest import load_stage_manifest, stage_dirname
 from notebook_support.sb3.session import TrainingConfig, TrainingSession
@@ -112,7 +112,7 @@ PUBLISH_CELL_MARKER = "# ===== PUBLISH THIS RUN"
 VELOCIRAPTOR_MONGOLIENSIS = ModelId("velociraptor_mongoliensis", "anatomical")
 TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
 #: Every land model the notebook's SPECIES and EMBODIMENT menus select.
-MODELS = model_ids()
+MODELS = curriculum_model_ids()
 #: The evaluation protocol of the helpers' evidence (result_bundle_helpers._complete_bundle_inputs).
 FIXTURE_PROTOCOL: dict[str, Any] = {"evaluation_episodes": 3, "evaluation_seeds": [101, 102, 103], "seed_roles": None}
 FIXTURE_PUBLICATION = {**FIXTURE_PROTOCOL, "backend_version": "2.9.0"}

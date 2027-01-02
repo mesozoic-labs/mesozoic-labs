@@ -499,7 +499,7 @@ class TestCollapsePeakFloorIsDecoupledFromTheRewardGate:
         measured learning curve for its changing commands.
         """
         from environments.shared.config import load_all_stages
-        from environments.shared.species_names import model_ids
+        from environments.shared.species_names import curriculum_model_ids
         from environments.shared.stage_manifest import _CONFIGS_DIR, resolve_stage_key
 
         unarmed_by_recorded_decision = {COMPSOGNATHUS_LONGIPES, COMPSOGNATHUS_LONGIPES_ROBOT}
@@ -508,7 +508,7 @@ class TestCollapsePeakFloorIsDecoupledFromTheRewardGate:
             ModelId("triceratops_horridus", "anatomical"),
             ModelId("triceratops_horridus", "robot"),
         }
-        models = model_ids()
+        models = curriculum_model_ids()
         assert {
             TYRANNOSAURUS_REX,
             VELOCIRAPTOR_MONGOLIENSIS,
@@ -821,11 +821,11 @@ class TestPeakWarmup:
         the backstop just as completely.
         """
         from environments.shared.config import load_all_stages
-        from environments.shared.species_names import model_ids
+        from environments.shared.species_names import curriculum_model_ids
 
         # Every model with a stage manifest (D-B14 enumerates the Compsognathus
         # pair too).
-        models = model_ids()
+        models = curriculum_model_ids()
         assert {
             TYRANNOSAURUS_REX,
             VELOCIRAPTOR_MONGOLIENSIS,
@@ -1042,11 +1042,11 @@ class TestDibothrosuchusElaphrosAndBrachiosaurusAltithoraxWarmups:
         brachiosaurus and the dibothrosuchus since D-D65 (1) replaced their absolute 100.  Each species test derives
         its floor and replays the standing plateau."""
         from environments.shared.config import load_all_stages
-        from environments.shared.species_names import model_ids
+        from environments.shared.species_names import curriculum_model_ids
 
         armed = {VELOCIRAPTOR_MONGOLIENSIS, TYRANNOSAURUS_REX, BRACHIOSAURUS_ALTITHORAX, DIBOTHROSUCHUS_ELAPHROS}
         seen = set()
-        for model_id in model_ids():
+        for model_id in curriculum_model_ids():
             config = load_all_stages(model_id)[2]
             cur = dict(config["curriculum_kwargs"])
             settings = collapse_settings_from_config(cur)

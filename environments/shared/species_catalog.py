@@ -105,9 +105,9 @@ CATALOG_PAGE_BLOCKS = {
 #: renders the same entry from the catalog JSON (``tests/catalog_pages.test.mjs``).
 SITE_MODEL_PAGE_URL = "https://mesozoiclabs.com/docs/models/{species}/{embodiment}"
 
-#: Version 6 publishes stage pass criteria and drops the retired velocity headline.
+#: Version 7 adds workflows and standalone task budgets. Only curricula have layered plant contracts.
 #: The website refuses any other version, so raise it whenever a row's keys change.
-CATALOG_SCHEMA_VERSION = 6
+CATALOG_SCHEMA_VERSION = 7
 
 ALLOWED_CAPABILITY_STATUSES = {"implemented", "experimental", "in_progress", "planned", "not_started"}
 DEFAULT_STAGE_THRESHOLD = StageThreshold()
@@ -341,8 +341,8 @@ def _space_dimension(space: Any, *, label: str) -> int:
     return int(math.prod(shape))
 
 
-def _model_facts(model_path: Path) -> dict[str, int | float]:
-    model = mujoco.MjModel.from_xml_path(str(model_path))
+def _model_facts(model: mujoco.MjModel) -> dict[str, int | float]:
+    """Measure the compiled training body, including any runtime changes to the source MJCF."""
     dynamic_mass = sum(
         float(mass) for mass, mocap_id in zip(model.body_mass, model.body_mocapid, strict=True) if mocap_id == -1
     )
@@ -354,21 +354,23 @@ def _model_facts(model_path: Path) -> dict[str, int | float]:
     }
 
 
-def _environment_facts(entrypoint: str, expected_nu: int) -> dict[str, Any]:
+def _environment_facts(entrypoint: str, *, staged: bool) -> tuple[dict[str, Any], dict[str, int | float]]:
     environment_class = _load_environment(entrypoint)
     environment = environment_class()
     try:
+        facts = _model_facts(environment.model)
         observation_dim = _space_dimension(environment.observation_space, label="observation")
         action_dim = _space_dimension(environment.action_space, label="action")
     finally:
         environment.close()
-    if action_dim != expected_nu:
+    expected_nu = facts["nu"]
+    if staged and action_dim != expected_nu:
         raise CatalogError(f"{entrypoint} action dimension {action_dim} does not match model.nu {expected_nu}")
     return {
         "entrypoint": entrypoint,
         "observation_dim": observation_dim,
         "action_dim": action_dim,
-    }
+    }, facts
 
 
 def _public_plant_contract(
@@ -1100,6 +1102,25 @@ def _build_deliverable_metrics(
     return metrics
 
 
+def _screen_budgets(model_id: ModelId, workflow: str) -> dict[str, int]:
+    """Use the same independent task budgets as the managed session."""
+    from environments.shared import swimmer_config
+    from environments.shared.motion.ppo import recipe_for
+
+    if workflow == "curriculum":
+        return {}
+    if workflow == "swim":
+        return {task: swimmer_config.timestep_budget(model_id.species, task, None) for task in swimmer_config.BEHAVIORS}
+    recipe = recipe_for(model_id)
+    if recipe is None:
+        raise CatalogError(f"No training recipe for {model_id}")
+    if workflow == "glide":
+        from environments.shared.motion.aerial_config import BEHAVIORS, ROLLOUT
+
+        return {recipe.behavior: recipe.timesteps, **dict.fromkeys(BEHAVIORS, ROLLOUT)}
+    return {recipe.behavior: recipe.timesteps}
+
+
 def build_catalog(
     manifest_path: Path = DEFAULT_MANIFEST_PATH,
     plant_manifest_path: Path = DEFAULT_PLANT_MANIFEST_PATH,
@@ -1161,16 +1182,23 @@ def build_catalog(
         expected_model_path = model_id.asset_path(Path("environments")).as_posix()
         if model_relative_path != expected_model_path:
             raise CatalogError(f"{model_id} model_path must be {expected_model_path}, got {model_relative_path}")
-        model_path = _repo_path(model_relative_path, field=f"{model_id} model")
-        model: dict[str, Any] = {"path": model_relative_path, **_model_facts(model_path)}
-        environment = _environment_facts(entrypoint, int(model["nu"]))
+        _repo_path(model_relative_path, field=f"{model_id} model")
+        workflow = raw_model["workflow"]
+        staged = workflow == "curriculum"
+        # Wing and jet controls map a policy action to multiple actuators.
+        environment, facts = _environment_facts(entrypoint, staged=staged)
+        model: dict[str, Any] = {"path": model_relative_path, **facts}
         plant_species = raw_plant_entries.get(model_id.species)
-        model["plant_contract"] = _public_plant_contract(
-            model_id,
-            plant_species.get(model_id.embodiment) if isinstance(plant_species, dict) else None,
-            model_relative_path=model_relative_path,
-            model=model,
-            environment=environment,
+        model["plant_contract"] = (
+            _public_plant_contract(
+                model_id,
+                plant_species.get(model_id.embodiment) if isinstance(plant_species, dict) else None,
+                model_relative_path=model_relative_path,
+                model=model,
+                environment=environment,
+            )
+            if staged
+            else None
         )
 
         training_notebook_ids = [str(notebook_id) for notebook_id in raw_model.get("training_notebooks", [])]
@@ -1202,14 +1230,18 @@ def build_catalog(
                 "specialty": str(raw_model["specialty"]),
                 "environment": environment,
                 "model": model,
+                "workflow": workflow,
+                "screen_budgets": _screen_budgets(model_id, workflow),
                 "training_notebooks": training_notebook_ids,
                 "success_metrics": _build_success_metrics(
                     model_id, raw_model.get("success_metrics"), training_backends
                 ),
                 "deliverable_metrics": _build_deliverable_metrics(
                     model_id, raw_model.get("deliverable_metrics", []), training_backends
-                ),
-                "stages": _build_stages(model_id, raw_model.get("stage_videos", [])),
+                )
+                if staged
+                else [],
+                "stages": _build_stages(model_id, raw_model.get("stage_videos", [])) if staged else [],
                 "historical_results": [_build_result(model_id, result_path) for result_path in result_summary_paths],
             }
         )
@@ -1249,9 +1281,10 @@ def build_catalog(
         for species, entries in raw_plant_entries.items()
         for embodiment in (entries if isinstance(entries, dict) else {})
     }
-    if manifest_pairs != plant_pairs:
-        missing = sorted("/".join(pair) for pair in manifest_pairs - plant_pairs)
-        unknown = sorted("/".join(pair) for pair in plant_pairs - manifest_pairs)
+    staged_pairs = {(row["species"], row["embodiment"]) for row in models if row["workflow"] == "curriculum"}
+    if staged_pairs != plant_pairs:
+        missing = sorted("/".join(pair) for pair in staged_pairs - plant_pairs)
+        unknown = sorted("/".join(pair) for pair in plant_pairs - staged_pairs)
         raise CatalogError(f"plant/species manifest coverage mismatch; missing={missing}, unknown={unknown}")
 
     return {
@@ -1629,11 +1662,13 @@ def render_readme_species_summary(catalog: dict[str, Any]) -> str:
     for model in catalog["models"]:
         anchor = _anchor(model)
         page = SITE_MODEL_PAGE_URL.format(species=model["species"], embodiment=model["embodiment"])
+        if model["screen_budgets"]:
+            page = f"https://mesozoiclabs.com/animals/{model['species']}"
         environment = model["environment"]
         lines.append(
             f'| <a id="{anchor}"></a>[{model["display_name"]}]({page}) | {model["gait"]} | '
             f"{environment['observation_dim']} | {environment['action_dim']} | "
-            f"[README]({_species_readme(model)}) · [Stages]({catalog_page}#{anchor}) |"
+            f"[README]({_species_readme(model)}) · [Training]({catalog_page}#{anchor}) |"
         )
     lines += [
         "",
@@ -1670,14 +1705,27 @@ def render_readme_species(catalog: dict[str, Any], *, page_dir: str = ".") -> st
                 "| Generated specification | Value |",
                 "|---|---|",
                 f"| Observation dimension | {environment['observation_dim']} |",
-                f"| Action dimension / actuators | {environment['action_dim']} |",
+                f"| Action dimension / actuators | {environment['action_dim']} / {model['nu']} |",
                 f"| Generalized coordinates / velocities | nq={model['nq']}, nv={model['nv']} |",
-                f"| Compiled dynamic model mass | {model['dynamic_mass_kg']:.1f} kg |",
-                "| Plant contract revisions | "
-                f"policy r{plant['policy_interface']['revision']}; "
-                f"physics r{plant['physics']['revision']}; visual r{plant['visual']['revision']} "
-                f"([details]({_page_link('docs/PLANT_CONTRACT.md', page_dir)})) |",
+                f"| Compiled dynamic model mass | {model['dynamic_mass_kg']:.6g} kg |",
                 f"| Model | `{model['path']}` |",
+            ]
+        )
+        if plant is None:
+            lines.extend(["", "| Independent PPO task | Default timesteps |", "|---|---:|"])
+            for task, budget in entry["screen_budgets"].items():
+                lines.append(f"| `{task}` | {budget:,} |")
+            lines.append("")
+            for metric in entry["success_metrics"]:
+                lines.append(f"**{metric['label']}.** {metric['definition']}")
+            lines.extend(["", f"[Full documentation →]({_page_link(_species_readme(entry), page_dir)})"])
+            continue
+        lines.extend(
+            [
+                "| Plant contract revisions | "
+                f"policy r{plant['policy_interface']['revision']}, "
+                f"physics r{plant['physics']['revision']}, visual r{plant['visual']['revision']} "
+                f"([details]({_page_link('docs/PLANT_CONTRACT.md', page_dir)})) |",
                 "",
                 "| Current stage | Recipe | Warm-start from | Objective | SB3 configured budget | "
                 "Stage pass criteria |",
@@ -1826,10 +1874,9 @@ def render_catalog_page(catalog: dict[str, Any]) -> str:
         "<!-- Written whole by `python -m environments.shared.species_catalog`, which CI runs with `--check`;",
         "do not edit by hand. -->",
         "",
-        "This catalog lists registered training environments and their published run summaries. The",
-        "[root README](../README.md#species) links to each entry and its model page on",
-        "[mesozoiclabs.com](https://mesozoiclabs.com). For scripted swimming and tabletop arm trials, see the",
-        "[marine animal examples](../README.md#marine-animal-examples).",
+        "Each model has a Gymnasium environment and a [training route](SB3_TRAINING.md).",
+        "Staged runs use certification gates. Independent PPO runs report task-specific evaluations.",
+        "The [root README](../README.md#species) links to each model.",
         "",
         "## Species",
         "",

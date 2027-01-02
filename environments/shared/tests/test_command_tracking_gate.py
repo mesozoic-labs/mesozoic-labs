@@ -257,12 +257,12 @@ class TestRegistration:
     def test_registration_moves_no_committed_stage_gate_view(self):
         """Each live stage uses its own profile. Other gates keep their own threshold projection."""
         from environments.shared.config import load_all_stages
-        from environments.shared.species_names import model_ids
+        from environments.shared.species_names import curriculum_model_ids
 
         profiles = {"locomote": "walk", "follow_direction": "follow"}
         others = frozenset().union(*(keys for kind, keys in GATE_KINDS.items() if kind != COMMAND_TRACKING_GATE_KIND))
-        assert model_ids()
-        for model_id in model_ids():
+        assert curriculum_model_ids()
+        for model_id in curriculum_model_ids():
             for stage, cfg in load_all_stages(model_id).items():
                 curriculum = cfg["curriculum_kwargs"]
                 if cfg["name"] in profiles:

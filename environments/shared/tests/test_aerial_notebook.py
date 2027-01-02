@@ -10,8 +10,8 @@ from unittest.mock import Mock
 import numpy as np
 import pytest
 
-from examples.shared.aerial import BEHAVIORS, Task
-from examples.shared.flight_evaluation import evaluate
+from environments.shared.motion.aerial import BEHAVIORS, Task
+from environments.shared.motion.flight_evaluation import evaluate
 
 from .notebook_cells import REPO_ROOT, code_cell_sources
 
@@ -35,7 +35,7 @@ def test_colab_installs_training_extra_with_example_sources(monkeypatch, tmp_pat
     exec(code, scope)
     assert scope["requested_commit"] == commit
     calls = [call.args[0] for call in git.call_args_list]
-    assert any("examples/quetzalcoatlus_northropi" in args and "examples/shared" in args for args in calls)
+    assert any("environments" in args and "notebook_support" in args for args in calls)
     assert ["git", "checkout", "--detach", commit] in calls
     assert any(args[1] == "fetch" and args[-1] == commit for args in calls)
     commands.assert_called_once_with(
@@ -57,7 +57,7 @@ def session(monkeypatch, tmp_path):
     exec(SETUP, ns)
     exec(FORM, ns)
     exec(STORAGE, ns)
-    assert ns["runs"] == REPO_ROOT / "logs/aerial"
+    assert ns["runs"] == REPO_ROOT / "logs/quetzalcoatlus_northropi/anatomical/ppo_screen"
     ns.update(train=Mock(), evaluate_run=Mock(), verify_run=Mock(), runs=tmp_path)
     return ns
 
@@ -112,7 +112,9 @@ def test_colab_requires_real_mount_and_keeps_drive_runs_under_aerial(session, mo
     monkeypatch.setattr(os.path, "ismount", lambda path: path == mount)
     exec(storage, session)
     exec(RUN, session)
-    assert session["directory"] == mount / "MyDrive/mesozoic-labs/logs/aerial/hold"
+    assert (
+        session["directory"] == mount / "MyDrive/mesozoic-labs/logs/quetzalcoatlus_northropi/anatomical/ppo_screen/hold"
+    )
     session["RUN_DIR"] = "../escape"
     with pytest.raises(ValueError, match="Drive"):
         exec(RUN, session)

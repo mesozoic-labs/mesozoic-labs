@@ -30,7 +30,7 @@ from environments.shared.file_io import atomic_write_json, sha256_file, sha256_h
 from environments.shared.model_id import ModelId
 from environments.shared.paths import REPOSITORY_ROOT as REPO_ROOT
 from environments.shared.randomization_record import DRAW_COLUMN, episode_draws, training_randomization
-from environments.shared.species_names import add_model_arguments, model_ids, parsed_model_id
+from environments.shared.species_names import add_model_arguments, curriculum_model_ids, parsed_model_id
 from environments.shared.species_registry import get_species_config
 from environments.shared.stage_manifest import RETIRED_STAGE_IDS, load_stage_manifest, retired_stage_id_message
 from environments.shared.terrain import TerrainConfig
@@ -77,7 +77,7 @@ def read_recipe(
             f"Recipe names species {metadata['species']!r} and embodiment {metadata['embodiment']!r}, "
             f"not the requested model {model_id}"
         )
-    if model_id not in model_ids(backend="stable-baselines3"):
+    if model_id not in curriculum_model_ids():
         raise ValueError(f"{model_id} has no supported SB3 behaviors")
     if unknown:
         raise ValueError(f"Unknown recipe sections: {sorted(unknown)}")

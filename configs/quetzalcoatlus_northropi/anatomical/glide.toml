@@ -1,0 +1,4 @@
+behavior = "glide"
+timesteps = 32_000
+n_steps = 800
+batch_size = 80

@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from environments.shared.model_id import ModelId
-from environments.shared.species_names import model_entry, model_ids
+from environments.shared.species_names import curriculum_model_ids, model_entry
 from environments.shared.stance_diagnostics import (
     POLICY_COMMAND_SUFFIXES,
     STANCE_INFO_KEYS,
@@ -195,7 +195,7 @@ def test_write_stance_csv_skips_empty_rows(tmp_path):
     assert not path.exists()
 
 
-@pytest.mark.parametrize("model_id", model_ids(), ids=lambda m: f"{m.species}-{m.embodiment}")
+@pytest.mark.parametrize("model_id", curriculum_model_ids(), ids=lambda m: f"{m.species}-{m.embodiment}")
 def test_shared_replay_snapshot_preserves_each_model_state_and_measured_support(model_id):
     from environments.shared.config import load_stage_config
     from environments.shared.species_registry import get_species_config
@@ -228,7 +228,7 @@ def test_shared_replay_snapshot_preserves_each_model_state_and_measured_support(
 
 @pytest.mark.parametrize(
     "model_id",
-    [model for model in model_ids() if model_entry(model)["gait"] == "Bipedal"],
+    [model for model in curriculum_model_ids() if model_entry(model)["gait"] == "Bipedal"],
     ids=lambda m: f"{m.species}-{m.embodiment}",
 )
 def test_shared_replay_snapshot_measures_each_biped_at_its_own_feet_and_leg_joints(model_id):
@@ -294,7 +294,7 @@ def test_shared_replay_snapshot_measures_each_biped_at_its_own_feet_and_leg_join
         env.close()
 
 
-@pytest.mark.parametrize("model_id", model_ids(), ids=lambda m: f"{m.species}-{m.embodiment}")
+@pytest.mark.parametrize("model_id", curriculum_model_ids(), ids=lambda m: f"{m.species}-{m.embodiment}")
 def test_the_command_columns_name_no_other_stance_column_and_read_only(model_id):
     """``<actuator>_command`` / ``_raw_mean`` / ``_joint_pos`` collide with no column the snapshot writes, on every model."""
     from environments.shared.config import load_stage_config
@@ -353,7 +353,7 @@ def _hold_env(model_id):
     return get_species_config(model_id).env_class(**load_stage_config(model_id, "hold")["env_kwargs"])
 
 
-@pytest.mark.parametrize("model_id", model_ids(), ids=str)
+@pytest.mark.parametrize("model_id", curriculum_model_ids(), ids=str)
 def test_tilted_root_gyro_is_signed_and_spin_is_absolute_on_every_model(model_id):
     import mujoco
 

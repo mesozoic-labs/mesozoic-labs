@@ -19,7 +19,7 @@ from ..plant_contract import current_plant_identity
 from ..result_bundle import canonical_json_sha256, refuse_output_inside_run
 from ..robot_hardware import resolve_hardware
 from ..run_layout import RunLayout
-from ..species_names import model_display_name, model_ids
+from ..species_names import curriculum_model_ids, model_display_name
 from ..task_fingerprint import stage_task_fingerprint
 from .robustness_physics import joint_zero_offsets
 from .robustness_rollout import guide_action, roll_condition
@@ -110,7 +110,7 @@ def run_suite(
     """Validate inputs, then write a complete matched panel. Dry runs only return the plan."""
     start = time.perf_counter()
     suite = suite_path if isinstance(suite_path, Suite) else load_suite(suite_path)
-    if suite.model_id not in model_ids():
+    if suite.model_id not in curriculum_model_ids():
         raise ValueError("The land evaluator requires a registered land model")
     if controller not in suite.raw["controllers"]:
         raise ValueError(f"Unsupported controller {controller} for {suite.model_id}")

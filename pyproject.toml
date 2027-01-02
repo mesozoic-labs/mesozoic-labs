@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "mesozoic-labs"
 version = "0.4.2.dev0"
-description = "Dinosaur-inspired locomotion environments for MuJoCo and Gymnasium"
+description = "Prehistoric animal locomotion environments for MuJoCo and Gymnasium"
 requires-python = ">=3.11"
 license = {text = "MIT"}
 authors = [{name = "Mesozoic Labs Contributors"}]
@@ -90,6 +90,12 @@ exclude = ["environments.*.tests", "environments.*.tests.*"]
 
 [tool.setuptools.package-data]
 "*" = ["assets/*.xml", "assets/meshes/*.stl", "references/*"]
+"environments.shared.motion" = ["still_seawater.xml"]
+"environments.quetzalcoatlus_northropi.anatomical" = ["assets/skins/*", "assets/*.json"]
+"environments.nanaimoteuthis_haggarti.anatomical" = ["assets/visual/*", "assets/*.json"]
+"environments.keuppia_levante.anatomical" = ["assets/*.json"]
+"environments.stegosaurus_stenops.anatomical" = ["assets/*.csv", "assets/*.json"]
+"environments.triceratops_horridus.anatomical.reference" = ["*.xml", "*.json"]
 "environments.allosaurus_fragilis.anatomical" = ["assets/textures/*.png"]
 "environments.brachiosaurus_altithorax.anatomical" = ["assets/textures/*.png"]
 "environments.dibothrosuchus_elaphros.anatomical" = ["assets/textures/*.png"]
@@ -121,7 +127,6 @@ norecursedirs = [
     "scripts",
     "assets",
     "docs",
-    "examples",
     "notebooks",
     "website",
     ".git",

@@ -4,7 +4,7 @@ from dataclasses import replace
 
 import pytest
 
-from examples.shared import swimming
+from environments.shared.motion import swimming
 from notebook_support.sb3 import marine_training
 from notebook_support.sb3.session import TrainingConfig, TrainingSession
 
@@ -18,14 +18,15 @@ def test_sparse_checkout_choices_match_trainer():
 def test_worker_and_notebook_share_the_swimmer_tree_and_training_arguments(tmp_path, monkeypatch, species):
     config = TrainingConfig(species=species, embodiment="anatomical", behavior="follow_direction")
     tree = tmp_path / "logs" / marine_training.run_tree(species, config.behavior)
-    assert tree == tmp_path / "logs" / "marine" / species / "follow_direction"
+    assert tree == tmp_path / "logs" / species / "anatomical" / "ppo_screen"
     calls = []
     monkeypatch.setattr(marine_training, "ensure_sources", lambda *args, **kwargs: None)
     monkeypatch.setattr(marine_training, "run_swimming", lambda *args: calls.append(args))
     for output in (None, tree / "reserved"):
         session = TrainingSession(tmp_path)
         session.swimmer_output = output
-        session.configure(config)
+        session.configure(replace(config, run_kind="screen") if output else config)
+        assert session.config.run_kind == "screen"
         assert session.open_run() == output
         session.run()
         assert session.run_dir == calls[-1][1]
@@ -72,7 +73,7 @@ def test_invalid_launch_fails_before_sparse_checkout(tmp_path, changes, setting)
     ],
 )
 def test_cli_and_notebook_reject_invalid_runs_before_writing(tmp_path, capsys, changes, options, setting):
-    from examples.shared import train_marine
+    from environments.shared.motion import train_marine
 
     config = TrainingConfig(species=swimming.FIN, embodiment="anatomical", **changes)
     with pytest.raises(ValueError, match=setting) as error:
@@ -105,7 +106,7 @@ def test_checkpoint_only_can_replay_training_seed(tmp_path, monkeypatch):
 
     [(root, result, args)] = calls
     assert root == tmp_path and result == output
-    assert output.parent == tmp_path / "logs" / "marine" / config.species / config.behavior
+    assert output.parent == tmp_path / "logs" / config.species / "anatomical" / "ppo_screen"
     assert args[args.index("--timesteps") + 1] == "0"
     assert args[args.index("--checkpoint") + 1] == "/saved run/model.zip"
     assert args[args.index("--checkpoint-every") + 1] == "0"
@@ -122,7 +123,7 @@ def test_checkpoint_only_can_replay_training_seed(tmp_path, monkeypatch):
 def test_preflight_and_baseline_use_the_selected_model(species, behavior, capsys, monkeypatch):
     from pathlib import Path
 
-    from examples.shared.train_marine import Task
+    from environments.shared.motion.train_marine import Task
 
     config = TrainingConfig(species=species, embodiment="anatomical", behavior=behavior, seed=17)
     monkeypatch.setattr(marine_training, "run_swimming", lambda *_: pytest.fail("preflight launched a job"))
@@ -150,7 +151,7 @@ def _archive(path, **metadata):
 
 @pytest.mark.parametrize("name", ["saved model", "saved model.zip"])
 def test_preflight_reads_checkpoint_metadata_relative_to_checkout(tmp_path, name, monkeypatch, capsys):
-    from examples.shared.marine_plant import current_plant
+    from environments.shared.motion.marine_plant import current_plant
 
     config = TrainingConfig(species=swimming.SPECIES[0], embodiment="anatomical", checkpoint_path=name)
     monkeypatch.setattr(marine_training, "ensure_sources", lambda *args, **kwargs: None)
@@ -165,8 +166,8 @@ def test_preflight_reads_checkpoint_metadata_relative_to_checkout(tmp_path, name
 
 @pytest.mark.parametrize("interval", [None, 0.1])
 def test_plant_override_cannot_resume_a_different_or_unknown_control_rate(tmp_path, interval):
-    from examples.shared.marine_plant import current_plant
-    from examples.shared.train_marine import Task, check_checkpoint
+    from environments.shared.motion.marine_plant import current_plant
+    from environments.shared.motion.train_marine import Task, check_checkpoint
 
     task = Task()
     archive = tmp_path / "old.zip"
@@ -191,7 +192,7 @@ def test_preflight_refuses_missing_or_corrupt_checkpoint(tmp_path, monkeypatch):
 
 
 def test_preflight_refuses_a_checkpoint_from_another_plant_unless_allowed(tmp_path, monkeypatch, capsys):
-    from examples.shared.marine_plant import PlantChangeError, current_plant
+    from environments.shared.motion.marine_plant import PlantChangeError, current_plant
 
     monkeypatch.setattr(marine_training, "ensure_sources", lambda *args, **kwargs: None)
     species = swimming.SPECIES[1]
@@ -216,7 +217,7 @@ def test_preflight_refuses_a_checkpoint_from_another_plant_unless_allowed(tmp_pa
 
 
 def test_preflight_requires_the_same_task_tags_as_the_trainer(tmp_path, monkeypatch):
-    from examples.shared.marine_plant import current_plant
+    from environments.shared.motion.marine_plant import current_plant
 
     monkeypatch.setattr(marine_training, "ensure_sources", lambda *args, **kwargs: None)
     config = TrainingConfig(

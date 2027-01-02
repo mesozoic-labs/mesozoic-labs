@@ -16,11 +16,11 @@ from environments.shared.curriculum.command_tracking_gate import (
     thresholds_from_curriculum,
 )
 from environments.shared.direction_commands import wrap_angle
-from environments.shared.species_names import model_ids
+from environments.shared.species_names import curriculum_model_ids
 from environments.shared.species_registry import env_class
 from environments.shared.stage_manifest import load_stage_manifest
 
-pytestmark = pytest.mark.parametrize("model_id", model_ids(backend="stable-baselines3"), ids=str)
+pytestmark = pytest.mark.parametrize("model_id", curriculum_model_ids(), ids=str)
 
 
 def test_follow_keeps_the_walkers_command_interface_and_gait(model_id):

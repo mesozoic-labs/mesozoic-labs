@@ -1,4 +1,5 @@
-# Species manifest schema 3 (decision D-D33, 2026-10-11): every model is the
+# Species manifest schema 4 requires a workflow on each model.
+# Since schema 3 (decision D-D33, 2026-10-11) every model is the
 # pair (species, embodiment).  [species.<species>] holds what the species
 # shares, its display_order and display_name; each model is one
 # [species.<species>.embodiments.<embodiment>] table, the embodiment one of
@@ -8,8 +9,8 @@
 # success, deliverable and video tables.  IDs are exact strings: there are no
 # aliases, and the model display name is derived ("Compsognathus longipes
 # (Robot)"), never stored.  Models are ordered by the species display_order,
-# then by embodiment in model_id.EMBODIMENTS order.  training_backends is
-# required on every embodiment and is ["stable-baselines3"]: jax-mjx was
+# then by embodiment in model_id.EMBODIMENTS order.  workflow selects curriculum, walk, swim or glide.
+# All models train with ["stable-baselines3"]: jax-mjx was
 # removed with the frozen MJX interface core (configs/plant_versions.toml
 # note 23) and is refused.  environments/shared/species_names.py is the one
 # reader.
@@ -19,7 +20,7 @@
 # states the success semantics of every behavior a model publishes.
 # `deliverable` is a recipe label ("hold", "recover", "locomote", "follow") or a
 # deliverable stage id, resolved exactly as the notebook's BEHAVIOR knob is: a
-# label means its DEEPEST deliverable in manifest order.  Every model names
+# label means its DEEPEST deliverable in manifest order.  Every staged model names
 # its deliverables by label: "hold" is the hold node on every model, and
 # "recover" the recover node on every model (decision
 # D-D35; before it the T-Rex and both Compsognathus models addressed hold
@@ -30,7 +31,7 @@
 # deliverable needs a stable-baselines3 entry (the evidence backend, plan
 # §4.9); an unknown deliverable, a backend the model does not train, or two
 # entries for one (stage, backend) fail the generator.  The per-backend
-# [[...success_metrics]] are unchanged in form; since decision D-D62 every model
+# [[...success_metrics]] are unchanged in form; since decision D-D62 every staged model
 # states its locomote stage's command-tracking gate there, word for word its locomote
 # deliverable's (from decision D-D59 the six models that had a hunt stated the locomote
 # stage's gated forward velocity there, and the Allosaurus its walking course).
@@ -39,7 +40,7 @@
 # spelling that survives renumbering; a legacy integer (`stage = 1`) stays an
 # accepted alias through the stage manifest's legacy_number mapping, and
 # naming one stage both ways is a duplicate.
-schema_version = 3
+schema_version = 4
 
 [project_capabilities.simulation]
 label = "MuJoCo simulation"
@@ -87,6 +88,7 @@ display_order = 1
 display_name = "Velociraptor mongoliensis"
 
 [species.velociraptor_mongoliensis.embodiments.anatomical]
+workflow = "curriculum"
 tagline = "Swift Bipedal Predator"
 gait = "Bipedal"
 specialty = "Fast bipedal running"
@@ -151,6 +153,7 @@ display_order = 2
 display_name = "Tyrannosaurus rex"
 
 [species.tyrannosaurus_rex.embodiments.anatomical]
+workflow = "curriculum"
 tagline = "Apex Predator"
 gait = "Bipedal"
 specialty = "Heavy-bodied bipedal balance and walking"
@@ -215,6 +218,7 @@ display_order = 3
 display_name = "Brachiosaurus altithorax"
 
 [species.brachiosaurus_altithorax.embodiments.anatomical]
+workflow = "curriculum"
 tagline = "Gentle Giant Herbivore"
 gait = "Quadrupedal"
 specialty = "Long-necked quadrupedal walking"
@@ -281,6 +285,7 @@ display_order = 4
 display_name = "Dibothrosuchus elaphros"
 
 [species.dibothrosuchus_elaphros.embodiments.anatomical]
+workflow = "curriculum"
 tagline = "Gracile Erect-Limbed Crocodylomorph"
 gait = "Quadrupedal"
 specialty = "Erect-limbed quadrupedal walking"
@@ -329,6 +334,7 @@ display_order = 5
 display_name = "Compsognathus longipes"
 
 [species.compsognathus_longipes.embodiments.anatomical]
+workflow = "curriculum"
 tagline = "Small Bipedal Theropod"
 gait = "Bipedal"
 specialty = "Small-bodied bipedal walking"
@@ -373,6 +379,7 @@ label = "Direction following (command_tracking/v1)"
 definition = "The follow profile tests 25-second episodes on flat ground. Every 5–7 seconds the requested heading can change by up to 30 degrees and the speed can change between half and full cruise or drop to zero. Success requires reaching the horizon, meeting the tracking and gait criteria, and settling the requested turns and stops. The provisional gate checks the 95% lower bounds on survival and success and requires at least five episodes each with eligible stops and turns."
 
 [species.compsognathus_longipes.embodiments.robot]
+workflow = "curriculum"
 tagline = "Twelve-Servo Biped Prototype"
 gait = "Bipedal"
 specialty = "Servo-driven bipedal walking with fixed head and tail"
@@ -421,6 +428,7 @@ display_order = 6
 display_name = "Allosaurus fragilis"
 
 [species.allosaurus_fragilis.embodiments.anatomical]
+workflow = "curriculum"
 tagline = "Jurassic Tridactyl Theropod"
 gait = "Bipedal"
 specialty = "Level-ground walk along a commanded heading, over an eight-metre course"
@@ -469,6 +477,7 @@ display_order = 7
 display_name = "Triceratops horridus"
 
 [species.triceratops_horridus.embodiments.anatomical]
+workflow = "curriculum"
 tagline = "Full-size three-horned herbivore"
 gait = "Quadrupedal"
 specialty = "Weight-bearing stance and commanded walking"
@@ -513,6 +522,7 @@ label = "Direction following (command_tracking/v1)"
 definition = "The follow profile tests 25-second episodes on flat ground. Every 5–7 seconds the requested heading can change by up to 30 degrees and the speed can change between half and full cruise or drop to zero. Success requires reaching the horizon, meeting the tracking and gait criteria, and settling the requested turns and stops. The provisional gate checks the 95% lower bounds on survival and success and requires at least five episodes each with eligible stops and turns."
 
 [species.triceratops_horridus.embodiments.robot]
+workflow = "curriculum"
 tagline = "Twelve-Servo 60 cm Quadruped Prototype"
 gait = "Quadrupedal"
 specialty = "Servo-driven quadrupedal walking with the head and tail held"
@@ -555,3 +565,87 @@ backends = ["stable-baselines3"]
 key = "command_tracking"
 label = "Direction following (command_tracking/v1)"
 definition = "The follow profile tests 25-second episodes on flat ground. Every 5–7 seconds the requested heading can change by up to 30 degrees and the speed can change between half and full cruise or drop to zero. Success requires reaching the horizon, meeting the tracking and gait criteria, and settling the requested turns and stops. The provisional gate checks the 95% lower bounds on survival and success and requires at least five episodes each with eligible stops and turns."
+
+[species.stegosaurus_stenops]
+display_order = 8
+display_name = "Stegosaurus stenops"
+
+[species.stegosaurus_stenops.embodiments.anatomical]
+workflow = "walk"
+env_entrypoint = "environments.stegosaurus_stenops.anatomical.env:StegosaurusStenopsAnatomicalEnv"
+tagline = "Armored quadruped"
+gait = "Quadrupedal"
+specialty = "Four-beat walking and terrain trials"
+model_path = "environments/stegosaurus_stenops/anatomical/assets/stegosaurus_stenops_anatomical.xml"
+training_backends = ["stable-baselines3"]
+training_notebooks = ["sb3_training"]
+result_summary_paths = []
+
+[[species.stegosaurus_stenops.embodiments.anatomical.success_metrics]]
+backends = ["stable-baselines3"]
+key = "tracking_error_m"
+label = "Walking trajectory"
+definition = "The saved policy is evaluated against the four-stride reference walk. Inspect completion, forward travel, lateral displacement and final tracking error."
+
+[species.nanaimoteuthis_haggarti]
+display_order = 9
+display_name = "Nanaimoteuthis haggarti"
+
+[species.nanaimoteuthis_haggarti.embodiments.anatomical]
+workflow = "swim"
+tagline = "Paired-fin swimmer"
+gait = "Fin swimming"
+specialty = "Independent fin flap and pitch in open water"
+env_entrypoint = "environments.nanaimoteuthis_haggarti.anatomical.env:NanaimoteuthisHaggartiAnatomicalEnv"
+model_path = "environments/nanaimoteuthis_haggarti/anatomical/assets/nanaimoteuthis_haggarti_anatomical.xml"
+training_backends = ["stable-baselines3"]
+training_notebooks = ["sb3_training"]
+result_summary_paths = []
+
+[[species.nanaimoteuthis_haggarti.embodiments.anatomical.success_metrics]]
+backends = ["stable-baselines3"]
+key = "passed_both"
+label = "Paired swim trials"
+definition = "Count evaluation starts that pass the selected behavior at both 2 ms and 1 ms integration steps with fin controls."
+
+[species.keuppia_levante]
+display_order = 10
+display_name = "Keuppia levante"
+
+[species.keuppia_levante.embodiments.anatomical]
+workflow = "swim"
+tagline = "Jet-propelled swimmer"
+gait = "Jet swimming"
+specialty = "Mantle thrust and tendon-driven arm control"
+env_entrypoint = "environments.keuppia_levante.anatomical.env:KeuppiaLevanteAnatomicalEnv"
+model_path = "environments/keuppia_levante/anatomical/assets/keuppia_levante_anatomical.xml"
+training_backends = ["stable-baselines3"]
+training_notebooks = ["sb3_training"]
+result_summary_paths = []
+
+[[species.keuppia_levante.embodiments.anatomical.success_metrics]]
+backends = ["stable-baselines3"]
+key = "passed_both"
+label = "Paired swim trials"
+definition = "Count evaluation starts that pass the selected behavior at both 2 ms and 1 ms integration steps with jet and arm controls."
+
+[species.quetzalcoatlus_northropi]
+display_order = 11
+display_name = "Quetzalcoatlus northropi"
+
+[species.quetzalcoatlus_northropi.embodiments.anatomical]
+workflow = "glide"
+tagline = "Long-winged glider"
+gait = "Gliding"
+specialty = "Shallow glides with independent wing pitch"
+env_entrypoint = "environments.quetzalcoatlus_northropi.anatomical.env:QuetzalcoatlusNorthropiAnatomicalEnv"
+model_path = "environments/quetzalcoatlus_northropi/anatomical/assets/quetzalcoatlus_northropi_anatomical.xml"
+training_backends = ["stable-baselines3"]
+training_notebooks = ["sb3_training"]
+result_summary_paths = []
+
+[[species.quetzalcoatlus_northropi.embodiments.anatomical.success_metrics]]
+backends = ["stable-baselines3"]
+key = "drop_m"
+label = "Glide audit"
+definition = "Compare height lost, forward travel and completion across initial bank angles and a roll disturbance."

@@ -19,7 +19,7 @@ naming what is missing:
   decision D) and the ``[stage]`` names are unique (review L1);
 * the Gymnasium registry, the stage-manifest directories, the plant tables and
   (for the Stable-Baselines3 models) the behavior-recipe directories hold
-  exactly the manifest's models;
+  the models with the corresponding workflow;
 * the directory names at depth 1 (species) and depth 2 (embodiment) under
   ``configs/`` and ``environments/`` are the manifest's; nothing deeper is
   constrained, so a later ``configs/<species>/robot/hardware.toml`` needs no
@@ -46,6 +46,7 @@ import environments  # noqa: F401  (registers the manifest's models with Gymnasi
 from environments.shared.model_id import EMBODIMENTS, ModelId
 from environments.shared.paths import ENVIRONMENTS_ROOT
 from environments.shared.species_names import (
+    curriculum_model_ids,
     embodiments_of,
     model_display_name,
     model_entry,
@@ -103,7 +104,7 @@ def test_entrypoint_and_model_path_are_the_derived_names(model_id: ModelId) -> N
     assert Path(cls.MODEL_PATH).is_file()
 
 
-@pytest.mark.parametrize("model_id", MODEL_IDS, ids=_model_label)
+@pytest.mark.parametrize("model_id", curriculum_model_ids(), ids=_model_label)
 def test_the_embodiment_class_carries_its_own_identity_and_body_data(model_id: ModelId) -> None:
     """``embodiment``, ``MODEL_PATH``, ``FOOT_SUPPORT`` and ``REWARD_PROBE`` sit on the embodiment class itself, not
     on the species base it shares with the species' other embodiments (review H2): a new robot adds its own."""
@@ -132,7 +133,7 @@ def test_the_gymnasium_registry_holds_exactly_the_manifest_models() -> None:
 # ── stage files ───────────────────────────────────────────────────────────
 
 
-@pytest.mark.parametrize("model_id", MODEL_IDS, ids=_model_label)
+@pytest.mark.parametrize("model_id", curriculum_model_ids(), ids=_model_label)
 def test_stage_files_are_named_by_their_stage_with_unique_names(model_id: ModelId) -> None:
     directory = model_id.path(CONFIGS)
     assert (directory / "stages.toml").is_file(), f"{model_id} has no {directory / 'stages.toml'}"
@@ -156,16 +157,19 @@ def test_stage_files_are_named_by_their_stage_with_unique_names(model_id: ModelI
 
 
 def test_configs_manifest_plants_and_behaviors_hold_the_same_models() -> None:
-    manifest_pairs = {(model_id.species, model_id.embodiment) for model_id in MODEL_IDS}
+    manifest_pairs = {(model_id.species, model_id.embodiment) for model_id in curriculum_model_ids()}
     with (CONFIGS / "plant_versions.toml").open("rb") as handle:
         plants = tomllib.load(handle)["plants"]
     plant_pairs = {(species, embodiment) for species, table in plants.items() for embodiment in table}
     stage_pairs = _pairs(CONFIGS.glob("*/*/stages.toml"))
     behavior_pairs = _pairs(path for path in CONFIGS.glob("*/*/behaviors") if path.is_dir())
-    sb3_pairs = {(model_id.species, model_id.embodiment) for model_id in model_ids(backend="stable-baselines3")}
+    for model_id in MODEL_IDS:
+        workflow = model_entry(model_id)["workflow"]
+        if workflow != "curriculum":
+            assert (model_id.path(CONFIGS) / f"{workflow}.toml").is_file()
     assert stage_pairs == manifest_pairs, "configs/<species>/<embodiment>/stages.toml"
     assert plant_pairs == manifest_pairs, "configs/plant_versions.toml [plants.<species>.<embodiment>]"
-    assert behavior_pairs == sb3_pairs, "configs/<species>/<embodiment>/behaviors/ (Stable-Baselines3 models)"
+    assert behavior_pairs == manifest_pairs, "configs/<species>/<embodiment>/behaviors/ (Stable-Baselines3 models)"
 
 
 def test_directory_names_at_depth_one_and_two_are_the_manifests() -> None:

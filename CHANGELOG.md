@@ -9,8 +9,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking changes to training and reporting
 
+- [All eleven species](README.md#species) now use the same Gymnasium registry and
+  `environments/<species>/<embodiment>/` and `configs/<species>/<embodiment>/` layout.
+  Replace imports from `examples.<species>` with `environments.<species>.anatomical`
+  and imports from `examples.shared` with `environments.shared.motion`.
+  The Triceratops reference walk lives under `anatomical/reference/`.
+  Species manifest schema 4 requires a training workflow. Public catalog schema 7
+  adds the workflow and screen budgets and allows a null curriculum plant contract.
+- [Colab and GitHub Actions](docs/SB3_TRAINING.md) train all thirteen models.
+  Stegosaurus learns torque corrections to its walk and Quetzalcoatlus uses its
+  existing glide task. Their runs and both swimmers' runs now use
+  `<species>/anatomical/ppo_screen/<run_id>/`. The Drive summary lists these
+  separately from certified stages. Existing files stay in place. For Batch
+  swimmer uploads, [authorize the new folder](deploy/batch/README.md).
+
 - Recover now checks whether a perfect policy can meet both frozen controls'
-  confidence bounds before training. Across all nine land models, the
+  confidence bounds before training. Across all nine staged models, the
   [Recover reports and replays](docs/SB3_TRAINING.md#reading-a-recover-result)
   distinguish scored pushes, stable returns, missed windows and early falls.
   The new movement measurements and comparison with the moving Hold parent
@@ -26,7 +40,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Task fingerprints prevent a same-stage resume with different settings. Recover and Locomote keep
   full authority and no work charge. See the [Hold measurements](docs/TRAINING_ARTIFACT_PRESENTATION.md#hold-effort-and-command-authority).
 
-- All nine land models now train **Hold → Recover → Locomote → Follow Direction**.
+- All nine staged models now train **Hold → Recover → Locomote → Follow Direction**.
   Standalone `curriculum` defaults to the full sequence. Use `--target locomote` to stop after walking.
   Managed runs still default to Hold. Reuse compatible Hold and Recover checkpoints, then retrain any
   Locomote that started directly from Hold and its Follow Direction child. Historical stage number `2`
@@ -55,7 +69,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   swimmer weighs 186 g, down from 239 g. Every checkpoint of the earlier body is refused, so start fresh runs. The
   commanded speeds and the limits are unchanged. No policy has trained on this body yet. See the
   [review](docs/reviews/KEUPPIA_PROPORTIONS_2026_12.md).
-- The *Stegosaurus* example has a new body (decision D-D89). It follows the scanned skeleton NHMUK PV R36730. The
+- The *Stegosaurus* model has a new body (decision D-D89). It follows the scanned skeleton NHMUK PV R36730. The
   shoulder joints stand 0.84 m high, down from 0.95 m. When it stands, the hind feet carry 66% of the weight, down
   from 80%. It still weighs 1,560 kg. No training task uses this model, so no checkpoint is refused. Joint angles,
   states and walks saved for the first body do not fit this one. See the
@@ -204,7 +218,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   normalization file. Resuming, warm-starting and widening require a valid
   v3 task fingerprint. The old overrides for missing identity are gone.
 - Marine checkpoints require species, behavior and plant identity. Run the
-  fin swimmer with `python -m examples.shared.train_marine nanaimoteuthis_haggarti --behavior hold`.
+  fin swimmer with `python -m environments.shared.motion.train_marine nanaimoteuthis_haggarti --behavior hold`.
 - The Drive summary exports audited results only. Unversioned runs remain
   visible in the audit. Replay discovery and cleanup use only `replays/`.
 - [Verdict backfill](docs/RESULT_BUNDLES.md) uses the recorded model and
@@ -213,15 +227,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- [Aerial training](examples/quetzalcoatlus_northropi/README.md#train-the-aerial-behaviors)
+- [Aerial training](environments/quetzalcoatlus_northropi/README.md#train-the-aerial-behaviors)
   adds experimental Hold, Recover, Locomote and Follow Direction tasks for *Quetzalcoatlus*.
   Run PPO from a checkout or the [notebook](notebooks/aerial_training.ipynb) and compare each
   policy with fixed wing controls on the same starts. The Colab CLI, manual GitHub Actions
   workflow and Cloud Storage Batch worker use the same trainer.
 
-- The first [flight experiment](examples/quetzalcoatlus_northropi/README.md) compares a scripted
+- The [flight audit](environments/quetzalcoatlus_northropi/README.md) compares a scripted
   *Quetzalcoatlus northropi* glide with neutral wing targets and free fall. It includes shared wing
-  forces, a textured anatomical model, a Gymnasium task and a local PPO training example.
+  forces, a textured anatomical model, a Gymnasium task and PPO training.
   The [motion review](docs/reviews/QUETZALCOATLUS_GLIDE.md) records bank recovery, heading error,
   actuator loads and sensitivity to mass, balance and wing area.
 
@@ -298,7 +312,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   checks the same. Pass `--allow-plant-change`, or add
   `"allow_plant_change": True` to `ADVANCED`, to accept a deliberate change.
   This option requires a comparable fingerprint on the checkpoint. See
-  [the plant fingerprint](examples/shared/SWIMMING.md#run-a-screen).
+  [the plant fingerprint](environments/shared/motion/SWIMMING.md#run-a-screen).
 
 - **Swimmer screens reuse their neutral controls.** Every checkpoint screen
   compares the policy with neutral controls on the same starts, and those
@@ -315,11 +329,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   kernel and move the last bits (at most 2.3e-14 relative, with the same
   verdicts, in the fin pairs measured). Deleting `zero_cache/` is always safe.
   The training recipe and checkpoint interval are unchanged. See
-  [swimming tasks](examples/shared/SWIMMING.md#run-a-screen).
+  [swimming tasks](environments/shared/motion/SWIMMING.md#run-a-screen).
 
 - **Follow direction on land and in water.** All nine registered models can
   continue locomote with changing planar commands through the notebook or
-  `curriculum --target follow`. The two experimental swimmers now track
+  `curriculum --target follow`. The two swimmers now track
   ascents and dives as well as turns. Their reports show 3D target and
   measured motion. Start a new marine follow run from scratch or Hold
   because older horizontal-only follow checkpoints use a different command.
@@ -335,19 +349,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Recover in open water. The same runner saves checkpoints, compares a policy
   with neutral controls at 4 ms and 1 ms and displays reports. The dry
   fixed-base tendon task has been retired from training. The original
-  arm demonstration remains reproducible. See [swimming tasks](examples/shared/SWIMMING.md)
-  and [the jet and tendon model](examples/keuppia_levante/OPEN_WATER.md).
+  arm demonstration remains reproducible. See [swimming tasks](environments/shared/motion/SWIMMING.md)
+  and [the jet and tendon model](environments/keuppia_levante/OPEN_WATER.md).
 
 - **Swimmer training reports.** Hold now saves intermediate PPO checkpoints, tracks
   learning and fin use, and compares the same starts at two physics timesteps.
   Hold, cruise and steering traces support optional whole-body water force and
   actuator work measurements. Early Hold and cruise exits can be replayed through
-  the last complete decision. See [swimmer reports](examples/nanaimoteuthis_haggarti/README.md#swimmer-reports).
+  the last complete decision. See [swimmer reports](environments/nanaimoteuthis_haggarti/README.md#swimmer-reports).
 
 - **Hold training for the fin swimmer.** The standalone Gymnasium environment uses four
   fin amplitudes to keep station for 120 seconds. The PPO runner saves checkpoints,
   traces failed episodes and compares the policy with neutral fins on the same starts
-  at 4 ms and 1 ms. See [training and evaluation](examples/nanaimoteuthis_haggarti/README.md#train-the-swimmer-to-hold-station).
+  at 4 ms and 1 ms. See [training and evaluation](environments/nanaimoteuthis_haggarti/README.md#train-the-swimmer-to-hold-station).
 
 - **Robot drive monitoring.** Training now reports short torque peaks and time
   near each drive's simulated limit, including startup and failed episodes.
@@ -373,14 +387,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Fin swimmer motion traces and replay.** Compare hold and cruise at 4 ms and 1 ms
   with first failure times and per-fin torque limits. The heading pilot can save failed
   training episodes and every evaluation, then replay the steering commands without a
-  policy checkpoint. See the [swimmer diagnostics guide](examples/nanaimoteuthis_haggarti/README.md#diagnose-motion-and-replay-a-failure).
+  policy checkpoint. See the [swimmer diagnostics guide](environments/nanaimoteuthis_haggarti/README.md#diagnose-motion-and-replay-a-failure).
 
 - **Water inertia for the fin swimmer.** The scripted trials and steering pilot now
   include the water accelerating with each segment. A mantle IMU, a neutral control,
   a sinking check and 1 ms replays test the new dynamics. The pilot now draws starts
   and targets within ±4° and applies yaw disturbances up to ±200 N·m. Previous pilot
   scores used different dynamics and targets. See the
-  [swimmer guide](examples/nanaimoteuthis_haggarti/README.md) and
+  [swimmer guide](environments/nanaimoteuthis_haggarti/README.md) and
   [hold and cruise measurements](docs/investigations/swimmer_hydrodynamics_2026_12/README.md).
 
 - **Balance diagnostics across all nine training models.** Evaluation logs now
@@ -451,13 +465,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a continuous stand-to-walk replay. Matched renders, measured foot contacts and separate speed and steering
   trials document the limits of the scripted gait.
 
-- Two marine cephalopod [MuJoCo examples](README.md#marine-animal-examples) include measured trials and replays.
+- Two marine cephalopod [MuJoCo models](README.md#species) include measured trials and replays.
   The 8 m *Nanaimoteuthis haggarti* swims straight and turns in still water using scripted fin strokes.
   The life-size *Keuppia levante* robot curls and releases a tendon-driven arm on a dry tabletop.
-  The [aquatic modeling guide](https://mesozoiclabs.com/docs/aquatic-models) explains how to extend these experiments.
-- Two standalone Gymnasium tasks build on the marine examples: `FinHeadingEnv` steers the *Nanaimoteuthis*
+  The [aquatic modeling guide](https://mesozoiclabs.com/docs/aquatic-models) explains how to extend these models.
+- Two standalone Gymnasium tasks build on the marine models: `FinHeadingEnv` steers the *Nanaimoteuthis*
   fin stroke toward a bearing, and `TendonReachEnv` moves and holds the *Keuppia* arm tip at a lateral target.
-  `python -m examples.shared.train_marine <task>` trains PPO and scores it against a scripted controller.
+  `python -m environments.shared.motion.train_marine <task>` trains PPO and scores it against a scripted controller.
   The tabletop task uses near-rigid Coulomb friction, because MuJoCo's default soft contacts let the held arm creep,
   and it freezes the passive arms, which the active arm never touches. Each task counts a goal as reached only when
   the tip or heading is held still over the final second, so a turn still in progress when the episode ends no
@@ -473,7 +487,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   four knocks at 1.3 s (120 episodes). The scripted controllers were retuned to recover from them.
   In the review's runs PPO held 120 and 118 of the 120 tabletop episodes at 16,384 decisions; the swimmer needed
   65,536 to recover from the late couple and hold all 60 within its 1° tolerance.
-- **A physics review of the marine examples (2026-12-06).** `docs/reviews/CEPHALOPOD_PHYSICS_REVIEW_2026_12.md`
+- **A physics review of the marine models (2026-12-06).** `docs/reviews/CEPHALOPOD_PHYSICS_REVIEW_2026_12.md`
   reports five simulator experiments, each re-measured by a second reviewer. MuJoCo 3.10 omits the acceleration
   half of the added-mass force, and the retained half supplies about a third of the swimmer's thrust. The swimmer's
   speed is set by default fluid coefficients that make the fins poor wings and the arm crown a bluff body. The
@@ -3653,10 +3667,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Bodies, joints, sites, tendons, actuators and sensors keep their names. `arm4` stands on the animal's right now
     (was left), and the root of `arm0`, which still points straight ahead, lies 6.9 mm left of the midline.
   - Of the skins, `orbital_folds_mantle` is gone, and `eye_highlights_glint` and `lips_cup` are new.
-  - `python -m examples.keuppia_levante.build` needs SciPy, which comes with the `test` extra. Loading the committed
+  - `python -m environments.keuppia_levante.anatomical.build` needs SciPy, which comes with the `test` extra. Loading the committed
     `model.xml` does not.
 
-- The *Stegosaurus* example has a new resting pose and new geom numbers (decision D-D89). The model has no
+- The *Stegosaurus* model has a new resting pose and new geom numbers (decision D-D89). The model has no
   fingerprint, so nothing refuses data of the first body.
   - Zero is the resting pose of the file. A joint angle saved for the first body now means another place of the leg.
     Record walks with `WalkController` again.
@@ -4539,14 +4553,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     because no fossil shows the outline of either. `mesh.py` holds the geometry, and `render_review.py` draws the figures
     of the review and the comparison in the README.
   - **Records and tools.** `validation.json` and `arm.gif` show the new body, and a test compares the record with a fresh
-    run. The review scripts of both swimmers share `examples/shared/review_page.py`. `export_specimens` keeps 70% of the
+    run. The review scripts of both swimmers share `environments/shared/motion/review_page.py`. `export_specimens` keeps 70% of the
     triangles of *Keuppia* (was 56%), because its suckers turned into polygons. `render_turntables` draws it at twice
     the size and averages, as it does for *Nanaimoteuthis* and the Velociraptor.
   - **Limits.** The trial depends on the friction of the deck. The arms stay spread in one plane while the animal swims,
     where a living octopus trails them. The bases of the hind arms lie inside the body. All are open in
     [KNOWN_ISSUES](docs/KNOWN_ISSUES.md).
 
-- **The *Stegosaurus* example is rebuilt to the proportions of a scanned skeleton** (decision D-D89), NHMUK PV R36730
+- **The *Stegosaurus* model is rebuilt to the proportions of a scanned skeleton** (decision D-D89), NHMUK PV R36730
   in London. The distances and shapes of its bones come from the scan and from photographs. Flesh, pose and the
   missing bones are estimated or chosen.
   - **Body.** The first body used the lengths of whole bones as distances between joints. Hip to knee is now 0.767 m
@@ -4686,7 +4700,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `REPORT_DIR` to inspect a saved run. The
   [training guide](docs/SB3_TRAINING.md) covers advanced options and checkpoint reuse.
   Both swimmers use `anatomical` and share the seed and Drive settings. Their
-  [PPO runs](examples/shared/SWIMMING.md) remain experimental.
+  [PPO runs](environments/shared/motion/SWIMMING.md) evaluate each behavior independently.
 
 - **The behaviors are named by their role (decision D-D82, PR R2 of four): `stance` → `hold`, `walk` → `locomote`,
   and the stage ids `stance`, `locomotion`, `recovery` → `hold`, `locomote`, `recover`.**
@@ -9035,7 +9049,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   step now raises instead; build a new solver after such an edit. Density,
   drag and lift coefficients, gravity compensation and other mass changes
   remain allowed. See the
-  [swimmer guide](examples/nanaimoteuthis_haggarti/README.md#use-the-hydrodynamics-in-a-controller).
+  [swimmer guide](environments/nanaimoteuthis_haggarti/README.md#use-the-hydrodynamics-in-a-controller).
 
 - **Hold → Locomote warm starts neutralize Hold's command weights.** Hold
   never varies its three command inputs, but only `follow_direction` warm
@@ -9049,7 +9063,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   comes from the fins' lift limit, and marine `settings.json` recorded that
   value for both species. *Keuppia* now sets its own 0.05% in `swim.py`, the
   same value, and `settings.json` records each species' own.
-  [The jet model](examples/keuppia_levante/OPEN_WATER.md) records it as an
+  [The jet model](environments/keuppia_levante/OPEN_WATER.md) records it as an
   unsourced assumption below the jet's 0.64% hover ceiling.
 
 - **Hold seed 9004's 4 ms failure was roundoff, not the timestep.** Scaling
@@ -9068,7 +9082,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   trials and lists each field that differs from the record. Hashes, flags and
   counts must be equal, and floats must agree within 1e-9 relative plus 1e-9
   absolute. The open-water test applies the same rule. See
-  [run the swim trials](examples/nanaimoteuthis_haggarti/README.md#run-the-swim-trials).
+  [run the swim trials](environments/nanaimoteuthis_haggarti/README.md#run-the-swim-trials).
 
 - CPU Colab sessions using OSMesa keep TensorBoard logging without
   loading TensorFlow's second copy of LLVM. Setup now tests the MuJoCo and

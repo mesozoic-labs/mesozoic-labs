@@ -6,12 +6,12 @@ import mujoco
 import numpy as np
 import pytest
 
-from examples.triceratops_horridus.check_anatomy import check_reference_walk, inspect_scene
-from examples.triceratops_horridus.check_terrain import inspect_course
-from examples.triceratops_horridus.check_turns import check_turn, run_turn
-from examples.triceratops_horridus.courses import COURSES, TURN_COURSES
-from examples.triceratops_horridus.measure_proportions import measurements
-from examples.triceratops_horridus.reference_walk import MODEL_PATH, ReferenceWalk
+from environments.triceratops_horridus.anatomical.reference.check_anatomy import check_reference_walk, inspect_scene
+from environments.triceratops_horridus.anatomical.reference.check_terrain import inspect_course
+from environments.triceratops_horridus.anatomical.reference.check_turns import check_turn, run_turn
+from environments.triceratops_horridus.anatomical.reference.courses import COURSES, TURN_COURSES
+from environments.triceratops_horridus.anatomical.reference.measure_proportions import measurements
+from environments.triceratops_horridus.anatomical.reference.reference_walk import MODEL_PATH, ReferenceWalk
 
 
 def test_foot_geometry_and_limb_proportions():
@@ -82,7 +82,7 @@ def test_hooves_and_distal_hide_clear_the_floor_during_gait_startup(tmp_path):
 
 @pytest.mark.parametrize("pitch_deg", (-6, 0, 6))
 def test_tail_root_skin_bends_without_a_ledge(pitch_deg):
-    from examples.triceratops_horridus.render_review import tail_root_turn
+    from environments.triceratops_horridus.anatomical.reference.render_review import tail_root_turn
 
     model = mujoco.MjModel.from_xml_path(str(MODEL_PATH))
     data = mujoco.MjData(model)

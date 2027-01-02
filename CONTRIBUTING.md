@@ -9,19 +9,17 @@ workflow, code standards, and how to submit changes.
 mesozoic-labs/
 ├── environments/
 │   ├── <species>/        # one package per species, named by its binomial (docs/SPECIES_NAMING.md)
-│   │   ├── base_env.py   # the species base class <Species>Env, shared by its embodiments
+│   │   ├── base_env.py   # shared base for models using the land curriculum
 │   │   ├── <embodiment>/ # one model: anatomical, or a robot of the species
 │   │   │   ├── env.py    # <Species><Embodiment>Env and the embodiment's body data
 │   │   │   └── assets/   # MuJoCo MJCF model <species>_<embodiment>.xml
 │   │   ├── scripts/      # view_model.py and species tools
 │   │   ├── tests/
-│   │   └── README.md     # with a Models table, one column per embodiment
-│   └── shared/           # base environment, training CLI, stage manifests, curriculum and gates,
-│                         # plant contract, result bundles, species catalog generator, harnesses
-│                         # and the shared tests
+│   │   └── README.md     # species guide and supported tasks
+│   └── shared/           # training CLI, catalog, curriculum, gates, result bundles and tests
+│       └── motion/       # shared walking courses, water and air physics, and measurements
 ├── configs/              # species_manifest.toml, the plant-contract, certification and digest
-│                         # files, and configs/<species>/<embodiment>/ per model with its
-│                         # stages.toml, stage TOMLs and behavior recipes
+│                         # files, and training settings under <species>/<embodiment>/
 ├── media/                # what the website takes from here: the species catalog JSON and the training
 │                         # videos with their posters
 ├── tools/                # scripts that draw the models for the website's turntables and 3D explorer
@@ -32,7 +30,6 @@ mesozoic-labs/
 ├── results/              # curated run summaries and GIFs (see results/README.md)
 ├── docs/                 # plans, records, living reference and the generated species catalog
 │                         # (map: docs/README.md)
-├── examples/             # standalone MuJoCo experiments, with common scenes and measurements in shared/
 └── deploy/               # Google Batch and the optional Colab notebook launcher
 ```
 
@@ -40,9 +37,9 @@ The documentation site (Docusaurus) has a repository of its own,
 [mesozoic-labs/website](https://github.com/mesozoic-labs/website). Clone it beside this one: the scripts in `tools/`
 write into it there. Below, a path that starts with `website/` is a path in that clone.
 
-For registered environments a model is the pair (species, embodiment). `environments/<species>/` holds
+Every model is the pair (species, embodiment). `environments/<species>/` holds
 species-level material and `environments/<species>/<embodiment>/` holds one
-registered model. Its identifiers follow the rule in
+model. Its identifiers follow the rule in
 [docs/SPECIES_NAMING.md](docs/SPECIES_NAMING.md).
 
 ## Development Setup
@@ -68,9 +65,9 @@ cells and leaves their JSON formatting to Jupyter. Both Ruff and mypy
 check the Python helpers in `notebook_support/`.
 
 ```bash
-ruff check environments/ examples/ tools/ notebook_support/ notebooks/ .github/scripts/ conftest.py
-ruff format --check environments/ examples/ tools/ notebook_support/ notebooks/ .github/scripts/ conftest.py
-mypy environments/ examples/ tools/ notebook_support/ .github/scripts/ conftest.py --ignore-missing-imports
+ruff check environments/ tools/ notebook_support/ notebooks/ .github/scripts/ conftest.py
+ruff format --check environments/ tools/ notebook_support/ notebooks/ .github/scripts/ conftest.py
+mypy environments/ tools/ notebook_support/ .github/scripts/ conftest.py --ignore-missing-imports
 ```
 
 Use `ruff check --fix` or `ruff format` on the files you changed to apply fixes.
@@ -82,7 +79,7 @@ CPU build of PyTorch before the development dependencies.
 ```bash
 python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch==2.13.0"
 python -m pip install -c constraints.txt -e ".[all]"
-mypy environments/ examples/ tools/ notebook_support/ .github/scripts/ conftest.py --ignore-missing-imports
+mypy environments/ tools/ notebook_support/ .github/scripts/ conftest.py --ignore-missing-imports
 ```
 
 The `dev` extra, pre-commit hooks and CI use the same Ruff and mypy versions.
@@ -157,8 +154,8 @@ python -m environments.shared.species_catalog --check
 The website copies the catalog, the videos and their posters from `media/`. So
 a change to a model page takes a second pull request: once your change here is
 merged, pull the new data in the website, as its README explains, and edit the
-page there. The website also copies the two octopus trials from `examples/` and
-the figures of the model pages. If you move one of those files, change its path in
+page there. The website also copies validation records and model figures.
+If you move one of those files, change its path in
 the website's `scripts/pull-labs-data.mjs` too.
 
 All tests must pass before submitting a PR. We target 70%+ code coverage;
@@ -174,15 +171,41 @@ the first and holds the certification code and the statue baselines in);
 `harnesses/digest_snapshot.py` is the one exception, checked by its own CI
 step.
 
-## Adding a marine reference
+## Adding a species
 
-1. Put the standalone MJCF and its controller under `examples/<genus>_<epithet>/`. Describe the animal's
-   habitat, which measurements come from fossils, and what you chose for the reconstruction. Specify what
+Every species starts with its first embodiment, normally `anatomical`. Follow the
+[naming conventions](docs/SPECIES_NAMING.md) for the binomial species ID, environment
+class and files. For a robot of an existing species, see [adding an embodiment](#adding-an-embodiment-a-robot).
+
+1. Create `environments/<species>/README.md` and the package
+   `environments/<species>/anatomical/`. Keep the controller and `env.py` with that
+   embodiment. Put the MJCF in `assets/<species>_anatomical.xml` and include the
+   assets it needs in the wheel.
+2. Add the species and its embodiment to [the manifest](configs/species_manifest.toml).
+   Use the workflow for the task, declare its environment entry point and list the
+   supported training interfaces. Importing `environments` registers the Gymnasium ID.
+3. Put training settings under `configs/<species>/anatomical/`. Use the
+   [shared training session](docs/SB3_TRAINING.md) and [run layout](docs/DRIVE_LAYOUT.md).
+   Save `species` and `embodiment` as separate fields in records.
+4. Test a Gymnasium reset and step, add task-specific checks and
+   [regenerate the catalog](#generated-data-and-coverage). Check the species and
+   behavior choices in [Colab](notebooks/sb3_training.ipynb) and
+   [GitHub Actions](.github/workflows/train.yml). Run `preflight` and a short
+   training session using the new model.
+
+The following sections cover [swimming](#adding-a-marine-reference),
+[flight](#adding-a-flight-reference) and [the land curriculum](#adding-a-land-curriculum).
+For a walking task with its own PPO evaluation, see
+[Stegosaurus](environments/stegosaurus_stenops/README.md).
+
+### Adding a marine reference
+
+1. Describe the animal's habitat, which measurements come from fossils, and what you chose for the reconstruction. Specify what
    the simulation represents. An animal from the sea can be the basis for either a free swimmer or a dry
-   mechanism study. See the [fin swimmer](examples/nanaimoteuthis_haggarti/README.md) and
-   [tabletop arm](examples/keuppia_levante/README.md).
-2. Choose physics and measurements for the experiment. For a fully submerged swimmer, reuse the
-   [shared water preset and trajectory sampler](examples/shared/README.md#add-another-fully-submerged-animal).
+   mechanism study. See the [fin swimmer](environments/nanaimoteuthis_haggarti/README.md) and
+   [tabletop arm](environments/keuppia_levante/README.md).
+2. Choose physics and measurements for the task. For a fully submerged swimmer, reuse the
+   [shared water preset and trajectory sampler](environments/shared/motion/README.md#add-another-fully-submerged-animal).
    Choose the animal's mass, buoyancy, fluid geoms and actuator layout. A seafloor crawler also needs
    terrain contact. For a dry mechanism, use gravity, joints and surface contacts appropriate to the bench.
    For soft anatomy that crosses joints, MuJoCo skins can follow several bodies. The anatomical
@@ -195,42 +218,32 @@ step.
    disabled. For an arm, report tendon tension, tip displacement and return error. Put the run commands,
    pass criteria, measured results and replay alongside the model.
 4. Add an animal profile under `website/src/pages/animals/` and a directory entry in
-   `website/src/data/animals.ts`. Link the profile, experiment and replay from the
-   [marine examples](README.md#marine-animal-examples) and the
+   `website/src/data/animals.ts`. Link the profile, model and replay from the species guide and the
    [aquatic modeling guide](https://mesozoiclabs.com/docs/aquatic-models). Label the animal's habitat, the simulated
    medium and the controller on the profile.
 
-Scripted references run directly in MuJoCo. To make an animal selectable for policy training, also
-implement a Gymnasium environment with observations, actions, rewards and evaluation criteria for
-its task. The steps below cover registration and the training catalog.
+Use `configs/<species>/anatomical/swim.toml` for the [swimming tasks](environments/shared/motion/SWIMMING.md).
+A scripted MuJoCo trial provides a comparison for the trained policy.
 
-## Adding a flight reference
+### Adding a flight reference
 
-Start from the [Quetzalcoatlus glide](examples/quetzalcoatlus_northropi/README.md) in
-`examples/<genus>_<epithet>/`. Keep the animal's mass distribution, wing shapes, hinge limits and
-control targets with the model. The [shared air model](examples/shared/README.md#add-another-glider)
+Start from the [Quetzalcoatlus glide](environments/quetzalcoatlus_northropi/README.md) in
+`environments/quetzalcoatlus_northropi/anatomical/`. Keep the animal's mass distribution, wing shapes, hinge limits and
+control targets with the model. The [shared air model](environments/shared/motion/README.md#add-another-glider)
 applies loads at named sites. Record what comes from fossils and what the simulation assumes.
 
 Compare the same airborne start with scripted targets, neutral targets and zero air density.
 Report forward travel, altitude change, lateral drift and final heading. Check how the choice of
-centre of mass affects trim. Compare [banked starts and disturbances](examples/quetzalcoatlus_northropi/audit.py)
+centre of mass affects trim. Compare [banked starts and disturbances](environments/quetzalcoatlus_northropi/anatomical/audit.py)
 using matched controls, then check the timestep sensitivity and
 any change in motion with the skin attached. Put regression tests under `environments/shared/tests/`
-so CI runs them. Keep source-only tasks separate from the registered catalog and note which
+so CI runs them. Document which
 measurements the [flight guide](https://mesozoiclabs.com/docs/flight-models) uses.
 
-## Adding a species
+### Adding a land curriculum
 
-A new registered species starts with its first embodiment, normally `anatomical`. The
-[embodiment guide](#adding-an-embodiment-a-robot) covers a robot of an existing species.
+The following steps apply to models with the staged land curriculum.
 Use the binomial in snake_case for `<species>` and its PascalCase form for `<Species>`.
-[Naming conventions](docs/SPECIES_NAMING.md)
-
-> **Note:** The training and test scripts use shared base modules in
-> `environments/shared/`; every model trains through the shared CLI,
-> `python -m environments.shared.train --species <species> --embodiment <embodiment> ...`.
-> See `docs/CODE_CONSOLIDATION.md` for the consolidation plan and architecture
-> details.
 
 1. **Create the directory structure:**
    ```
@@ -330,7 +343,7 @@ Use the binomial in snake_case for `<species>` and its PascalCase form for `<Spe
      (`test_species_integration.py`, `test_mjcf_assets.py`,
      `test_plant_contract_digest_snapshot.py`'s `_SUCCESS` and
      `_POSE_REASONS`, and the others): each table asserts that it covers
-     every model of the manifest, or exempts it explicitly, so a missing
+     every applicable model, or exempts it explicitly, so a missing
      entry fails by name
 
 7. **Declare the plant revisions** (`configs/plant_versions.toml`):
@@ -344,7 +357,7 @@ Use the binomial in snake_case for `<species>` and its PascalCase form for `<Spe
 8. **Add the manifest entry** (`configs/species_manifest.toml`):
    - Add `[species.<species>]` with its `display_order` and `display_name`, and
      `[species.<species>.embodiments.anatomical]` with the presentation
-     metadata, the environment entry point
+     metadata, `workflow = "curriculum"`, the environment entry point
      (`environments.<species>.anatomical.env:<Species>AnatomicalEnv`) and the
      MJCF path
    - Set `training_backends = ["stable-baselines3"]` and
@@ -407,7 +420,7 @@ docs, and adds its own body. It takes exactly these, and nothing in
 notebook's `EMBODIMENT` dropdown already offers `robot`). Only the adopted
 design takes these steps: a species has one robot model, and alternative
 designs studied in parallel (the [hardware notes](docs/hardware/README.md)
-compare 75 cm and 60 cm bodies) stay in `examples/` or on hardware branches
+compare 75 cm and 60 cm bodies) stay outside the catalog
 until one is adopted (the maintainer's decision of 2026-11-26):
 
 1. **The package** `environments/<species>/robot/`:

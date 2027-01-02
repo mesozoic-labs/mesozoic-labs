@@ -21,10 +21,12 @@ from environments.shared.run_layout import (
     stage_file,
 )
 from environments.shared.scripts import calibrate_recovery
-from environments.shared.species_names import model_ids
+from environments.shared.species_names import curriculum_model_ids
 
 
-@pytest.mark.parametrize("model", [m for m in model_ids() if not hold.uses_fixed_command_calibration(m)], ids=str)
+@pytest.mark.parametrize(
+    "model", [m for m in curriculum_model_ids() if not hold.uses_fixed_command_calibration(m)], ids=str
+)
 def test_reference_travels_with_run_and_rejects_drift(tmp_path, model, monkeypatch):
     parent = tmp_path / "parent" / "stages" / "01_hold"
     models = parent / "checkpoints"

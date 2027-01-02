@@ -24,7 +24,7 @@ from environments.shared.heading_observation import BIPEDAL_HEADING_FREE_SCHEMA
 from environments.shared.model_id import ModelId
 from environments.shared.plant_contract import current_plant_identity
 from environments.shared.plant_contract.versions import load_plant_versions
-from environments.shared.species_names import model_ids
+from environments.shared.species_names import curriculum_model_ids
 from environments.tyrannosaurus_rex.anatomical.env import TyrannosaurusRexAnatomicalEnv
 from environments.velociraptor_mongoliensis.anatomical.env import VelociraptorMongoliensisAnatomicalEnv
 
@@ -130,7 +130,7 @@ NOT_MIRRORED = {
 }
 
 
-@pytest.mark.parametrize("model_id", model_ids(), ids=str)
+@pytest.mark.parametrize("model_id", curriculum_model_ids(), ids=str)
 def test_strict_scene_mirror_matches_the_authored_model(model_id):
     model = mujoco.MjModel.from_xml_path(str(model_id.asset_path(SY.REPOSITORY_ROOT / "environments")))
     if model_id in NOT_MIRRORED:

@@ -6,9 +6,9 @@ from unittest.mock import Mock, call
 
 import pytest
 
-from examples.shared import train_aerial
-from examples.shared.aerial import Task
-from examples.shared.aerial_config import BEHAVIORS, ROLLOUT, SPECIES
+from environments.shared.motion import train_aerial
+from environments.shared.motion.aerial import Task
+from environments.shared.motion.aerial_config import BEHAVIORS, ROLLOUT, SPECIES
 
 from .ci_workflow_helpers import REPOSITORY_ROOT
 

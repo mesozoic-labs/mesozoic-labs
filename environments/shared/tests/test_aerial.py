@@ -4,9 +4,9 @@ import gymnasium as gym
 import numpy as np
 import pytest
 
-from examples.quetzalcoatlus_northropi.audit import level_wings
-from examples.shared.aerial import BEHAVIORS, AerialEnv, Task
-from examples.shared.flight_evaluation import evaluate, scenarios
+from environments.quetzalcoatlus_northropi.anatomical.audit import level_wings
+from environments.shared.motion.aerial import BEHAVIORS, AerialEnv, Task
+from environments.shared.motion.flight_evaluation import evaluate, scenarios
 
 SPECIES = "quetzalcoatlus_northropi"
 FIXED = np.zeros(2, dtype=np.float32)

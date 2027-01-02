@@ -326,7 +326,9 @@ def main():
     parser.add_argument("--quick-test", action="store_true", help="Short land curriculum")
     parser.add_argument("--total-timesteps", help="Glide or swimmer budget. For swimmers, zero screens a checkpoint")
     add_interval_arguments(parser)
-    parser.add_argument("--checkpoint-path", help="Published swimmer checkpoint relative to marine/<species>/")
+    parser.add_argument(
+        "--checkpoint-path", help="Published swimmer checkpoint relative to <species>/anatomical/ppo_screen/"
+    )
     add_swimmer_arguments(parser)
     parser.add_argument(
         "--final-only",
@@ -460,7 +462,7 @@ def main():
                     parser.error("Saved steps exceed the original budget or are negative")
                 amount = f"{budget - args.saved_steps:,} remaining steps at supplied recovery point"
         print(
-            f"Experimental swimmer screen · {amount} · "
+            f"Swimmer screen · {amount} · "
             f"checkpoint interval {config.checkpoint_interval:,} · evaluation seeds {config.eval_seeds}"
         )
         if "bootDisk" in spec["allocationPolicy"]["instances"][0]["policy"]:

@@ -7,8 +7,8 @@ import mujoco
 import numpy as np
 import pytest
 
-from examples.nanaimoteuthis_haggarti.hold import FinHoldEnv, fin_targets
-from examples.shared.swimming import FIN, SwimmingEnv
+from environments.nanaimoteuthis_haggarti.anatomical.hold import FinHoldEnv, fin_targets
+from environments.shared.motion.swimming import FIN, SwimmingEnv
 
 from .swimmer_judge import check_with_judge, short_hold
 
@@ -23,7 +23,7 @@ def _check_short_hold(recheck, _replay_targets, seed, dt):
     def sampled(action, step, substeps):
         return np.repeat(fin_targets(action, step // 10 * 10, 1), substeps, axis=0)
 
-    with patch("examples.nanaimoteuthis_haggarti.hold.fin_targets", sampled):
+    with patch("environments.nanaimoteuthis_haggarti.anatomical.hold.fin_targets", sampled):
         _compare_frozen(recheck, seed, dt)
 
 
@@ -53,8 +53,8 @@ def test_roundoff_ensemble_scales_only_the_added_inertia_by_a_few_ulps():
 
 def _check_roundoff_ensemble(recheck, _replay_targets):
     from docs.investigations.swimmer_hydrodynamics_2026_12.roundoff_ensemble import scaled_added_inertia
-    from examples.nanaimoteuthis_haggarti.physics import load_swimmer
-    from examples.shared.hydrodynamics import AddedMass
+    from environments.nanaimoteuthis_haggarti.anatomical.physics import load_swimmer
+    from environments.shared.motion.hydrodynamics import AddedMass
 
     model = load_swimmer()
     data = mujoco.MjData(model)

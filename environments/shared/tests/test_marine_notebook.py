@@ -10,9 +10,9 @@ import pytest
 
 from environments.shared import notebook_runtime
 from environments.shared.model_id import ModelId
-from environments.shared.species_names import model_ids
+from environments.shared.motion.swimming import BEHAVIORS, SPECIES
+from environments.shared.species_names import curriculum_model_ids, model_ids
 from environments.shared.stage_manifest import load_stage_manifest
-from examples.shared.swimming import BEHAVIORS, SPECIES
 from notebook_support.sb3 import marine_training, saved_reports
 from notebook_support.sb3 import session as sb3_session
 
@@ -179,9 +179,9 @@ def test_one_form_and_workflow_for_every_model():
         line = next(line for line in config.splitlines() if line.startswith(f"{name} ="))
         return json.JSONDecoder().raw_decode(line.split("# @param ")[1])[0]
 
-    assert set(choices("SPECIES")) == set(SPECIES) | {model.species for model in model_ids()}
-    assert set(choices("EMBODIMENT")) == {model.embodiment for model in model_ids()}
-    assert set(choices("BEHAVIOR")) == set(BEHAVIORS)
+    assert set(choices("SPECIES")) == {model.species for model in model_ids()}
+    assert set(choices("EMBODIMENT")) == {model.embodiment for model in curriculum_model_ids()}
+    assert set(choices("BEHAVIOR")) == set(BEHAVIORS) | {"glide"}
 
 
 @pytest.mark.parametrize("species", SPECIES)
@@ -202,7 +202,7 @@ def test_shared_budget_reaches_the_plan_and_the_trainer(notebook, species, budge
 def test_default_form_and_cli_launch_identical_runs(notebook, species, behavior, monkeypatch):
     from unittest.mock import Mock
 
-    from examples.shared import train_marine
+    from environments.shared.motion import train_marine
 
     ns, calls = notebook
     _select(ns, SPECIES=species, BEHAVIOR=behavior, USE_GOOGLE_DRIVE=False)
@@ -213,7 +213,7 @@ def test_default_form_and_cli_launch_identical_runs(notebook, species, behavior,
 
     def parsed(directory, options):
         train = Mock(return_value=directory / "policy.zip")
-        screen = Mock(return_value={"policy": {"passed_both": 0}})
+        screen = Mock(return_value={"policy": {"passed_both": 0}, "total_decisions": 8})
         monkeypatch.setattr(train_marine, "train", train)
         monkeypatch.setattr(train_marine, "screen", screen)
         monkeypatch.setattr(train_marine.Task, "report", Mock(return_value={"selected": None}))
@@ -351,7 +351,7 @@ def test_manual_stage_and_checkpoint_accept_stems_and_archive_paths(notebook, pa
     assert not calls
 
 
-@pytest.mark.parametrize("model", model_ids(), ids=str)
+@pytest.mark.parametrize("model", curriculum_model_ids(), ids=str)
 def test_every_land_model_supports_the_shared_behavior_menu(notebook, model):
     ns, calls = notebook
     for behavior in BEHAVIORS:
@@ -405,7 +405,7 @@ def test_launch_maps_all_free_swimming_tasks_and_protects_vm_results(notebook, s
     assert session.model_id == ModelId(species, "anatomical") and session.species_config is None
     _run(ns, OPEN)
     [(root, output, args)] = calls
-    assert output.parent == root / "logs" / "marine" / species / behavior and root == ns["repo_root"]
+    assert output.parent == root / "logs" / species / "anatomical" / "ppo_screen" and root == ns["repo_root"]
     assert output == session.run_dir and args[:3] == [species, "--behavior", behavior]
     assert args[args.index("--timesteps") + 1] == "0" and "--record-forces" in args
     assert args[args.index("--seed") + 1] == "123"
@@ -460,7 +460,9 @@ def test_drive_disconnect_only_after_reporting(notebook, monkeypatch, auto):
     session = _select(ns, SPECIES=SPECIES[1], AUTO_DISCONNECT=auto)
     _run(ns, OPEN)
     assert calls[0] == "/content/drive" and len(calls) == 2
-    assert session.run_dir.is_relative_to("/content/drive/MyDrive/mesozoic-labs/logs/marine")
+    assert session.run_dir.is_relative_to(
+        f"/content/drive/MyDrive/mesozoic-labs/logs/{SPECIES[1]}/anatomical/ppo_screen"
+    )
     with pytest.raises(RuntimeError, match="Review results"):
         _run(ns, FINISH)
     _run(ns, REPORT, FINISH, FINISH)
@@ -544,11 +546,11 @@ def test_colab_adds_only_missing_marine_assets_to_the_existing_checkout(tmp_path
     for path in (
         "notebooks/keep",
         "environments/keep",
-        "examples/shared/still_seawater.xml",
-        "examples/shared/train_marine.py",
-        "examples/nanaimoteuthis_haggarti/model.xml",
-        "examples/keuppia_levante/swim.py",
-        "examples/keuppia_levante/model.xml",
+        "environments/shared/motion/still_seawater.xml",
+        "environments/shared/motion/train_marine.py",
+        "environments/nanaimoteuthis_haggarti/anatomical/assets/nanaimoteuthis_haggarti_anatomical.xml",
+        "environments/keuppia_levante/anatomical/swim.py",
+        "environments/keuppia_levante/anatomical/assets/keuppia_levante_anatomical.xml",
         "excluded/other",
     ):
         target = tmp_path / path
@@ -557,15 +559,15 @@ def test_colab_adds_only_missing_marine_assets_to_the_existing_checkout(tmp_path
     git("add", ".")
     git("-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "-qm", "fixture")
     git("sparse-checkout", "init", "--cone")
-    git("sparse-checkout", "set", "notebooks", "environments")
+    git("sparse-checkout", "set", "notebooks", "environments/shared")
     marker = tmp_path / "notebooks/keep"
     marker.write_text("local edit")
     with pytest.raises(RuntimeError, match="Missing swimmer files"):
         marine_training.ensure_sources(tmp_path, in_colab=False, species=SPECIES[0])
     for species in SPECIES:
         marine_training.ensure_sources(tmp_path, in_colab=True, species=species)
-        assert (tmp_path / "examples" / species / "model.xml").is_file()
-        assert (tmp_path / "examples/shared/still_seawater.xml").is_file()
+        assert ModelId(species, "anatomical").asset_path(tmp_path / "environments").is_file()
+        assert (tmp_path / "environments/shared/motion/still_seawater.xml").is_file()
         assert marker.read_text() == "local edit" and (tmp_path / "environments/keep").exists()
         assert not (tmp_path / "excluded/other").exists()
 
@@ -574,9 +576,9 @@ _SPARSE_SCREEN = """
 import json, sys
 from pathlib import Path
 
-from examples.nanaimoteuthis_haggarti.hold import FinHoldEnv
-from examples.shared import zero_cache
-from examples.shared.train_marine import Task
+from environments.nanaimoteuthis_haggarti.anatomical.hold import FinHoldEnv
+from environments.shared.motion import zero_cache
+from environments.shared.motion.train_marine import Task
 
 assert Path(zero_cache.__file__).resolve().is_relative_to(Path.cwd().resolve())
 FinHoldEnv.max_steps = 5
@@ -595,26 +597,21 @@ def test_a_fin_run_caches_its_neutral_pairs_in_a_sparse_colab_checkout(tmp_path)
     def git(*args):
         subprocess.run(["git", *args], cwd=checkout, check=True, capture_output=True)
 
-    def code_only(directory, names):
-        # The environments' own assets are large and not needed for a swimmer.
-        return [name for name in names if name in ("__pycache__", "tests") or "." in name and not name.endswith(".py")]
-
-    shutil.copytree(REPO_ROOT / "environments", checkout / "environments", ignore=code_only)
-    ignore = shutil.ignore_patterns("__pycache__")
-    for folder in ("configs", "examples/nanaimoteuthis_haggarti", "examples/keuppia_levante", "examples/shared"):
+    # Exercise a minimal checkout with the common helpers and no other species.
+    ignore = shutil.ignore_patterns("__pycache__", "tests")
+    for folder in ("configs", "environments/shared", *(f"environments/{name}" for name in SPECIES)):
         shutil.copytree(REPO_ROOT / folder, checkout / folder, ignore=ignore)
-    shutil.copyfile(REPO_ROOT / "examples/__init__.py", checkout / "examples/__init__.py")
+    shutil.copyfile(REPO_ROOT / "environments/__init__.py", checkout / "environments/__init__.py")
     git("init", "-q")
     git("add", ".")
     git("-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "-qm", "fixture")
-    # As the notebook's setup cell leaves a fresh Colab runtime.
     git("sparse-checkout", "init", "--cone")
-    git("sparse-checkout", "set", "environments", "configs", "notebook_support", "notebooks", "results")
-    assert not (checkout / "examples/shared").exists()
+    git("sparse-checkout", "set", "environments/shared", "configs")
+    assert not (checkout / "environments" / SPECIES[0]).exists()
 
     marine_training.ensure_sources(checkout, in_colab=True, species=SPECIES[0])
-    assert (checkout / "examples/shared/zero_cache.py").is_file()
-    assert not (checkout / "examples/keuppia_levante").exists()
+    assert (checkout / "environments/shared/motion/zero_cache.py").is_file()
+    assert not (checkout / "environments/keuppia_levante/anatomical").exists()
     result = subprocess.run(
         [sys.executable, "-c", _SPARSE_SCREEN, str(tmp_path / "zero_cache"), str(tmp_path / "evaluation")],
         cwd=checkout,

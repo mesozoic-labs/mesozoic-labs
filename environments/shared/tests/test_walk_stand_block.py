@@ -23,12 +23,12 @@ from environments.shared.curriculum.command_tracking_gate import CRUISE_FAMILY, 
 from environments.shared.direction_commands import DirectionCommandConfig
 from environments.shared.model_id import ModelId
 from environments.shared.paths import REPOSITORY_ROOT
-from environments.shared.species_names import model_ids
+from environments.shared.species_names import curriculum_model_ids
 from environments.shared.species_registry import get_species_config
 from environments.shared.task_fingerprint import NON_TASK_ENV_PARAMS
 from environments.shared.tests.stage_toml_helpers import stand_settings_from_hold
 
-MODEL_IDS = model_ids(backend="stable-baselines3")
+MODEL_IDS = curriculum_model_ids()
 VELOCIRAPTOR_MONGOLIENSIS = ModelId("velociraptor_mongoliensis", "anatomical")
 TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
 BRACHIOSAURUS_ALTITHORAX = ModelId("brachiosaurus_altithorax", "anatomical")

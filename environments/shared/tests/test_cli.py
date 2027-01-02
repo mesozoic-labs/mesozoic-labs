@@ -8,7 +8,7 @@ import pytest
 
 from environments.shared.cli import _apply_overrides, _cast_value, main
 from environments.shared.model_id import ModelId
-from environments.shared.species_names import model_ids
+from environments.shared.species_names import curriculum_model_ids
 
 VELOCIRAPTOR_MONGOLIENSIS = ModelId("velociraptor_mongoliensis", "anatomical")
 TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
@@ -248,7 +248,7 @@ class TestMainDispatch:
             "locomote",
         )
 
-    @pytest.mark.parametrize("model_id", model_ids(), ids=str)
+    @pytest.mark.parametrize("model_id", curriculum_model_ids(), ids=str)
     def test_curriculum_accepts_recover_as_a_target_and_retrain_boundary(self, species_cfg, model_id):
         species_cfg.model_id = model_id
         mock = self._run_curriculum(species_cfg, ["--target", "recover"])
@@ -266,7 +266,7 @@ class TestMainDispatch:
         assert "recipe labels: ['hold', 'recover', 'locomote', 'follow']" in message
         assert "deliverable ids: ['hold', 'recover', 'locomote', 'follow_direction']" in message
 
-    @pytest.mark.parametrize("model_id", model_ids(), ids=str)
+    @pytest.mark.parametrize("model_id", curriculum_model_ids(), ids=str)
     def test_target_stance_is_the_stance_stage_on_every_model(self, species_cfg, model_id):
         """A Hold target runs only the root stage for every land model."""
         from environments.shared.stage_manifest import load_stage_manifest
@@ -802,7 +802,7 @@ class TestNestedOverrides:
             _apply_overrides(configs, ["env.max_episode_steps.x=1"], TYRANNOSAURUS_REX)
 
 
-@pytest.mark.parametrize("model_id", model_ids(), ids=str)
+@pytest.mark.parametrize("model_id", curriculum_model_ids(), ids=str)
 @pytest.mark.parametrize("setting", ["ramp_timesteps=123", "ramp_start_value=0.25"])
 def test_live_command_refuses_the_same_ramps_from_toml_and_overrides(tmp_path, model_id, setting):
     from environments.shared.config import load_all_stages, load_stage_config

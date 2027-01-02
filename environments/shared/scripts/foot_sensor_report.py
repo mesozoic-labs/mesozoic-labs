@@ -27,7 +27,7 @@ from environments.shared.config import build_env
 from environments.shared.floor_contact.morphology import Morphology
 from environments.shared.floor_contact.reduction import classify_floor_contacts
 from environments.shared.model_id import ModelId
-from environments.shared.species_names import add_model_id_argument, model_ids, parsed_model_ids
+from environments.shared.species_names import add_model_id_argument, curriculum_model_ids, parsed_model_ids
 
 
 def _floor_vertical_force(env, morphology: Morphology) -> tuple[float, int]:
@@ -73,7 +73,7 @@ def report(model_id: ModelId, settle_steps: int = 200) -> dict:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     # The panel of today: every model the manifest lists (decision D-D33).
-    add_model_id_argument(parser, default=model_ids(), what="check")
+    add_model_id_argument(parser, default=curriculum_model_ids(), what="check")
     parser.add_argument("--settle-steps", type=int, default=200)
     args = parser.parse_args()
 

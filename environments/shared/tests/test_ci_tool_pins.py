@@ -126,7 +126,7 @@ def test_mypy_hook_uses_the_same_gymnasium_as_ci() -> None:
 
 def test_pre_commit_hooks_cover_the_same_sources_as_ci() -> None:
     # Only Ruff reads the .ipynb files. Both tools check their Python helpers.
-    sources = "environments/ examples/ tools/ notebook_support/ notebooks/ .github/scripts/ conftest.py"
+    sources = "environments/ tools/ notebook_support/ notebooks/ .github/scripts/ conftest.py"
     python_sources = " ".join(path for path in sources.split() if path != "notebooks/")
     assert f"ruff check {sources}" in ci_text()
     assert f"ruff format --check {sources}" in ci_text()
@@ -244,8 +244,8 @@ def test_every_file_these_checks_read_triggers_the_workflow() -> None:
         CI_WORKFLOW,
         REPOSITORY_ROOT / ".github" / "scripts" / "verify_wheel.py",
         REPOSITORY_ROOT / "conftest.py",
-        REPOSITORY_ROOT / "examples" / "__init__.py",
-        REPOSITORY_ROOT / "examples" / "new_example" / "model.py",
+        REPOSITORY_ROOT / "environments" / "__init__.py",
+        REPOSITORY_ROOT / "environments" / "new_species" / "model.py",
         PRE_COMMIT_CONFIG,
         PYPROJECT,
         SB3_NOTEBOOK,
@@ -463,5 +463,5 @@ def test_a_windows_checkout_keeps_lf_and_every_plant_identity() -> None:
     assert "\n    runs-on: windows-latest\n" in job, job
     assert "\n    needs: lint\n" in job, job
     assert "['canonical_mujoco_version']" in job and '"mujoco==${MUJOCO_VERSION}"' in job, job
-    assert "for model_id in model_ids():" in job, job
+    assert "for model_id in curriculum_model_ids():" in job, job
     assert "current_plant_identity(model_id).model_id == model_id" in job, job

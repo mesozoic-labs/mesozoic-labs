@@ -10,13 +10,13 @@ from environments.shared.model_id import ModelId
 from environments.shared.reporting import save_results_csv
 from environments.shared.reporting.summaries import _canonical_stage_summary
 from environments.shared.reporting.text_summaries import write_stage_summary, write_training_summary
-from environments.shared.species_names import model_display_name, model_ids
+from environments.shared.species_names import curriculum_model_ids, model_display_name
 from environments.shared.stage_manifest import stage_dirname
 
 from .reporting_helpers import make_stage_result
 
 
-@pytest.mark.parametrize("model_id", model_ids(), ids=lambda m: f"{m.species}-{m.embodiment}")
+@pytest.mark.parametrize("model_id", curriculum_model_ids(), ids=lambda m: f"{m.species}-{m.embodiment}")
 @pytest.mark.parametrize(
     "recorded_name,display",
     # The pre-manifest ``balance`` alias reads Hold; a ``stance`` recorded before decision D-D82 keeps its own

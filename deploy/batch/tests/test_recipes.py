@@ -8,14 +8,14 @@ import pytest
 from deploy.batch import launch, worker
 from deploy.batch.tests.fake_bucket import FakeBucket
 from environments.shared.config import load_all_stages
-from environments.shared.species_names import species_ids
+from environments.shared.species_names import curriculum_species_ids
 from environments.shared.stage_manifest import load_stage_manifest
 from notebook_support.sb3 import cli
 from notebook_support.sb3.curriculum import Curriculum
 from notebook_support.sb3.session import TrainingSession
 
 
-@pytest.mark.parametrize("species", species_ids())
+@pytest.mark.parametrize("species", curriculum_species_ids())
 @pytest.mark.parametrize("behavior", ["hold", "recover", "locomote", "follow_direction"])
 @pytest.mark.parametrize("seed", [42, 60, 80])
 @pytest.mark.parametrize("resume", [False, True])

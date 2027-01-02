@@ -49,7 +49,7 @@ from environments.shared import config
 from environments.shared.config import load_stage_config
 from environments.shared.model_id import ModelId
 from environments.shared.paths import REPOSITORY_ROOT
-from environments.shared.species_names import model_ids
+from environments.shared.species_names import curriculum_model_ids
 from environments.shared.stage_manifest import load_stage_manifest
 from environments.shared.tests import none_stage_rollout_golden as golden
 
@@ -222,7 +222,7 @@ def test_the_golden_covers_every_command_free_stage():
     table, covered exactly once by the current fixtures."""
     declared = {
         (model_id, entry.id)
-        for model_id in model_ids()
+        for model_id in curriculum_model_ids()
         for entry in load_stage_manifest(model_id).stages
         if entry.id in {"hold", "recover"}
     }

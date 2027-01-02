@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from environments.shared.model_id import ModelId
-from environments.shared.species_names import model_ids
+from environments.shared.species_names import curriculum_model_ids
 from environments.shared.stage_manifest import load_stage_manifest
 from environments.shared.swimmer_config import BEHAVIORS, SPECIES
 
@@ -17,7 +17,7 @@ pytest.register_assert_rewrite(
     *(f"{__package__}.measurement_{name}" for name in ("hold", "command", "recovery", "swim"))
 )
 
-LAND = [(model, entry.id) for model in model_ids() for entry in load_stage_manifest(model).stages]
+LAND = [(model, entry.id) for model in curriculum_model_ids() for entry in load_stage_manifest(model).stages]
 SWIM = [(ModelId(species, "anatomical"), stage) for species in SPECIES for stage in BEHAVIORS]
 
 

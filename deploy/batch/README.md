@@ -74,9 +74,9 @@ of the secret.
    Move to production and reauthorize before unattended use.
 2. In private My Drive, create a recovery folder outside the logs tree.
    Check that `mesozoic-labs/logs/<species>/anatomical/` contains folders
-   named `ppo_quick_test` and `ppo` for land species. For each swimmer create
-   `mesozoic-labs/logs/marine/<species>/` with one folder per behavior
-   (`hold`, `locomote`, `follow_direction`, `recover`). Create only missing folders.
+   named `ppo_quick_test` and `ppo` for land species or `ppo_screen` for swimmers.
+   Create only missing folders. If you previously authorized separate folders
+   per swimming behavior, select the new folder when reauthorizing.
 3. On the computer with your browser, use Python 3.12 from the repository root.
 
 ```sh
@@ -307,7 +307,7 @@ two free slots. It neither reserves live capacity nor submits work.
 
 ## Run a glider
 
-Preview [aerial PPO](../../examples/quetzalcoatlus_northropi/README.md#train-the-aerial-behaviors)
+Preview [aerial PPO](../../environments/quetzalcoatlus_northropi/README.md#train-the-aerial-behaviors)
 with `PROJECT_ID`, `IMAGE_DIGEST` and `GCS_BUCKET` set. Use a training image that includes
 [the aerial worker](aerial.py). Preview uses no cloud client. Adding `--submit` starts a billed job.
 
@@ -321,7 +321,7 @@ Use `--trunk-from` with a trusted, published run ID to warm-start from the behav
 before it. The worker checks the publication and checkpoint files before loading them.
 
 The worker writes to
-`gs://<bucket>/mesozoic-labs/logs/aerial/quetzalcoatlus_northropi/<behavior>/<run_id>/`.
+`gs://<bucket>/mesozoic-labs/logs/quetzalcoatlus_northropi/anatomical/ppo_screen/<run_id>/`.
 It uploads the policy, observation statistics, training manifest, evaluation and `batch.json`
 before publishing `reports/summary.json`. The summary lists each file's size and SHA-256.
 A verified experimental result has status `screen_only`. Aerial jobs save final results only,
@@ -330,7 +330,7 @@ outside this route.
 
 ## Run a swimmer
 
-Both swimmers use the [same session as the notebook and CLI](../../examples/shared/SWIMMING.md).
+Both swimmers use the [same session as the notebook and CLI](../../environments/shared/motion/SWIMMING.md).
 Preview a short Hold run for each species. Add `--submit` to launch.
 
 ```sh
@@ -347,16 +347,16 @@ one PPO update. The staged `--quick-test` and `--trunk-from` controls are
 for land species.
 
 To reuse a trusted Batch policy from the same species and storage backend,
-give its path relative to `logs/marine/<species>/`. Zero steps evaluate
+give its path relative to `logs/<species>/anatomical/ppo_screen/`. Zero steps evaluate
 the policy alone. A positive budget adds training steps. Hold can also
 initialize another behavior. The same task and plant checks run on the VM.
 Use `--allow-plant-change` only for a deliberate comparison.
 
 ```sh
 python -m deploy.batch.launch keuppia_levante --total-timesteps 0 \
-  --checkpoint-path "hold/$RUN_ID/hold.zip"
+  --checkpoint-path "$RUN_ID/hold.zip"
 python -m deploy.batch.launch keuppia_levante --behavior recover \
-  --checkpoint-path "hold/$RUN_ID/checkpoints/hold-20480.zip"
+  --checkpoint-path "$RUN_ID/checkpoints/hold-20480.zip"
 ```
 
 Batch protects each completed screen together with its policy and raw
@@ -370,12 +370,14 @@ settings, parent policy hash and each continuation. A sealed retry only
 finishes publication. `--checkpoint-every 0` disables intermediate saves
 and screens.
 
-Results go to `mesozoic-labs/logs/marine/<species>/<behavior>/<run_id>/`.
+Results go to `mesozoic-labs/logs/<species>/anatomical/ppo_screen/<run_id>/`.
+The run metadata records the behavior. Earlier runs stay in their original folders.
+To use a previous policy with Batch, copy its full run to the new tree under a unique ID.
 Read `reports/summary.md` for the leading policy and `screen.json` for
 the final policy. Hold ranks 10-second trials and checks the selected policy
 for 20 seconds in `reports/hold_gate_probe_endurance.txt`.
 GCS publishes `reports/summary.json` last. A successful
-job means the experiment and publication finished. Swimmer screens do
+job means the run and publication finished. Swimmer screens do
 not certify land stages or enter certification counts.
 
 At the default interval of 16,384 steps, full Hold produces 671 intermediate

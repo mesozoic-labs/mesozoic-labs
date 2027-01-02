@@ -37,9 +37,9 @@ from environments.shared.curriculum.command_tracking_gate import CRUISE_FAMILY, 
 from environments.shared.direction_commands import wrap_angle
 from environments.shared.model_id import ModelId
 from environments.shared.paths import REPOSITORY_ROOT
-from environments.shared.species_names import model_ids
+from environments.shared.species_names import curriculum_model_ids
 
-MODEL_IDS = model_ids(backend="stable-baselines3")
+MODEL_IDS = curriculum_model_ids()
 #: The reset seeds every model is drawn on: the publication seed family's first 400.
 SEEDS = range(3042, 3042 + 400)
 #: The locomote stage's declared distribution, the same on every model (decision D-D62).

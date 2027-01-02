@@ -1,41 +1,80 @@
-# Train and inspect a behavior in Colab
+# Train and inspect a behavior
 
-This guide covers registered land and swimming tasks. For experimental glides, use the
-[aerial notebook](../notebooks/aerial_training.ipynb) and its
-[training guide](../examples/quetzalcoatlus_northropi/README.md#train-the-aerial-behaviors).
+All 13 [models](SPECIES_CATALOG.md) support PPO in
+[Colab](#train-in-colab), [GitHub Actions](#train-with-github-actions) and
+[the terminal](#run-the-same-session-from-a-terminal). Each species has an
+`anatomical` model. The `robot` embodiment is available for
+`compsognathus_longipes` and `triceratops_horridus`.
 
-For an interactive terminal, see the [Google Colab CLI launcher](../deploy/colab/README.md).
-It runs this notebook at a pinned commit, queues species and seeds, and
-supports Drive-backed progress checks and explicit PPO continuation.
+| Model | Behavior for a first run | Default steps | Short check |
+| --- | --- | ---: | --- |
+| Nine models in the land curriculum | `hold` | 11,000,000 | 65,536 steps |
+| [Stegosaurus](../environments/stegosaurus_stenops/README.md) | `locomote` | 3,360 | 168 steps |
+| [Nanaimoteuthis and Keuppia](../environments/shared/motion/SWIMMING.md) | `hold` | 11,000,000 | 5,120 steps |
+| [Quetzalcoatlus](../environments/quetzalcoatlus_northropi/README.md) | `glide` | 32,000 | 800 steps |
+
+For Stegosaurus and Quetzalcoatlus, choose `preflight` or `train`. Use a positive
+multiple of 168 steps for the walk or 800 steps for the glide. The two swimmers
+also support `recover`, `locomote` and `follow_direction`. These four species
+use PPO screens with task-specific evaluations.
+
+For Quetzalcoatlus, `glide` keeps the original pilot. Choose `hold`, `recover`, `locomote` or
+`follow_direction` for a [commanded glide](../environments/quetzalcoatlus_northropi/README.md#train-the-aerial-behaviors)
+with an 800-decision default. These tasks are available in the SB3 notebook and **Train a model**.
+The [aerial notebook](../notebooks/aerial_training.ipynb) plots the policy against fixed wing
+controls and [Train aerial PPO](../.github/workflows/train-aerial.yml) can run the sequence
+through your target task. The [Colab CLI](../deploy/colab/README.md#train-a-glider) also
+accepts a named behavior.
+
+The land curriculum covers seven species and two additional robot embodiments.
+All four stages support PPO and SAC. T. rex Recover inherits Hold's SAC settings,
+which have yet to be validated in full training. References to land stages,
+certification and the land curriculum below apply to these nine models.
+
+## Train in Colab
 
 1. Open the [SB3 training notebook in Colab](https://colab.research.google.com/github/mesozoic-labs/mesozoic-labs/blob/main/notebooks/sb3_training.ipynb).
-   In section 2, **Configuration**, choose `SPECIES`, `EMBODIMENT` and `BEHAVIOR`. Start with `hold`.
-2. Check `ALGORITHM`, `SEED` and `USE_GOOGLE_DRIVE`. Leave `MODE` on `train`.
-   A full Hold run with `TOTAL_TIMESTEPS` blank requests **11,000,000 steps**
-   and can take hours. For a short check, set `TOTAL_TIMESTEPS = 5120` for a swimmer
-   or choose `RUN_KIND = "quick_test"` with a blank budget for a land animal.
+   In section 2, **Configuration**, choose `SPECIES`, `EMBODIMENT` and the
+   `BEHAVIOR` from the table.
+2. Check `ALGORITHM`, `SEED` and `USE_GOOGLE_DRIVE`. Choose `MODE = "preflight"`
+   to check settings without training, or `MODE = "train"` to run PPO.
+   Enter a short budget in `TOTAL_TIMESTEPS` or leave it blank for the default.
+   Full Hold runs can take hours.
 3. Select **Runtime → Run all**. Grant Drive access if prompted. Colab sets up
-   the runtime, runs the selected task, displays the report and finishes the session.
-   The same sequence works for every model.
+   the runtime, runs the selected task and displays results.
 
-Every species supports `anatomical`. The `robot` embodiment is available for
-`compsognathus_longipes` and `triceratops_horridus`. Colab lists all choices
-together. The notebook checks the selected combination before training.
+For an interactive terminal, see the [Google Colab CLI launcher](../deploy/colab/README.md).
+It runs the notebook at a pinned commit and supports Drive-backed progress checks.
 
-The nine [land models](SPECIES_CATALOG.md) cover seven species and two additional
-robot embodiments. All four stages support PPO and SAC. T. rex Recover inherits
-Hold's experimental SAC settings, which have yet to be validated in full training.
-The two swimmers use PPO and have separate behavior rules.
+## Train with GitHub Actions
+
+1. Open the repository's **Actions** tab and select
+   [**Train a model**](../.github/workflows/train.yml). Choose **Run workflow**.
+2. Select a branch, species and embodiment. Enter the behavior from the table,
+   or leave it blank to use that model's first behavior. Choose a seed.
+3. Use `preflight` to check the selection, then start a new run in `train` mode.
+   For a quick check, set a short step budget. A blank budget uses the model's
+   default, which may exceed the 320-minute training timeout.
+4. Open the completed run and download `training-<run_id>-<attempt>` under **Artifacts**. It
+   contains `console.log` and the [run directories](DRIVE_LAYOUT.md). Download it
+   within 14 days. In a public repository, anyone signed in to GitHub can
+   download these files.
 
 ## Run the same session from a terminal
 
 From the checkout, install `python -m pip install -c constraints.txt -e ".[train,viz]"`.
-The following command checks the environment, policy archive loading and
-baseline without training.
+Use the same species, embodiment and behavior as in Colab. These commands
+check settings without training.
 
 ```bash
 python -m environments.shared.train --species compsognathus_longipes --embodiment anatomical \
     run --mode preflight --behavior hold
+python -m environments.shared.train --species stegosaurus_stenops --embodiment anatomical \
+    run --mode preflight --behavior locomote
+python -m environments.shared.train --species keuppia_levante --embodiment anatomical \
+    run --mode preflight --behavior hold
+python -m environments.shared.train --species quetzalcoatlus_northropi --embodiment anatomical \
+    run --mode preflight --behavior glide
 ```
 
 Change `--mode preflight` to `--mode train` to train. Use `run --help`
@@ -59,12 +98,12 @@ Leave a flag out to use the same default as the form.
 | Read a saved report | `--mode view --behavior hold --report-dir /absolute/path/to/run` |
 
 Replace the example values with the original settings when reopening a run.
-For a land run, match the run tree, seed, algorithm, behavior and budget.
+For a land curriculum run, match the run tree, seed, algorithm, behavior and budget.
 Use `--trunk-from` for a prerequisite run and `--retrain-from` to retrain
 part of a chain. With a manual land checkpoint, pass both `--checkpoint-path`
 and `--manual-vecnorm-path`. For swimmers, quote the evaluation seeds as
 in `--eval-seeds "9001 8006"`. Use `--no-record-forces` to disable force
-recording. Swimmer training requires the checkout's example files.
+recording.
 
 Each invocation starts a fresh session with local storage. The CLI prints
 media paths. Drive mounting, inline display and runtime disconnect are
@@ -72,8 +111,8 @@ notebook controls. Both interfaces save the evidence before stopping on a
 failed training gate. The CLI then exits with a nonzero status. In `manual`
 mode a failed gate is a recorded probe outcome.
 
-The standalone `train`, `curriculum` and `eval` commands remain available
-for stage-level experiments, custom output paths and TOML overrides.
+The land curriculum also supports `train`, `curriculum` and `eval` for
+individual stages, custom output paths and TOML overrides.
 Use `run` for the notebook's managed layout, publication and report verification.
 
 Use a [certified Hub download](MODEL_HUB.md#select-a-seed-and-train-the-next-behavior)
@@ -126,8 +165,8 @@ fingerprint. Use the original checkout for checkpoints with missing metadata
 or an incompatible [policy interface](PLANT_CONTRACT.md).
 
 For swimmers, use an archive that records the species, behavior and plant
-fingerprint. Run the fin swimmer example with
-`python -m examples.shared.train_marine nanaimoteuthis_haggarti --behavior hold`.
+fingerprint. Train the fin swimmer with
+`python -m environments.shared.motion.train_marine nanaimoteuthis_haggarti --behavior hold`.
 
 The Drive summary exports audited results. Use the audit to locate older
 runs whose results cannot be verified. The replay cell looks in each stage's
@@ -224,23 +263,26 @@ With Drive enabled, runs go under `/content/drive/MyDrive/mesozoic-labs/logs/`.
 Copy the absolute **run directory** from the notebook output. The
 [Drive layout](DRIVE_LAYOUT.md) describes the files and directories.
 
-- For a registered model, look under `<species>/<embodiment>/<algorithm>/<run_id>/`.
-  Open the run's `README.md` for links to `reports/summary.md` and the
+Every trainer defaults to `<species>/<embodiment>/<tree>/<run_id>/`.
+A PPO screen for any species uses `ppo_screen` as its tree.
+
+- For a land curriculum, open the run's `README.md` for links to `reports/summary.md` and the
   `reports/index.json` file inventory. The model's `reports/INDEX.md` links
   to all run pages, including older runs whose pages live under the model.
-- An [experimental swimming run](../examples/shared/SWIMMING.md) goes under
-  `marine/<species>/<behavior>/<timestamp>/`. It includes `reports/summary.md`
+- For Stegosaurus and Quetzalcoatlus, open the run directory under
+  `<species>/anatomical/ppo_screen/` for the saved policy and evaluation.
+- A [swimming run](../environments/shared/motion/SWIMMING.md) includes `reports/summary.md`
   and identifies the run in `screen.json` or `reports/summary.json`.
 
-To read saved results, select the original model and behavior, choose `MODE = "view"`
+For models that support reopening a report, select the original model and behavior, choose `MODE = "view"`
 and paste the absolute path into `REPORT_DIR`. Use the directory **above**
 `reports/`, `stages/` and `publication/`. Select **Run all** to display the saved summary
-and available figures. For registered models, the notebook opens the run's
+and available figures. For the land curriculum, the notebook opens the run's
 `reports/summary.md` when available and falls back to `training_summary.txt`.
 Viewing does not load a policy, train or evaluate it.
 Clear `REPORT_DIR` before switching back to `train`.
 
-For a new registered-model run, inspect a locally trained hold in
+For a new land curriculum run, inspect a locally trained hold in
 `stages/01_hold/`. Its `training/progress.json` shows the latest evaluation.
 `checkpoints/handoff_choice.json` names the selected policy and its matching
 normalization file. `evaluation/gate_verdict.json` records the decision.
@@ -427,7 +469,7 @@ when all three trials on a seed receive a push. Compare `center`,
 
 ### Compare Hold across training seeds
 
-All nine anatomical species make 100 decisions per second. Hold lasts 10 seconds.
+All nine anatomical models with a Hold task make 100 decisions per second. Hold lasts 10 seconds.
 After selection, full land reports and swimmer runs with an eligible checkpoint
 replay that policy and zero action for up to 20 seconds on the same starts.
 This diagnostic leaves selection and certification unchanged. Land trials cover
@@ -450,10 +492,17 @@ simulated time at a higher rate.
 ## Advanced settings
 
 Leave `TOTAL_TIMESTEPS` blank in section 2 to use the default training budget.
-The Hold TOML for every species and embodiment specifies 11,000,000 steps.
-For other behaviors, registered models use each stage's configured
-budget and swimmers use 5,120 steps in Colab. On a registered model,
+Every Hold task specifies 11,000,000 steps. For other behaviors, the land
+curriculum uses each stage's configured budget and swimmers use 5,120 steps in Colab.
+The walk and glide budgets come from
+[`walk.toml`](../configs/stegosaurus_stenops/anatomical/walk.toml) and
+[`glide.toml`](../configs/quetzalcoatlus_northropi/anatomical/glide.toml).
+In the land curriculum,
 `RUN_KIND = "quick_test"` with a blank budget runs 50,000 steps per stage.
+
+For Stegosaurus and Quetzalcoatlus, leave advanced settings at their defaults.
+Their PPO trainers save and evaluate the final policy. The checkpoint intervals,
+evaluation frequency and stage settings below apply to the land curriculum and swimmers.
 
 For a custom budget, enter a positive integer. A quick test has a fixed
 budget and rejects a custom value. The budget applies to each stage
@@ -481,7 +530,7 @@ every 50,000 steps. The managed CLI and Batch accept
 use the stage default. Swimmers evaluate at every save, so an explicit
 evaluation interval must match the save interval.
 
-For registered models, `RUN_KIND` selects the run directory. The default
+For the land curriculum, `RUN_KIND` selects the run directory. The default
 `certify` uses `<algorithm>/`, `screen` uses `<algorithm>_screen/` and
 `quick_test` uses `<algorithm>_quick_test/`. This keeps screens and quick
 tests out of automatic checkpoint and replicate selection for certification.
@@ -502,7 +551,7 @@ takes precedence over its form field. Reset `ADVANCED` to `{}` when switching ta
 ADVANCED = {"run_kind": "quick_test"}
 ```
 
-| Option for a registered model | Default | Use |
+| Option for the land curriculum | Default | Use |
 | --- | --- | --- |
 | `run_id` | `""` | Open a timestamped run or reuse the active run in the same runtime and run tree. Use a new ID for a new attempt. |
 | `run_kind` | `"certify"` | Choose `"certify"`, `"screen"` or `"quick_test"`. |
@@ -521,8 +570,8 @@ a collision.
 
 ### Set a mechanical work penalty
 
-Each species and behavior can opt in independently. The default for
-`mechanical_work_weight` is zero. For a land model, edit the existing
+Each species and behavior in the land curriculum and the swimming tasks can opt in independently. The default for
+`mechanical_work_weight` is zero. For a land curriculum model, edit the existing
 `[env]` table in its stage or behavior recipe. For example, to charge only
 anatomical Triceratops during Locomote, add this line to
 [`locomote.toml`](../configs/triceratops_horridus/anatomical/locomote.toml).
@@ -552,14 +601,14 @@ For a recipe using the [existing Hold penalty](TRAINING_ARTIFACT_PRESENTATION.md
 set `hold_work_weight = 0.0` before switching to the generic term. The
 environment rejects charging both on the same step.
 
-For [swimmer training](../examples/shared/SWIMMING.md), put the weight under
-the species and behavior in `configs/swimmer_training.toml`. Swimmers use
+For [swimmer training](../environments/shared/motion/SWIMMING.md), put the weight under
+the behavior in `configs/<species>/anatomical/swim.toml`. Swimmers use
 their depth tolerance in place of standing height. Their evaluation screens
 retain the original scoring rules.
 
 ### Reuse or retrain a stage
 
-For registered models, the default stage budgets and gates come from the files named in
+For the land curriculum, the default stage budgets and gates come from the files named in
 `configs/<species>/<embodiment>/stages.toml`. The trainer checks archive loading
 and measures the zero-action baseline. This baseline checks only 0° for a hold
 whose certification requires six headings. Review the stage requirements,
@@ -575,7 +624,7 @@ An older single-heading hold needs fresh checkpoint selection and six-heading
 certification with matching normalization statistics. Resuming an interrupted
 budget or backfilling a verdict cannot supply missing trials.
 
-On every land model the order is **Hold → Recover → Locomote → Follow Direction**.
+In the land curriculum the order is **Hold → Recover → Locomote → Follow Direction**.
 Use a fresh session for each behavior. Set `BEHAVIOR` to `"hold"`, `"recover"`,
 `"locomote"`, then `"follow_direction"`. Each stage needs its immediate
 predecessor to pass. Hold teaches stable standing, Recover adds pushes,
@@ -608,7 +657,7 @@ The curriculum processes each stage in order.
 2. **Judge** a finished but unjudged stage in this run before consulting the trunk. A recorded ancestor stays in its original run.
 3. **Train** the requested stage when no usable result exists. A missing prerequisite stops a normal run unless you explicitly retrain it.
 
-For land animals, `recover` trains for three million steps by default.
+In the land curriculum, `recover` trains for three million steps by default.
 Preflight shows the horizontal push magnitude in newtons. Before training,
 the trainer uses a registered posture reference where available. Otherwise
 it measures 20 quiet episodes with the certified Hold checkpoint and saves
@@ -620,7 +669,7 @@ selected Hold policy. To pass an episode, the policy
 must regain and maintain stable posture after each judged push and finish
 the episode. The gate compares its success rate with both controls.
 
-The five newly enabled land species share experimental settings in
+The five newly enabled land species share settings in
 `configs/recover_defaults.toml`. Each model inherits its own Hold settings
 and specifies its push strength. Check the controls before treating these
 settings as comparable challenges across species. On [Velociraptor physics r7](KNOWN_ISSUES.md),
@@ -629,7 +678,7 @@ the required margin. Inspect the frozen control scores against the measured
 Hold limits before committing to a full training budget. A failed Recover
 blocks both Locomote and Follow Direction.
 
-For registered models, `locomote` follows a heading and speed command. It mixes
+For the land curriculum, `locomote` follows a heading and speed command. It mixes
 forward cruises at 0.5–1 times the model's cruise speed with about 15% stationary
 episodes. The initial heading is within 15° of the spawn heading. Cruise commands
 ramp from a quarter of their range over two million steps. The
@@ -646,7 +695,7 @@ Its thresholds are provisional.
 ### Resume an interrupted PPO stage
 
 If you interrupt training, the notebook leaves the last periodic checkpoint
-in place and skips the final save. For a registered model, the default interval
+in place and skips the final save. For a land curriculum model, the default interval
 is 100,000 steps on a full run or 10,000 on a quick test. Work after
 the most recent intact checkpoint has to be
 repeated. If none exists, start a new run.
@@ -766,9 +815,9 @@ replaces a pair only when it improves that pair's score. The handoff still
 compares those two candidates with the new final policy. See
 [resume evidence](TRAINING_ARTIFACT_PRESENTATION.md#resume-evidence).
 
-### Set the budget for an experimental PPO run
+### Set the budget for a swimming run
 
-The two swimmers produce experimental reports outside the certified curriculum.
+Both swimmers train with PPO. The reports score swimming performance separately from land certification.
 One step is a 10 ms control decision. PPO updates every 5,120 steps, preserving
 51.2 simulated seconds per rollout.
 For a single update, set `TOTAL_TIMESTEPS = 5120` in section 2. A full Hold run
@@ -789,7 +838,7 @@ preserves the source checkpoint. Reports count the earlier steps in
 For `recover`, the swimmer must regain station after a vertical push. Start
 from scratch or set `CHECKPOINT_PATH` to a trusted Hold policy from the
 same species and choose a positive training budget. The default is one
-5,120-step PPO update. See the [swimming task limits](../examples/shared/SWIMMING.md).
+5,120-step PPO update. See the [swimming task limits](../environments/shared/motion/SWIMMING.md).
 
 For 3D swimming, choose `follow_direction`. The target has both bearing and
 elevation. Each 40-second episode requests one direction at half to full
@@ -815,7 +864,7 @@ Preflight and the trainer refuse a swimmer checkpoint trained on a different
 plant and name the changed arrays or code. Add `"allow_plant_change": True` to
 `ADVANCED` only to accept that change deliberately. A missing or malformed
 fingerprint always blocks loading. See
-[the plant fingerprint](../examples/shared/SWIMMING.md#run-a-screen).
+[the plant fingerprint](../environments/shared/motion/SWIMMING.md#run-a-screen).
 
 ```python
 ADVANCED = {"checkpoint_path": "/absolute/path/to/policy.zip", "total_timesteps": 0}

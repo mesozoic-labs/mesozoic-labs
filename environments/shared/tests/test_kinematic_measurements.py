@@ -18,7 +18,7 @@ from environments.shared.reporting import save_evaluation_episodes, save_result_
 from environments.shared.result_bundle import ResultBundleError, audit_result_bundle
 from environments.shared.result_bundle.evidence import _course_eligibility, _evaluation_evidence_aggregates
 from environments.shared.scripts.compare_run_diagnostics import Run, compare
-from environments.shared.species_names import model_ids
+from environments.shared.species_names import curriculum_model_ids
 from environments.shared.species_registry import get_species_config
 
 from .result_bundle_helpers import _complete_bundle_inputs, _legacy_stage_dirname, _plant_identity
@@ -26,7 +26,7 @@ from .result_bundle_helpers import _complete_bundle_inputs, _legacy_stage_dirnam
 ALLOSAURUS = ModelId("allosaurus_fragilis", "anatomical")
 
 
-@pytest.mark.parametrize("model_id", model_ids())
+@pytest.mark.parametrize("model_id", curriculum_model_ids())
 @pytest.mark.parametrize("stage", ["hold", "recover", "locomote", "follow_direction"])
 def test_action_differences_and_positions_share_the_control_clock(model_id, stage):
     spec = get_species_config(model_id)

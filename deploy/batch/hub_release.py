@@ -10,7 +10,7 @@ from tempfile import TemporaryDirectory
 from environments.shared import hub
 from environments.shared.model_id import ModelId
 from environments.shared.result_bundle import load_provenance
-from environments.shared.species_names import species_ids
+from environments.shared.species_names import curriculum_species_ids
 from environments.shared.stage_manifest import load_stage_manifest
 
 from .hub import stage_runs
@@ -50,7 +50,7 @@ def main() -> None:
     approval = os.environ.get("APPROVAL", "").strip()
     if any(not re.fullmatch(r"[0-9a-f]{40}", os.environ.get(k, "")) for k in ("GITHUB_SHA", "PUBLISHER_SHA")):
         raise ValueError("Expected full caller and publisher commit SHAs")
-    if species not in species_ids():
+    if species not in curriculum_species_ids():
         raise ValueError("Expected an anatomical land species")
     model = ModelId(species, "anatomical")
     if behavior not in {entry.id for entry in load_stage_manifest(model).stages if entry.deliverable}:

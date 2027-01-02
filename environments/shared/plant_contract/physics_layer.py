@@ -66,7 +66,7 @@ def compiled_physics_payload(model: mujoco.MjModel) -> dict[str, Any]:
     """The physics layer of any compiled model, with or without a reviewed plant revision.
 
     The marine checkpoints, which have no revision, fingerprint their plant from it
-    (``examples/shared/marine_plant.py``).
+    (``environments/shared/motion/marine_plant.py``).
     """
     _reject_unclassified_features(model)
     dynamics_geom_ids = _physics_geom_ids(model)
