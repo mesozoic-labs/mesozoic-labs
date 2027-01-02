@@ -124,10 +124,11 @@ def evaluate(model_id: ModelId, directory: Path) -> dict:
 
         return evaluate_run(directory)
 
-    from stable_baselines3 import PPO
     from stable_baselines3.common.vec_env import DummyVecEnv, VecNormalize
 
-    policy = PPO.load(directory / "policy.zip", device="cpu")
+    from environments.shared.policy_loading import load_sb3_model
+
+    policy = load_sb3_model(directory / "policy.zip", algorithm="ppo", device="cpu")
     with env_class(model_id)() as env:
         normalizer = VecNormalize.load(str(directory / "observation.pkl"), DummyVecEnv([lambda: env]))
         normalizer.training = False

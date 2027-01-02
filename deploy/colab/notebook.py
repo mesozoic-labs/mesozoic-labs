@@ -402,7 +402,12 @@ def _execute(cells, identity, attempt, checkpoint_step):
                     )
                     == "curriculum"
                 )
-                if marine:
+                certifying = marine and scope["RUN_KIND"] == "certify"
+                if certifying:
+                    if attempt > 1:
+                        raise ValueError("Only swimmer screens support checkpoint continuation")
+                    scope["RUN_ID"] = run_id
+                elif marine:
                     tree = root / "logs" / marine_training.run_tree(identity["species"], identity["behavior"])
                     if attempt > 1:
                         continue_swimmer(tree)
@@ -415,10 +420,10 @@ def _execute(cells, identity, attempt, checkpoint_step):
             cell = compile(code, f"sb3_training.ipynb#{tag}", "exec")
             if tag == "storage":
                 mounted(mount)
-                if marine:
-                    scope["session"].swimmer_output = tree / datetime.now().strftime("%Y%m%d_%H%M%S_%f")
-                elif staged:
+                if staged or certifying:
                     review_checkpoint = check_run()
+                elif marine:
+                    scope["session"].swimmer_output = tree / datetime.now().strftime("%Y%m%d_%H%M%S_%f")
                 elif pilot:
                     from environments.shared.run_tree import ppo_screen_tree
 
@@ -454,6 +459,10 @@ def _execute(cells, identity, attempt, checkpoint_step):
                 display_progress = scope["on_progress"]
                 scope["on_progress"] = observe
             if tag == "verify":
+                if certifying:
+                    metrics = scope["STAGE_METRICS"][identity["behavior"]]
+                    progress["certification_status"] = metrics["certification_status"]
+                    progress["replicated"] = metrics["replicated"]
                 if pilot:
                     mounted(mount)
                     saved = json.loads((pilot_dir / "run.json").read_text())

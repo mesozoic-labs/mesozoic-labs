@@ -4,18 +4,62 @@
 [*Keuppia levante*](../../keuppia_levante/OPEN_WATER.md) both swim in still seawater.
 Each has a free mantle, flexible appendages, a small net weight and a model of the
 water accelerated with the body. Forces act on the animal through its own actuators.
-These screens measure performance in open water. A pass does not confer curriculum certification.
 
-To use the same settings in the cloud, see
-[GitHub Actions](../../../docs/SB3_TRAINING.md#train-with-github-actions)
-or [Google Cloud Batch](../../../deploy/batch/README.md#run-a-swimmer).
+## Certify a swimmer
+
+In section 2 of the [Colab notebook](../../../notebooks/sb3_training.ipynb), choose
+`nanaimoteuthis_haggarti` or `keuppia_levante`, `anatomical` and PPO. Keep Drive enabled,
+`RUN_KIND = "certify"` and `TRUNK_FROM = "auto"`. Start with `BEHAVIOR = "hold"`.
+Run `MODE = "preflight"` to check the settings, then `MODE = "train"` to train one stage.
+A blank Hold budget requests 11,000,000 steps. Each later task defaults to 5,120 steps.
+
+| Behavior | What the selected policy must do |
+| --- | --- |
+| `hold` | Stay within depth, tilt and drift limits for 10 seconds. |
+| `recover` | After a vertical push at 2–3 seconds, regain station by 10 seconds and hold through 40 seconds. |
+| `locomote` | Hold station for 40 seconds or track a level cruise turning either way from 10 to 40 seconds. |
+| `follow_direction` | Track left and right climbs and dives from 10 to 40 seconds. |
+
+`EVAL_SEEDS` rank the checkpoints. The [gate](swim_gate.py) then tests the selected policy
+on eight held-out starts. It must pass **every start at both 2 ms and 1 ms** without physics
+faults. Keep the held-out seeds out of both training and selection. Neutral controls and
+the 20-second Hold endurance check are diagnostics.
+
+Check `passed` in `certification.json` or read `reports/summary.md` in the
+[run directory](../../../docs/DRIVE_LAYOUT.md#swimming-runs). One verified pass unlocks
+the next row. To replicate it, pass with two distinct training seeds using the same
+animal, body, behavior, parent checkpoint, selection seeds and training recipe.
+
+Hold starts from scratch. Each later stage needs a verified pass for the preceding
+task under the same model's `ppo/` directory. Keep those runs intact. To choose a
+specific parent, set `TRUNK_FROM` to its run ID. Leave `CHECKPOINT_PATH` blank and
+plant overrides off. Start each attempt with a fresh run ID.
+
+From the checkout with the `train` extra installed, train Hold and then, after a pass,
+Recover with these commands.
+
+```bash
+python -m environments.shared.train --species keuppia_levante --embodiment anatomical run \
+    --mode train --behavior hold --run-kind certify
+python -m environments.shared.train --species keuppia_levante --embodiment anatomical run \
+    --mode train --behavior recover --run-kind certify --trunk-from auto
+```
+
+The [Colab CLI](../../../deploy/colab/README.md#train-a-swimmer) can reuse runs on Drive.
+In [GitHub Actions](../../../docs/SB3_TRAINING.md#train-with-github-actions), set
+`parent_run` to the prior successful workflow's numeric ID for every stage after Hold.
 
 ## Run a screen
 
+Screen any behavior independently. Screens do not unlock later tasks. The direct
+`train_marine` command and [Google Cloud Batch](../../../deploy/batch/README.md#run-a-swimmer)
+always run screens.
+
 1. In section 2 of the [SB3 notebook](../../../notebooks/sb3_training.ipynb),
    choose `nanaimoteuthis_haggarti` or `keuppia_levante` for `SPECIES` and `anatomical`
-   for `EMBODIMENT`. Set `BEHAVIOR` to `hold`, `locomote`, `follow_direction` or `recover`.
-2. Check `SEED` and `USE_GOOGLE_DRIVE`. Keep `MODE = "train"` and `ALGORITHM = "ppo"`.
+   for `EMBODIMENT`. Set `BEHAVIOR` to `hold`, `recover`, `locomote` or `follow_direction`.
+2. Check `SEED` and `USE_GOOGLE_DRIVE`. Set `RUN_KIND = "screen"`, `MODE = "train"`
+   and `ALGORITHM = "ppo"`. Leave `RUN_ID` blank and `TRUNK_FROM = "auto"`.
    Set `TOTAL_TIMESTEPS = 5120` for one PPO update. Leaving it blank requests
    **11,000,000 steps** for Hold, which can take hours, or 5,120 steps for the
    other behaviors. Each [training step](../../../docs/SB3_TRAINING.md#advanced-settings) is one
@@ -39,7 +83,7 @@ ascending and a left turn while descending.
 python -m pip install -c constraints.txt -e ".[train]"
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
 python -m environments.shared.train --species keuppia_levante --embodiment anatomical run \
-    --behavior follow_direction --total-timesteps 5120 --seed 42 \
+    --run-kind screen --behavior follow_direction --total-timesteps 5120 --seed 42 \
     --eval-seeds "9001 8006" --eval-workers 2 --record-forces
 ```
 
@@ -71,7 +115,7 @@ and descent on each turn direction, use `--eval-seeds "9001 8006 1 2"` with
 seed 2 a left climb.
 
 To evaluate a trusted checkpoint on the same behavior without training, use
-`--checkpoint-path /path/to/model.zip --total-timesteps 0` with `run` or
+`--run-kind screen --checkpoint-path /path/to/model.zip --total-timesteps 0` with `run` or
 `--checkpoint /path/to/model.zip --timesteps 0` with the direct trainer.
 For additional training, supply a positive number of new decisions. The
 trainer and notebook preflight require the archive’s
@@ -91,7 +135,7 @@ at 12% of the maximum reward per decision. A positive weight is recorded in
 `settings.json` and the checkpoint. Continuing the same behavior requires the
 same weight. Earlier checkpoints use zero. Screening and ranking stay unchanged.
 
-A Hold checkpoint can initialize another behavior of the same animal. Hold never
+In a screen, a Hold checkpoint can initialize another behavior of the same animal. Hold never
 varied its three command inputs, so for `locomote` and `follow_direction` the
 warm start zeroes the weights and optimizer moments that read them. The new
 policy starts with Hold's actions under every command. Older
@@ -114,7 +158,7 @@ code outside the compiled model: the added-mass solver, the map from an action
 to the controls and that map's constants. The code is compared token by token,
 so a change to comments, docstrings or formatting does not count. Continuing,
 warm-starting or screening a checkpoint whose fingerprint differs stops with
-the names of the changed arrays or code. Pass `--allow-plant-change`, or set
+the names of the changed arrays or code. For a screen only, pass `--allow-plant-change`, or set
 `ADVANCED = {"allow_plant_change": True}` in the notebook, to accept the change.
 The override still requires a valid source fingerprint. It does not help with
 *Nanaimoteuthis* checkpoints from before 2026-12-23, because 96 of their 124
@@ -154,16 +198,20 @@ or dive. These are provisional engineering targets.
 
 *Nanaimoteuthis* got a [new body](../../../docs/reviews/NANAIMOTEUTHIS_PROPORTIONS_2026_12.md)
 on 2026-12-23, and its commanded speeds rose with it from 0.135–0.27 m/s. The upper
-limit is 93% of its speed at full fin amplitude, as before. No policy has trained on
-this body yet, and no controller has held 0.32 m/s on most starts.
+limit is 93% of its speed at full fin amplitude, as before.
 
 *Keuppia* got a [new body](../../../docs/reviews/KEUPPIA_PROPORTIONS_2026_12.md) on
 2026-12-26 and kept its commanded speeds. At 0.054 m/s the drag on its resting shape
 equals the whole forward jet (0.050 m/s before), and the fastest command is 74% of that
-speed (80% before). No policy has trained on this body yet.
+speed (80% before).
 
 - **`hold`** keeps station with no requested heading for 10 s. Any excursion
   outside the station limits fails the trial, even if the swimmer later returns.
+- **`recover`** keeps station for 40 s with a vertical push on the mantle
+  from 2 to 3 s. The seeded upward or downward force equals body mass times
+  0.18 m/s² for the fin swimmer or 0.018 m/s² for *Keuppia*. The station limits
+  apply through 2 s and again from 10 s to the end. The intervening grace period
+  allows the animal to return under its own power.
 - **`locomote`** swims for 40 s. The bearing starts within ±0.10 rad of the
   initial heading. About 15% of starts request zero speed instead. Those must
   meet the station limits for the full 40 s. Use seed 4 to include a hover.
@@ -174,11 +222,6 @@ speed (80% before). No policy has trained on this body yet.
   speed is `v cos(a)` and the target vertical speed is `v sin(a)`. The depth
   limit applies to the difference from the requested height change
   `t × v sin(a)` at time `t`.
-- **`recover`** keeps station for 40 s with a vertical push on the mantle
-  from 2 to 3 s. The seeded upward or downward force equals body mass times
-  0.18 m/s² for the fin swimmer or 0.018 m/s² for *Keuppia*. The station limits
-  apply through 2 s and again from 10 s to the end. The intervening grace period
-  allows the animal to return under its own power.
 
 The Recover report distinguishes staying in bounds throughout the push and grace
 period (`held`) from leaving and returning by 10 s (`returned`). It also records

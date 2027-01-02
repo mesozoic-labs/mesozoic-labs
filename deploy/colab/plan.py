@@ -12,7 +12,6 @@ from environments.shared.motion import ppo
 from environments.shared.run_tree import RUN_KINDS, SCREEN
 from environments.shared.species_names import model_ids, require_model_id
 from environments.shared.stage_manifest import load_stage_manifest
-from notebook_support.sb3 import marine_training
 from notebook_support.sb3.session import TrainingConfig, TrainingSession
 
 from .notebook import build_script
@@ -73,6 +72,8 @@ class Job:
             species = settings["SPECIES"]
             behavior = settings["BEHAVIOR"]
             if species in swimmer_config.SPECIES:
+                if settings["RUN_KIND"] != SCREEN:
+                    raise ValueError("Resume requires an independent swimmer screen. Start a fresh certification run.")
                 if stage or not re.fullmatch(rf"checkpoints/{re.escape(behavior)}-[1-9][0-9]*\.zip", checkpoint):
                     raise ValueError("Supply the swimmer's latest relative --checkpoint and omit --stage")
                 settings["CHECKPOINT_PATH"] = checkpoint
@@ -129,8 +130,6 @@ class Campaign:
             identifier(value)
         if self.behavior is not None:
             identifier(self.behavior)
-        if self.trunk_from:
-            identifier(self.trunk_from)
         if type(self.n_envs) is not int or self.n_envs < 1:
             raise ValueError("n_envs must be a positive integer")
         if self.total_timesteps is not None and (
@@ -166,16 +165,19 @@ class Campaign:
             form.setdefault("total_timesteps", recipe.timesteps)
             if self.trunk_from == "auto":
                 form["trunk_from"] = ""
+        elif species in swimmer_config.SPECIES and self.run_kind == "certify":
+            run_id = self._run_id(species, form["behavior"], seed)
         config = TrainingConfig(**form, run_id=run_id)
         config.check_intervals()
-        if recipe:
+        if recipe or species in swimmer_config.SPECIES:
             with redirect_stdout(io.StringIO()):
-                TrainingSession(ROOT, display_inline=False).configure(config)
-            form["run_kind"] = SCREEN
-        elif species in swimmer_config.SPECIES:
-            marine_training.validate(config)
-            form["run_kind"] = SCREEN
+                session = TrainingSession(ROOT, display_inline=False)
+                session.configure(config)
+            assert session.config is not None
+            form["run_kind"] = session.config.run_kind
         else:
+            if self.trunk_from:
+                identifier(self.trunk_from)
             manifest = load_stage_manifest(model)
             target = manifest.resolve_behavior(form["behavior"])
             form["behavior"] = target.id

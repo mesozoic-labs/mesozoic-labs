@@ -12,6 +12,7 @@ import numpy as np
 
 from environments.quetzalcoatlus_northropi.anatomical import glide
 from environments.quetzalcoatlus_northropi.anatomical.env import DECISION_S, MAX_BANK_DEG, GlidePlant
+from environments.shared.behaviors import predecessor
 
 from .aerial_config import BEHAVIORS, SPECIES
 
@@ -73,8 +74,7 @@ class Task:
 
     @property
     def parent(self) -> str | None:
-        index = BEHAVIORS.index(self.behavior)
-        return BEHAVIORS[index - 1] if index else None
+        return predecessor(self.behavior)
 
     @property
     def glider(self) -> Glider:

@@ -25,7 +25,7 @@ from notebook_support.sb3 import experiment, session
 NOTEBOOK = (Path(__file__).resolve().parents[3] / "notebooks/sb3_training.ipynb").read_text()
 REVISION = "d" * 40
 LAND = {"SPECIES": "velociraptor_mongoliensis", "SEED": 43}
-MARINE = {"SPECIES": "keuppia_levante", "SEED": 43, "TOTAL_TIMESTEPS": "100000"}
+MARINE = {"SPECIES": "keuppia_levante", "RUN_KIND": "screen", "SEED": 43, "TOTAL_TIMESTEPS": "100000"}
 
 
 def test_resume_reads_immutable_notebook_on_a_newer_host(tmp_path, monkeypatch):
@@ -369,7 +369,7 @@ def test_only_pin_land_continuations():
         land.script(NOTEBOOK, checkpoint_step=1)
     with pytest.raises(ValueError, match="budget"):
         land.script(NOTEBOOK, 2, checkpoint_step=50000)
-    swimmer = Campaign([MARINE["SPECIES"]], [43]).jobs(REVISION)[0]
+    swimmer = Campaign([MARINE["SPECIES"]], [43], run_kind="screen").jobs(REVISION)[0]
     with pytest.raises(ValueError, match="land resume"):
         swimmer.script(NOTEBOOK, 2, checkpoint="checkpoints/hold-1.zip", checkpoint_step=1)
 
@@ -415,3 +415,25 @@ def test_swimmer_continues_in_new_directory_with_remaining_budget(vm):
     assert vm.trainer.config.checkpoint_path == str(previous / relative)
     assert vm.trainer.config.total_timesteps == 100000 - 16384
     assert json.loads((vm.receipts / "2.json").read_text())["event"] == "verified"
+
+
+def test_named_swimmer_certification_keeps_the_gate_result_in_the_receipt(vm):
+    job = Campaign([MARINE["SPECIES"]], [43]).jobs(REVISION)[0]
+    assert job.settings["RUN_KIND"] == "certify"
+    assert job.settings["TRUNK_FROM"] == "auto"
+    vm.trainer.run_stage.side_effect = None
+    vm.trainer.run_stage.return_value = dict(
+        decision="train",
+        checkpoint=None,
+        normalization=None,
+        metrics={"certification_status": "failed", "replicated": False},
+    )
+    vm.run(job.settings)
+    assert vm.trainer.config.run_id == "run"
+    assert vm.trainer.config.run_kind == "certify"
+    receipt = json.loads((vm.receipts / "1.json").read_text())
+    assert receipt["path"].endswith("/keuppia_levante/anatomical/ppo/run")
+    assert receipt["event"] == "verified" and receipt["certification_status"] == "failed"
+    assert receipt["replicated"] is False
+    with pytest.raises(ValueError, match="screen"):
+        job.script(NOTEBOOK, 2, checkpoint="checkpoints/hold-1.zip")

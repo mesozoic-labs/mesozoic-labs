@@ -185,7 +185,7 @@ def test_checkpoint_settings_read_numbers_without_loading_the_policy(tmp_path, m
         archive.writestr("data", json.dumps({**numeric, "learning_rate": {":serialized:": "not executable"}}))
     before = path.read_bytes()
     session, stage = _policy_session(
-        tmp_path, monkeypatch, mode="resume", total_timesteps=129, checkpoint_path="policy"
+        tmp_path, monkeypatch, run_kind="screen", mode="resume", total_timesteps=129, checkpoint_path="policy"
     )
     settings = stage_settings(session, stage)
     assert settings["hyperparameters"] == numeric

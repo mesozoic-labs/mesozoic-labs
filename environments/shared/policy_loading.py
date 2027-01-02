@@ -892,11 +892,12 @@ def _command_input_widths(model: Any, algorithm: str, observation_dim: int) -> d
     return widths
 
 
-def neutralize_command_columns(model: Any, *, observation_dim: int) -> list[str]:
+def neutralize_command_columns(model: Any, *, observation_dim: int, command_index: int | None = None) -> list[str]:
     """Zero a loaded policy's command columns and their optimizer moments, in place; return the zeroed names.
 
-    Zero every input layer's command slice and the corresponding optimizer
-    moments. Preserve the scalar optimizer step. SAC critics read the
+    Zero every input layer's command slice (or just its zero-based
+    ``command_index``) and the corresponding optimizer moments. Preserve
+    the scalar optimizer step. SAC critics read the
     observation followed by the action, so the command slice ends before
     the action columns.
 
@@ -908,15 +909,20 @@ def neutralize_command_columns(model: Any, *, observation_dim: int) -> list[str]
     PPO or SAC policy without hidden layers, or a renamed layer) raises
     ``AttributeError`` from ``get_submodule`` instead, also before any tensor
     changes, as the behavior preparation always did.  Returns the zeroed
-    ``params['policy']`` names.  Prove the result with
+    ``params['policy']`` names.  Prove a full-slice reset with
     :func:`assert_command_blind`, passing this call as its *prepare*.
     """
     import torch
 
-    from environments.shared.command_frame import command_slice
+    from environments.shared.command_frame import COMMAND_WIDTH, command_slice
 
     algorithm = _command_model_algorithm(model)
     columns = command_slice(observation_dim)
+    if command_index is not None:
+        if type(command_index) is not int or not 0 <= command_index < COMMAND_WIDTH:
+            raise ValueError(f"Expected a command index in [0, {COMMAND_WIDTH})")
+        start = columns.start + command_index
+        columns = slice(start, start + 1)
     optimizers = (model.policy.optimizer,) if algorithm == "ppo" else (model.actor.optimizer, model.critic.optimizer)
     layers, moments = [], []
     for name, width in _command_input_widths(model, algorithm, observation_dim).items():

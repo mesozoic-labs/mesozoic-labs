@@ -347,14 +347,21 @@ Paired-fin swimmer. **Specialty:** Independent fin flap and pitch in open water.
 | Compiled dynamic model mass | 3162.2 kg |
 | Model | `environments/nanaimoteuthis_haggarti/anatomical/assets/nanaimoteuthis_haggarti_anatomical.xml` |
 
-| Independent PPO task | Default timesteps |
-|---|---:|
-| `hold` | 11,000,000 |
-| `locomote` | 5,120 |
-| `follow_direction` | 5,120 |
-| `recover` | 5,120 |
+| Current stage | Recipe | Warm-start from | Objective | SB3 configured budget | Stage pass criteria |
+|---|---|---|---|---:|---:|
+| hold — Hold | hold (deliverable) | — | Hold station in open water. | 11,000,000 | Maintain depth, tilt and drift limits for 10 s. All 8 held-out starts must pass at both 2 ms and 1 ms without physics faults. |
+| recover — Recover | recover (deliverable) | hold — Hold | Regain station after an upward or downward push. | 5,120 | After a vertical push at 2–3 s, regain station by 10 s and hold through 40 s. All 8 held-out starts must pass at both 2 ms and 1 ms without physics faults. |
+| locomote — Locomote | locomote (deliverable) | recover — Recover | Swim at the commanded speed or hold position. | 5,120 | Hold station or track a level cruise in either turn direction from 10 s through 40 s. All 8 held-out starts must pass at both 2 ms and 1 ms without physics faults. |
+| follow_direction — Follow Direction | follow (deliverable) | locomote — Locomote | Track a three-dimensional velocity through turns, climbs and dives. | 5,120 | Track left and right climbs and dives from 10 s through 40 s. All 8 held-out starts must pass at both 2 ms and 1 ms without physics faults. |
 
-**Paired swim trials.** Count evaluation starts that pass the selected behavior at both 2 ms and 1 ms integration steps with fin controls.
+**Backend-specific success semantics:**
+- **Stable-Baselines3 — Paired swim trials:** Count evaluation starts that pass the selected behavior at both 2 ms and 1 ms integration steps with fin controls.
+
+**Per-deliverable success semantics:**
+- **hold (hold — Hold) · Stable-Baselines3 — Paired swim trials:** Maintain depth, tilt and drift limits for 10 s. All 8 held-out starts must pass at both 2 ms and 1 ms without physics faults.
+- **recover (recover — Recover) · Stable-Baselines3 — Paired swim trials:** After a vertical push at 2–3 s, regain station by 10 s and hold through 40 s. All 8 held-out starts must pass at both 2 ms and 1 ms without physics faults.
+- **locomote (locomote — Locomote) · Stable-Baselines3 — Paired swim trials:** Hold station or track a level cruise in either turn direction from 10 s through 40 s. All 8 held-out starts must pass at both 2 ms and 1 ms without physics faults.
+- **follow (follow_direction — Follow Direction) · Stable-Baselines3 — Paired swim trials:** Track left and right climbs and dives from 10 s through 40 s. All 8 held-out starts must pass at both 2 ms and 1 ms without physics faults.
 
 [Full documentation →](../environments/nanaimoteuthis_haggarti/README.md)
 
@@ -372,14 +379,21 @@ Jet-propelled swimmer. **Specialty:** Mantle thrust and tendon-driven arm contro
 | Compiled dynamic model mass | 0.186171 kg |
 | Model | `environments/keuppia_levante/anatomical/assets/keuppia_levante_anatomical.xml` |
 
-| Independent PPO task | Default timesteps |
-|---|---:|
-| `hold` | 11,000,000 |
-| `locomote` | 5,120 |
-| `follow_direction` | 5,120 |
-| `recover` | 5,120 |
+| Current stage | Recipe | Warm-start from | Objective | SB3 configured budget | Stage pass criteria |
+|---|---|---|---|---:|---:|
+| hold — Hold | hold (deliverable) | — | Hold station in open water. | 11,000,000 | Maintain depth, tilt and drift limits for 10 s. All 8 held-out starts must pass at both 2 ms and 1 ms without physics faults. |
+| recover — Recover | recover (deliverable) | hold — Hold | Regain station after an upward or downward push. | 5,120 | After a vertical push at 2–3 s, regain station by 10 s and hold through 40 s. All 8 held-out starts must pass at both 2 ms and 1 ms without physics faults. |
+| locomote — Locomote | locomote (deliverable) | recover — Recover | Swim at the commanded speed or hold position. | 5,120 | Hold station or track a level cruise in either turn direction from 10 s through 40 s. All 8 held-out starts must pass at both 2 ms and 1 ms without physics faults. |
+| follow_direction — Follow Direction | follow (deliverable) | locomote — Locomote | Track a three-dimensional velocity through turns, climbs and dives. | 5,120 | Track left and right climbs and dives from 10 s through 40 s. All 8 held-out starts must pass at both 2 ms and 1 ms without physics faults. |
 
-**Paired swim trials.** Count evaluation starts that pass the selected behavior at both 2 ms and 1 ms integration steps with jet and arm controls.
+**Backend-specific success semantics:**
+- **Stable-Baselines3 — Paired swim trials:** Count evaluation starts that pass the selected behavior at both 2 ms and 1 ms integration steps with jet and arm controls.
+
+**Per-deliverable success semantics:**
+- **hold (hold — Hold) · Stable-Baselines3 — Paired swim trials:** Maintain depth, tilt and drift limits for 10 s. All 8 held-out starts must pass at both 2 ms and 1 ms without physics faults.
+- **recover (recover — Recover) · Stable-Baselines3 — Paired swim trials:** After a vertical push at 2–3 s, regain station by 10 s and hold through 40 s. All 8 held-out starts must pass at both 2 ms and 1 ms without physics faults.
+- **locomote (locomote — Locomote) · Stable-Baselines3 — Paired swim trials:** Hold station or track a level cruise in either turn direction from 10 s through 40 s. All 8 held-out starts must pass at both 2 ms and 1 ms without physics faults.
+- **follow (follow_direction — Follow Direction) · Stable-Baselines3 — Paired swim trials:** Track left and right climbs and dives from 10 s through 40 s. All 8 held-out starts must pass at both 2 ms and 1 ms without physics faults.
 
 [Full documentation →](../environments/keuppia_levante/README.md)
 

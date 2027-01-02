@@ -229,7 +229,20 @@ def test_catalog_publishes_layered_plant_contract() -> None:
         plant = entry["model"]["plant_contract"]
         if model_id not in expected:
             assert plant is None
-            assert not entry["stages"] and not entry["deliverable_metrics"]
+            if entry["workflow"] == "swim":
+                from environments.shared.behaviors import STANDARD_BEHAVIORS, predecessor
+                from environments.shared.motion.swim_gate import CRITERIA, GATE_KIND
+
+                assert [item["stage_id"] for item in entry["deliverable_metrics"]] == list(STANDARD_BEHAVIORS)
+                assert [stage["id"] for stage in entry["stages"]] == list(STANDARD_BEHAVIORS)
+                for stage in entry["stages"]:
+                    assert stage["warm_start_from"] == predecessor(stage["id"])
+                    assert stage["pass_criteria"] == CRITERIA[stage["id"]]
+                    assert stage["advancement_gate"]["gate_kind"] == GATE_KIND
+                    assert stage["timesteps"] == entry["screen_budgets"][stage["id"]]
+                    assert stage["certification_seeds"] == 2
+            else:
+                assert not entry["stages"] and not entry["deliverable_metrics"]
             assert entry["screen_budgets"] and all(b > 0 for b in entry["screen_budgets"].values())
             assert entry["success_metrics"] and entry["training_notebooks"] == ["sb3_training"]
             continue
@@ -1997,7 +2010,7 @@ def test_readme_species_summary_rows_keep_anchors_and_resolve() -> None:
         assert f"]({package_readme.as_posix()})" in row
         assert (REPOSITORY_ROOT / package_readme).is_file()
         assert f"](docs/SPECIES_CATALOG.md#{model_id.anchor})" in row
-        if entry["screen_budgets"]:
+        if not entry["stages"]:
             assert f"](https://mesozoiclabs.com/animals/{model_id.species})" in row
         else:
             assert f"](https://mesozoiclabs.com/docs/models/{model_id.species}/{model_id.embodiment})" in row

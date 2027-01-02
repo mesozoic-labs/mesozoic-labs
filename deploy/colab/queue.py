@@ -160,6 +160,8 @@ def observe(store: Store, record: dict, client: Colab, inv: Inventory | None, dr
         "unit",
         "steps_per_second",
         "latest_checkpoint",
+        "certification_status",
+        "replicated",
         "path",
         "error",
     ):

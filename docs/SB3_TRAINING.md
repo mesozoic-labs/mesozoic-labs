@@ -14,9 +14,11 @@ All 13 [models](SPECIES_CATALOG.md) support PPO in
 | [Quetzalcoatlus](../environments/quetzalcoatlus_northropi/README.md) | `glide` | 32,000 | 800 steps |
 
 For Stegosaurus and Quetzalcoatlus, choose `preflight` or `train`. Use a positive
-multiple of 168 steps for the walk or 800 steps for the glide. The two swimmers
-also support `recover`, `locomote` and `follow_direction`. These four species
-use PPO screens with task-specific evaluations.
+multiple of 168 steps for the walk or 800 steps for the glide. Both use PPO screens.
+
+The [swimmers](../environments/shared/motion/SWIMMING.md#certify-a-swimmer) train one PPO stage
+per run in order, `hold` → `recover` → `locomote` → `follow_direction`. Each stage after Hold
+needs a verified pass from the previous stage. Choose `screen` to try any task independently.
 
 For Quetzalcoatlus, `glide` keeps the original pilot. Choose `hold`, `recover`, `locomote` or
 `follow_direction` for a [commanded glide](../environments/quetzalcoatlus_northropi/README.md#train-the-aerial-behaviors)
@@ -28,8 +30,8 @@ accepts a named behavior.
 
 The land curriculum covers seven species and two additional robot embodiments.
 All four stages support PPO and SAC. T. rex Recover inherits Hold's SAC settings,
-which have yet to be validated in full training. References to land stages,
-certification and the land curriculum below apply to these nine models.
+which have yet to be validated in full training. The land gates and checkpoint
+pairs described below apply to these nine models.
 
 ## Train in Colab
 
@@ -43,8 +45,16 @@ certification and the land curriculum below apply to these nine models.
 3. Select **Runtime → Run all**. Grant Drive access if prompted. Colab sets up
    the runtime, runs the selected task and displays results.
 
+For a swimmer, keep `RUN_KIND = "certify"` and Drive enabled to reuse prior runs.
+Each attempt needs a fresh run ID. Hold starts from scratch. For later tasks,
+`TRUNK_FROM = "auto"` finds a passing prerequisite in the same model's `ppo/` folder.
+To pin one, enter its run ID. Leave `CHECKPOINT_PATH` blank and plant overrides off.
+For a short independent check, use `RUN_KIND = "screen"` and `TOTAL_TIMESTEPS = 5120`.
+
 For an interactive terminal, see the [Google Colab CLI launcher](../deploy/colab/README.md).
 It runs the notebook at a pinned commit and supports Drive-backed progress checks.
+For a [swimmer campaign](../deploy/colab/README.md#train-a-swimmer), check `passed` in
+`certification.json` before advancing. A receipt confirms that the report was saved.
 
 ## Train with GitHub Actions
 
@@ -59,6 +69,19 @@ It runs the notebook at a pinned commit and supports Drive-backed progress check
    contains `console.log` and the [run directories](DRIVE_LAYOUT.md). Download it
    within 14 days. In a public repository, anyone signed in to GitHub can
    download these files.
+
+For swimming certification, run on `main` with `run_kind=certify`. Read the verdict in
+`reports/summary.md` or `certification.json` before starting the next behavior. A successful
+workflow can still report a failed gate.
+
+- Leave `parent_run` blank for the first Hold. For later stages, copy the numeric ID from
+  `/actions/runs/<id>` of a successful **Train a model** run on this repository's `main`
+  branch. Its artifact must contain the passing prerequisite. You can also supply this ID
+  on a repeat Hold to restore seed history.
+- The workflow restores this model's `ppo/` folder. Leave `trunk_from=auto` or enter
+  the prerequisite's training run ID inside that folder.
+- For an independent swimming task, choose `run_kind=screen`, leave `parent_run` blank
+  and keep `trunk_from=auto`. For other models, leave all three controls at their defaults.
 
 ## Run the same session from a terminal
 
@@ -91,7 +114,8 @@ Leave a flag out to use the same default as the form.
 | Start Locomote from a certified Recover run | `--behavior locomote --trunk-from RECOVER_RUN_ID` |
 | Start Follow Direction from a certified Locomote run | `--behavior follow_direction --trunk-from LOCOMOTE_RUN_ID` |
 | Resume a land stage | `--mode resume --behavior hold --run-id RUN_ID` |
-| Resume a swimmer | `--mode resume --behavior hold --checkpoint-path POLICY.zip` |
+| Screen one swimming task independently | `--mode train --run-kind screen --behavior recover --total-timesteps 5120` |
+| Continue a swimming screen | `--mode resume --run-kind screen --behavior hold --checkpoint-path POLICY.zip --total-timesteps 5120` |
 | Train one land stage as a probe | `--mode manual --stage-override hold --run-kind screen --total-timesteps 65536` |
 | Rebuild missing land media | `--mode repair --behavior hold --run-id RUN_ID` |
 | Publish recorded land results | `--mode publish --behavior hold --run-id RUN_ID` |
@@ -107,15 +131,15 @@ recording.
 
 Each invocation starts a fresh session with local storage. The CLI prints
 media paths. Drive mounting, inline display and runtime disconnect are
-notebook controls. Both interfaces save the evidence before stopping on a
-failed training gate. The CLI then exits with a nonzero status. In `manual`
+notebook controls. For the land curriculum, both interfaces save evidence
+before stopping on a failed training gate. The CLI then exits with a nonzero status. In `manual`
 mode a failed gate is a recorded probe outcome.
 
 The land curriculum also supports `train`, `curriculum` and `eval` for
 individual stages, custom output paths and TOML overrides.
 Use `run` for the notebook's managed layout, publication and report verification.
 
-Use a [certified Hub download](MODEL_HUB.md#select-a-seed-and-train-the-next-behavior)
+For land models, use a [certified Hub download](MODEL_HUB.md#select-a-seed-and-train-the-next-behavior)
 as an absolute `--trunk-from` path to start from another team's checkpoint.
 
 ### Train the full land curriculum locally
@@ -153,7 +177,7 @@ into the current notebook.
 | `decisions`, `manual_timesteps` | Use `TOTAL_TIMESTEPS`. The old default of 512 applied to swimmers. Leave the field blank for a land model's default. |
 | `workers` | Use `EVAL_WORKERS` for swimmer evaluation. |
 
-Current training requires a managed run with `"artifact_layout": "stages/v1"`
+Current land curriculum training requires a managed run with `"artifact_layout": "stages/v1"`
 and `"report_layout": "run/v1"` in its provenance. For an older run, use
 `MODE = "view"` to read its results or the original revision to resume it in
 place. Start a fresh run ID to train with current code. Keep the original
@@ -165,7 +189,7 @@ fingerprint. Use the original checkout for checkpoints with missing metadata
 or an incompatible [policy interface](PLANT_CONTRACT.md).
 
 For swimmers, use an archive that records the species, behavior and plant
-fingerprint. Train the fin swimmer with
+fingerprint. For an independent fin swimmer screen, run
 `python -m environments.shared.motion.train_marine nanaimoteuthis_haggarti --behavior hold`.
 
 The Drive summary exports audited results. Use the audit to locate older
@@ -185,7 +209,7 @@ the requested action and options. Leave unused controls at their defaults.
 | --- | --- |
 | `train` | Prepare the selected behavior, train it in section 6 and inspect the results in section 8. |
 | `preflight` | Check the setup, run plan and applicable baselines without training or disconnecting. |
-| `resume` | Continue interrupted work using the stage or checkpoint settings below. |
+| `resume` | Continue an interrupted land stage or train a swimming screen from a checkpoint. |
 | `repair` | Regenerate missing figures and replays for an existing run in section 6. |
 | `publish` | Rebuild a bundle from recorded verdicts in section 6. |
 | `manual` | Train a single stage with the controls in section 7. |
@@ -271,8 +295,9 @@ A PPO screen for any species uses `ppo_screen` as its tree.
   to all run pages, including older runs whose pages live under the model.
 - For Stegosaurus and Quetzalcoatlus, open the run directory under
   `<species>/anatomical/ppo_screen/` for the saved policy and evaluation.
-- A [swimming run](../environments/shared/motion/SWIMMING.md) includes `reports/summary.md`
-  and identifies the run in `screen.json` or `reports/summary.json`.
+- For a [swimming run](DRIVE_LAYOUT.md#swimming-runs), open `reports/summary.md`.
+  Certification runs under `ppo/` also include `certification.json` and, on a pass,
+  `policy.zip`. Independent runs under `ppo_screen/` include `screen.json`.
 
 For models that support reopening a report, select the original model and behavior, choose `MODE = "view"`
 and paste the absolute path into `REPORT_DIR`. Use the directory **above**
@@ -476,7 +501,8 @@ This diagnostic leaves selection and certification unchanged. Land trials cover
 six headings. Swimmers use both physics steps and retain their depth and tilt limits.
 
 Read `hold_gate_probe_endurance.txt` in the Hold stage’s `evaluation/` directory
-or the swimmer’s `reports/`. To compare the matching JSON files, pass run roots.
+or the swimmer’s `reports/`. To compare the matching JSON files, pass run roots
+for land and independent screens, or `stages/01_hold/` for a swimming certification run.
 
 ```bash
 python -m environments.shared.scripts.compare_hold_endurance run_42 run_60 run_80
@@ -489,10 +515,25 @@ Only paired full trials contribute to the medians. Each training seed counts onc
 Start fresh after a control rate change. A fixed decision budget covers less
 simulated time at a higher rate.
 
+## Shared behavior definitions
+
+[The standard sequence](../environments/shared/behaviors.py) is Hold → Recover →
+Locomote → Follow Direction. Each model supplies its controls, rewards and success
+criteria. Land models select the default graph with `template = "standard"` in
+`stages.toml`. Append a `[[stages]]` entry with its own `warm_start_from` and config
+to add a behavior. To replace the graph, omit the template and declare every stage
+explicitly. Both forms use the same file, dependency and legacy number checks.
+
+For swimming, set `timesteps`, `certification_seeds` or `mechanical_work_weight`
+in a behavior table such as `[recover]` in that animal's `swim.toml`. An omitted
+non-Hold budget uses one rollout. The default replication requirement is two seeds.
+The [paired gate](../environments/shared/motion/swim_gate.py) defines the tests
+specific to open water.
+
 ## Advanced settings
 
 Leave `TOTAL_TIMESTEPS` blank in section 2 to use the default training budget.
-Every Hold task specifies 11,000,000 steps. For other behaviors, the land
+Land and swimming Hold use 11,000,000 steps. For other behaviors, the land
 curriculum uses each stage's configured budget and swimmers use 5,120 steps in Colab.
 The walk and glide budgets come from
 [`walk.toml`](../configs/stegosaurus_stenops/anatomical/walk.toml) and
@@ -513,9 +554,8 @@ For example, with four environments and 1,024 steps per environment, PPO
 rounds a request for 10,000 steps up to 12,288.
 
 Set `CHECKPOINT_EVERY` to a positive interval in training steps. Leave it blank
-for 100,000 steps on a full staged run, 10,000 on a land quick test or
-16,384 on a swimmer. For staged
-training, the interval rounds down to a multiple of `N_ENVS`, with a minimum
+for 100,000 steps on a full land run, 10,000 on a land quick test or
+16,384 on a swimmer. For land curriculum training, the interval rounds down to a multiple of `N_ENVS`, with a minimum
 of one step per environment. Only swimmers accept zero to skip intermediate
 saves. Section 4 shows the interval in timesteps. Swimmers save after the
 PPO update that reaches or crosses each threshold. For example, with a
@@ -535,7 +575,7 @@ For the land curriculum, `RUN_KIND` selects the run directory. The default
 `quick_test` uses `<algorithm>_quick_test/`. This keeps screens and quick
 tests out of automatic checkpoint and replicate selection for certification.
 
-Before opening a certification run, the CLI and notebook check every
+Before opening a land certification run, the CLI and notebook check every
 training rank (`SEED + rank`) and the checkpoint ranking seed
 (`SEED + 1000`) against the held-out panels. Hold and recovery reserve
 3042–3081. Command tracking may use later seeds to cover both moving and
@@ -817,32 +857,39 @@ compares those two candidates with the new final policy. See
 
 ### Set the budget for a swimming run
 
-Both swimmers train with PPO. The reports score swimming performance separately from land certification.
+Both swimmers use PPO. The [swimming gate](../environments/shared/motion/SWIMMING.md#certify-a-swimmer)
+requires the selected policy to pass all eight held-out starts at both 2 ms and 1 ms
+without physics faults. One verified passing seed unlocks the next task. For replication,
+pass with a second training seed under the same settings and parent checkpoint.
+
 One step is a 10 ms control decision. PPO updates every 5,120 steps, preserving
 51.2 simulated seconds per rollout.
 For a single update, set `TOTAL_TIMESTEPS = 5120` in section 2. A full Hold run
 rounds up to 11,002,880 steps. At Colab's default interval of 16,384 steps,
 that means 671 intermediate checkpoints. Increase `CHECKPOINT_EVERY` to save
 space and spend less time evaluating checkpoints. Use `EVAL_SEEDS` to choose
-evaluation starts. Hold ranks 10-second trials at both 2 ms and 1 ms physics
-steps. A separate 20-second endurance check compares the selected policy with
-neutral controls. The other three behaviors use 40-second episodes.
+checkpoint ranking starts. Keep these and `SEED` separate from the held-out panel.
+Hold ranks 10-second trials at both 2 ms and 1 ms physics steps. A separate 20-second
+endurance check compares the selected policy with neutral controls. The other
+three behaviors use 40-second episodes.
 
-To continue from a trusted policy, choose `MODE = "resume"` and set
+After an interrupted certification attempt, start a fresh run. To continue from a
+trusted policy in an independent screen, set `RUN_KIND = "screen"`. Only screens
+accept `CHECKPOINT_PATH` or a plant override. Choose `MODE = "resume"` and set
 `CHECKPOINT_PATH` to the absolute policy path with or without `.zip`.
 Set `TOTAL_TIMESTEPS` to the number of **additional** steps to train.
 Leave `STAGE_OVERRIDE` blank. The trainer writes to a fresh run directory and
 preserves the source checkpoint. Reports count the earlier steps in
 `total_decisions`.
 
-For `recover`, the swimmer must regain station after a vertical push. Start
-from scratch or set `CHECKPOINT_PATH` to a trusted Hold policy from the
+For `recover`, the swimmer must regain station after a vertical push. In a screen,
+start from scratch or set `CHECKPOINT_PATH` to a trusted Hold policy from the
 same species and choose a positive training budget. The default is one
 5,120-step PPO update. See the [swimming task limits](../environments/shared/motion/SWIMMING.md).
 
 For 3D swimming, choose `follow_direction`. The target has both bearing and
 elevation. Each 40-second episode requests one direction at half to full
-cruise speed. Resume this task with a 3D checkpoint. Earlier planar steering
+cruise speed. Resume a screen with a 3D checkpoint. Earlier planar steering
 checkpoints have incompatible commands.
 
 ```python
@@ -858,7 +905,7 @@ ADVANCED = {
 Use distinct, nonnegative evaluation seeds, separate from the training seed.
 `EVAL_WORKERS` controls parallel evaluation starts. `RECORD_FORCES` adds
 water force and actuator work measurements. To evaluate a trusted checkpoint
-on fresh starts, keep `MODE = "train"`, supply its path in `CHECKPOINT_PATH`
+on fresh starts, use `RUN_KIND = "screen"` and `MODE = "train"`, supply `CHECKPOINT_PATH`
 and set `TOTAL_TIMESTEPS` to zero. Reserve zero for checkpoint evaluation.
 Preflight and the trainer refuse a swimmer checkpoint trained on a different
 plant and name the changed arrays or code. Add `"allow_plant_change": True` to

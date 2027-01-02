@@ -23,7 +23,7 @@ python -m deploy.colab.launch --campaign trial --species velociraptor_mongoliens
 
 The preview validates the form and compiles all code cells without credentials,
 a runtime, or a queue write. A curriculum quick test requests 50,000 steps per stage.
-For a short swimmer run use `--total-timesteps 5120` with the default run kind.
+For a short independent swimmer run use `--run-kind screen --total-timesteps 5120`.
 For Stegosaurus and Quetzalcoatlus the launcher selects the model's own behavior
 when omitted. These PPO screens save the final policy and observation statistics
 under `logs/<species>/anatomical/ppo_screen/<timestamp>/`. They have no periodic
@@ -33,6 +33,25 @@ checkpoints. Start a fresh campaign after an interruption.
 python -m deploy.colab.launch --species stegosaurus_stenops --seeds 42 --behavior locomote --total-timesteps 168
 python -m deploy.colab.launch --species quetzalcoatlus_northropi --seeds 42 --behavior glide --total-timesteps 800
 ```
+
+## Train a swimmer
+
+Keuppia and Nanaimoteuthis use `--run-kind certify` by default. Train one
+behavior at a time in order, `hold` → `recover` → `locomote` → `follow_direction`.
+The launcher uses the campaign run ID under
+`MyDrive/mesozoic-labs/logs/<species>/anatomical/ppo/`. Check
+`certification.json` for a passing verdict before the next submission.
+A verified receipt confirms the saved report even when the gate failed.
+
+```sh
+python -m deploy.colab.launch --campaign reef --species keuppia_levante --seeds 42 --behavior hold
+python -m deploy.colab.launch --campaign reef --species keuppia_levante --seeds 42 --behavior recover \
+    --trunk-from reef-keuppia_levante-anatomical-hold-s42
+```
+
+Use `--trunk-from auto` (default) to find a certified parent on Drive.
+To run independently without a prerequisite, choose `--run-kind screen`.
+Screens stay in `ppo_screen/` and cannot unlock another behavior.
 
 ## Train a glider
 
@@ -231,11 +250,12 @@ seed and original budget. A newer save, orphan, damaged pair or changed
 selection stops recovery for review. The trainer resumes the same stage in
 place for the remaining steps. Confirm a fresh observation beyond the
 reviewed step before counting new progress.
-For swimmers use `--checkpoint checkpoints/hold-20480.zip` in place of
+For swimmer screens use `--checkpoint checkpoints/hold-20480.zip` in place of
 `--stage` and `--checkpoint-step` with the latest saved relative path. A continuation writes
 to a fresh timestamped folder with the remaining budget. The launcher only
 continues runs recorded by this queue and its matching Drive receipts. It
-never adopts other notebooks or retries a failed gate.
+never adopts other notebooks or retries a failed gate. For interrupted swimmer
+certification, start a fresh campaign.
 
 ## Agent and operator checks
 

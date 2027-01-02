@@ -119,6 +119,7 @@ def test_recover_preflight_and_plan_agree_on_every_model(tmp_path, monkeypatch, 
         EMBODIMENT=embodiment,
         BEHAVIOR=behavior,
         MODE="preflight",
+        RUN_KIND="screen" if species in SWIMMERS else "certify",
         USE_GOOGLE_DRIVE=False,
         AUTO_DISCONNECT=False,
     )
@@ -140,7 +141,17 @@ def test_recover_preflight_and_plan_agree_on_every_model(tmp_path, monkeypatch, 
     actual = []
     monkeypatch.setattr(TrainingSession, "run", lambda session: actual.append(inspect(session)))
     monkeypatch.setattr(TrainingSession, "report", lambda *a, **kw: None)
-    _launch(monkeypatch, species, embodiment, "--mode", "preflight", "--behavior", behavior)
+    _launch(
+        monkeypatch,
+        species,
+        embodiment,
+        "--mode",
+        "preflight",
+        "--behavior",
+        behavior,
+        "--run-kind",
+        form.config.run_kind,
+    )
     assert actual == [(plan, force)]
 
 
@@ -171,6 +182,14 @@ def test_missing_recovery_recipe_blocks_later_stages_before_opening_storage(tmp_
     "settings,arguments",
     [
         ({"CRITIC_PHASE": True}, ["--critic-phase"]),
+        (
+            {"SPECIES": SWIMMERS[0], "BEHAVIOR": "recover", "TRUNK_FROM": "passed-hold", "RUN_ID": "new-child"},
+            ["--behavior", "recover", "--trunk-from", "passed-hold", "--run-id", "new-child"],
+        ),
+        (
+            {"SPECIES": SWIMMERS[1], "MODE": "resume", "RUN_KIND": "screen", "CHECKPOINT_PATH": "trusted.zip"},
+            ["--mode", "resume", "--run-kind", "screen", "--checkpoint-path", "trusted.zip"],
+        ),
         *[
             (
                 {"SPECIES": species, "CHECKPOINT_EVERY": "50000", "EVAL_FREQ": " 50000 "},
