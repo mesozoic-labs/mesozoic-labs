@@ -233,7 +233,7 @@ def _existing_job(deploy, previous, *, watch=False, timeout_hours=None):
     labels = old["labels"]
     task = old["taskGroups"][0]["taskSpec"]
     container = task["runnables"][0]["container"]
-    if not watch and "--final-only" in container["commands"]:
+    if not watch and (labels["kind"] == "aerial" or "--final-only" in container["commands"]):
         raise ValueError("A final-only job has no recovery checkpoints")
     if (
         labels["run"] != run_id
@@ -445,6 +445,7 @@ def main():
     if args.saved_steps is not None and labels["kind"] != "screen":
         parser.error("--saved-steps applies to swimmer resume previews only")
     if labels["kind"] == "aerial":
+        print(f"Aerial run ID: {labels['run']}")
         print(f"Experimental glide · {_option(spec, '--steps')} decisions")
         if parent := _option(spec, "--parent"):
             print(f"Previous aerial run: {parent}")

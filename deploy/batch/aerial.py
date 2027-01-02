@@ -32,6 +32,8 @@ def _validate(species, seed, run_id, behavior, steps, parent, image):
         raise ValueError("Pin a training image")
     if parent and (behavior == BEHAVIORS[0] or parent == run_id):
         raise ValueError("Choose a different run from the previous behavior. Hold has no parent.")
+    if parent and re.fullmatch(r"meso-[0-9a-f]{20}-[0-9]+", parent):
+        raise ValueError("Use the aerial run ID, without the Batch job attempt suffix")
     for value in (run_id, parent) if parent else (run_id,):
         if not re.fullmatch(r"meso-[a-z0-9-]{1,58}", value):
             raise ValueError("Expected a bare Batch run ID")

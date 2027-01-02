@@ -53,6 +53,7 @@ def test_aerial_jobs_are_opt_in_single_seed_and_final_only(behavior):
         {"steps": 750},
         {"parent": "meso-other"},
         {"behavior": "recover", "parent": "../hold"},
+        {"behavior": "recover", "parent": "meso-" + "d" * 20 + "-0"},
         {"run_id": "../flight"},
         {"behavior": "recover", "parent": "meso-flight"},
         {"timeout_hours": 0},
@@ -110,7 +111,8 @@ def test_launch_previews_without_credentials_or_cloud_calls(monkeypatch, capsys)
     launch.main()
     printed = capsys.readouterr().out
     assert all(
-        text in printed for text in ("800 decisions", "seed 0", "meso-locomote", "final files only", "Preview only")
+        text in printed
+        for text in ("800 decisions", "Aerial run ID", "seed 0", "meso-locomote", "final files only", "Preview only")
     )
     for invalid in (["--total-timesteps", "10"], ["--seeds", "1", "2"], ["--quick-test"], ["--record-forces"]):
         monkeypatch.setattr("sys.argv", [*args, *invalid, "--submit"])
