@@ -139,6 +139,8 @@ def stage_settings(session: TrainingSession, stage: Stage) -> dict[str, Any]:
     periodic_resume = False
     if session.single_task:
         recipe = session.single_task.settings()
+        if session.single_task.aerial and config.trunk_from:
+            recipe["source"] = f"PPO weights and observation statistics from {config.trunk_from}"
     elif driver is None:
         recipe = _policy_recipe(session)
     else:

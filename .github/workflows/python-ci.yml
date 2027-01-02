@@ -267,6 +267,16 @@ jobs:
       - name: Run the Colab installer
         run: python notebook_support/colab/install.py
 
+      - name: Score the scripted aerial Hold from source
+        run: |
+          python - <<'PY'
+          from environments.shared.motion.aerial import Task
+          from environments.shared.motion.flight_evaluation import evaluate
+
+          panel = evaluate(Task("quetzalcoatlus_northropi", "hold"), lambda _: [0, 0])
+          assert panel["summary"]["completed"] == 3, panel
+          PY
+
       - name: Check the install kept torch, removed gym and loads every model
         working-directory: /tmp
         run: |
@@ -489,6 +499,7 @@ jobs:
         if: matrix.suite == 'integration'
         run: |
           pytest \
+            environments/shared/tests/test_aerial_training.py \
             environments/shared/tests/test_behavior_checkpoint.py \
             environments/shared/tests/test_behavior_replay.py \
             environments/shared/tests/test_colab_setup.py::test_cpu_sb3_can_log_events_without_importing_tensorflow \

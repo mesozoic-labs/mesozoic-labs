@@ -23,8 +23,8 @@ class Outcome:
         self.measured(status)
         self.publication = "verified"
 
-    def log(self, execution, *, source="worker"):
-        record = dict(event="batch_outcome", source=source, execution=execution, **asdict(self))
+    def log(self, execution, *, source="worker", **identity):
+        record = dict(event="batch_outcome", source=source, execution=execution, **identity, **asdict(self))
         if source == "pack":
             del record["recount"]  # Only the worker knows whether its recount succeeded.
         print(json.dumps(record, sort_keys=True), flush=True)

@@ -26,7 +26,7 @@ from . import notebook_cells
 from .notebook_cells import REPO_ROOT, code_cells, strip_magics
 
 NOTEBOOK_DIR = REPO_ROOT / "notebooks"
-REQUIRED_NOTEBOOKS = {"sb3_training.ipynb", "google_drive_summary.ipynb"}
+REQUIRED_NOTEBOOKS = {"sb3_training.ipynb", "aerial_training.ipynb", "google_drive_summary.ipynb"}
 NOTEBOOKS = sorted(NOTEBOOK_DIR.glob("*.ipynb"))
 HELPERS = sorted((REPO_ROOT / "notebook_support").rglob("*.py"))
 NOTEBOOK_CELLS_PY = Path(__file__).with_name("notebook_cells.py")

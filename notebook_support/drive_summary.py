@@ -98,6 +98,10 @@ def _scan_screens(scan: DriveScan, model: ModelId, logs_dir: Path) -> None:
         return
     recipe = ppo.recipe_for(model)
     behaviors = (recipe.behavior,) if recipe else SWIM_BEHAVIORS
+    if recipe and recipe.behavior == "glide":
+        from environments.shared.motion.aerial_config import BEHAVIORS
+
+        behaviors = (*behaviors, *BEHAVIORS)
     for run in sorted(tree.iterdir()):
         path = run / "run.json"
         if run.name.startswith(".") or run.is_symlink() or path.is_symlink() or not path.is_file():

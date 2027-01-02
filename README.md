@@ -115,6 +115,11 @@ or reproduce the three scripted trials with the base install.
 python -m environments.quetzalcoatlus_northropi.anatomical.validate
 ```
 
+Use the [aerial training notebook](notebooks/aerial_training.ipynb) to compare a learned policy
+with fixed wing controls on [Hold, Recover, Locomote and Follow Direction](environments/quetzalcoatlus_northropi/README.md#train-the-aerial-behaviors).
+The first run takes 800 decisions. [Choose Colab, the Colab CLI, GitHub Actions or Batch](environments/quetzalcoatlus_northropi/README.md#choose-where-to-train).
+These short glides start aloft and have no certification.
+
 ## Train a policy
 
 Open the [Stable-Baselines3 notebook in Colab](https://colab.research.google.com/github/mesozoic-labs/mesozoic-labs/blob/main/notebooks/sb3_training.ipynb).
@@ -127,7 +132,7 @@ Start with `preflight` to inspect the settings and try a rollout. Use `train` to
 | Land models with staged training | `hold` | Set `TOTAL_TIMESTEPS` to `65536`. Full Hold requests 11 million steps. |
 | Stegosaurus | `locomote` | Set `TOTAL_TIMESTEPS` to `168` for one rollout of the walking controller. |
 | Both marine species | `hold` | Set `TOTAL_TIMESTEPS` to `5120` for one update. |
-| Quetzalcoatlus | `glide` | Set `TOTAL_TIMESTEPS` to `800` for one update. |
+| Quetzalcoatlus | `glide` or `hold` | Set `TOTAL_TIMESTEPS` to `800` for one update. |
 
 In Colab, select **Runtime → Run all**. By default, Colab saves to
 [Google Drive](docs/DRIVE_LAYOUT.md) and disconnects after verifying the results.
@@ -137,6 +142,7 @@ GitHub Actions saves the console output and run directory as a workflow artifact
 | Notebook | Description |
 |---|---|
 | [`notebooks/sb3_training.ipynb`](notebooks/sb3_training.ipynb) | Train and evaluate species with Stable-Baselines3. |
+| [`notebooks/aerial_training.ipynb`](notebooks/aerial_training.ipynb) | Train and compare four Quetzalcoatlus glide behaviors with PPO. |
 | [`notebooks/google_drive_summary.ipynb`](notebooks/google_drive_summary.ipynb) | Collect and summarize training artifacts from Google Drive. |
 <!-- END GENERATED: NOTEBOOKS -->
 

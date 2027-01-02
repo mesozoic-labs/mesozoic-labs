@@ -92,6 +92,7 @@ class Job:
 
 
 def _supports(model, behavior):
+    # Named aerial pilots are opt-in. Existing bulk campaigns keep their original scope.
     if recipe := ppo.recipe_for(model):
         return behavior == recipe.behavior
     if model.species in swimmer_config.SPECIES:
@@ -151,12 +152,21 @@ class Campaign:
                 raise ValueError(f"No {self.embodiment} models support {behavior!r}")
         return [self._job(revision, name, seed) for name in species for seed in self.seeds]
 
+    def _run_id(self, species, behavior, seed):
+        return identifier(f"{self.campaign}-{species}-{self.embodiment}-{behavior}-s{seed}")
+
     def _job(self, revision, species, seed):
         form = {k: v for k, v in asdict(self).items() if k not in ("campaign", "species", "seeds") and v is not None}
         model = require_model_id(species, self.embodiment)
-        recipe = ppo.recipe_for(model)
+        recipe = ppo.recipe_for(model, self.behavior)
         form.update(species=species, seed=seed, behavior=self.behavior or (recipe.behavior if recipe else "hold"))
-        config = TrainingConfig(**form)
+        run_id = ""
+        if recipe and recipe.aerial:
+            run_id = self._run_id(species, form["behavior"], seed)
+            form.setdefault("total_timesteps", recipe.timesteps)
+            if self.trunk_from == "auto":
+                form["trunk_from"] = ""
+        config = TrainingConfig(**form, run_id=run_id)
         config.check_intervals()
         if recipe:
             with redirect_stdout(io.StringIO()):
@@ -176,7 +186,7 @@ class Campaign:
             elif self.run_kind == "certify" and not self.trunk_from:
                 raise ValueError("Certification needs a parent run ID or auto")
 
-        name = identifier(f"{self.campaign}-{species}-{self.embodiment}-{form['behavior']}-s{seed}")
+        name = run_id or self._run_id(species, form["behavior"], seed)
         # Notebook interval controls are text so an empty field can request the recipe default.
         for key in ("total_timesteps", "checkpoint_every", "eval_freq"):
             if key in form:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, field, fields, replace
 from functools import partial
@@ -10,7 +11,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from environments.shared import swimmer_config
-from environments.shared.motion import ppo
+from environments.shared.motion import aerial_config, ppo
 from environments.shared.replay_settings import replay_dashboard, replay_dashboard_enabled
 from notebook_support.sb3 import marine_training, saved_reports
 
@@ -168,6 +169,7 @@ class TrainingSession:
 
     def _clear_run(self) -> None:
         self.run_dir: Path | None = None
+        self._screen_parent: Path | None = None
         self._curriculum: Curriculum | None = None
         self.plan: tuple[Stage, ...] = ()
         self._on_progress: Callable[[str, dict], None] | None = None
@@ -257,12 +259,15 @@ class TrainingSession:
                 raise ValueError("Leave TOTAL_TIMESTEPS blank for RUN_KIND = quick_test or select another run kind.")
         self.model_id = require_model_id(config.species, config.embodiment)
         self.display_name = model_display_name(self.model_id)
-        self.single_task = ppo.recipe_for(self.model_id)
+        self.single_task = ppo.recipe_for(self.model_id, config.behavior)
         if self.single_task is not None:
+            if config.behavior == "":
+                config = replace(config, behavior=self.single_task.behavior)
             if self.action not in ("train", "preflight") or config.behavior != self.single_task.behavior:
-                raise ValueError(
-                    f"{self.display_name} supports train and preflight with BEHAVIOR = {self.single_task.behavior!r}."
-                )
+                choices: tuple[str, ...] = (self.single_task.behavior,)
+                if config.species in aerial_config.SPECIES:
+                    choices = ("glide", *aerial_config.BEHAVIORS)
+                raise ValueError(f"{self.display_name} supports train and preflight with BEHAVIOR in {choices}.")
             if config.algorithm.lower() != "ppo" or config.critic_phase:
                 raise ValueError(f"{self.display_name} requires PPO with CRITIC_PHASE off.")
             if type(config.seed) is not int or not 0 <= config.seed < 2**32:
@@ -280,6 +285,21 @@ class TrainingSession:
                 "replay_dashboard",
                 "run_kind",
             }
+            if self.single_task.aerial:
+                supported.update(("run_id", "trunk_from"))
+                if config.trunk_from == "auto":
+                    config = replace(config, trunk_from="")
+                for name, value in (("RUN_ID", config.run_id), ("TRUNK_FROM", config.trunk_from)):
+                    if (
+                        not isinstance(value, str)
+                        or value == "auto"
+                        or not re.fullmatch(r"[A-Za-z0-9_-]{0,200}", value)
+                    ):
+                        raise ValueError(f"Use a plain run ID for {name} or leave it blank.")
+                if config.trunk_from and (
+                    config.behavior == aerial_config.BEHAVIORS[0] or config.run_id == config.trunk_from
+                ):
+                    raise ValueError("Hold starts from scratch. For a child, choose a different parent run ID.")
             changed = [
                 f.name.upper()
                 for f in fields(config)
@@ -377,6 +397,16 @@ class TrainingSession:
             self.run_dir = directory
         elif self.species_config is None:
             self._log_base = log_directory(self.repo_root, in_colab=self.in_colab, use_drive=config.use_google_drive)
+            if self.single_task and self.single_task.aerial:
+                from environments.shared.run_tree import ppo_screen_tree
+
+                tree = self._log_base / ppo_screen_tree(self.model_id)
+                if config.run_id and (tree / config.run_id).exists():
+                    raise FileExistsError(f"Choose a new aerial RUN_ID. Already exists: {tree / config.run_id}")
+                if config.trunk_from:
+                    self._screen_parent = tree / config.trunk_from
+                    if self._screen_parent.is_symlink():
+                        raise ValueError("TRUNK_FROM must name a trusted run directory directly.")
             print(f"Log root: {self._log_base}")
         else:
             from notebook_support.sb3.curriculum import Curriculum
@@ -420,7 +450,9 @@ class TrainingSession:
         """Show directories that may supply a stage. Only the trainer decides eligibility."""
         from environments.shared.stage_manifest import find_stage_dir
 
-        self._settings()
+        config = self._settings()
+        if self._screen_parent is not None:
+            return {config.behavior: {"prerequisite": self._screen_parent}}
         driver = self._curriculum
         if driver is None:
             return {}
@@ -450,6 +482,12 @@ class TrainingSession:
                         push = env.perturbation_manifest()
                         checks["recovery_force_n"] = float(push["force_n"]) if push else 0.0
             elif self.single_task:
+                if self._screen_parent is not None:
+                    from environments.shared.motion.aerial import Task
+                    from environments.shared.motion.train_aerial import validate_parent
+
+                    config = self._settings()
+                    validate_parent(self._screen_parent, Task(config.species, config.behavior))
                 with self._selected_env() as env:
                     env.reset(seed=self._settings().seed)
                     checks = {"observations": env.observation_space.shape, "actions": env.action_space.shape}
@@ -479,9 +517,7 @@ class TrainingSession:
             return build_env(self.model_id, self._curriculum.target_node.reference)
 
         if self.single_task:
-            from environments.shared.species_registry import env_class
-
-            return env_class(self.model_id)()
+            return ppo.make_env(self.model_id, self.single_task)
         from environments.shared.motion.train_marine import Task
 
         return Task(config.species, config.behavior).factory()
@@ -565,13 +601,19 @@ class TrainingSession:
             if self.in_colab and not config.use_google_drive:
                 self.runtime.vm_disk = True
             directory = new_ppo_screen(self.model_id, self._log_base)
+            if config.run_id:
+                directory = directory.with_name(config.run_id)
+            parent = self._screen_parent
             print(f"Run directory: {directory}")
-            ppo.train(self.model_id, self.single_task, directory, stage.budget, config.seed)
-            metrics = ppo.evaluate(self.model_id, directory)
-            atomic_write_json(directory / "evaluation.json", metrics)
+            metrics = ppo.train(
+                self.model_id, self.single_task, directory, stage.budget, config.seed, warm_start=parent
+            )
+            if metrics is None:
+                metrics = ppo.evaluate(self.model_id, directory)
+                atomic_write_json(directory / "evaluation.json", metrics)
             result = {
                 "decision": "train",
-                "source_run": None,
+                "source_run": parent.name if parent else None,
                 "normalization": str(directory / "observation.pkl"),
                 "checkpoint": str(directory / "policy.zip"),
                 "reused": False,
@@ -703,7 +745,11 @@ class TrainingSession:
         assert self.run_dir is not None
         if self.single_task:
             result = ppo.report(self.run_dir, self.model_id, self.single_task)
-            print(result["metrics"])
+            if self.single_task.aerial:
+                for key in ("policy", "scripted"):
+                    print(key, result["metrics"][key]["summary"])
+            else:
+                print(result["metrics"])
             return result
         return saved_reports.display_summary(
             self.run_dir, self.model_id, self._settings().behavior, display_inline=self.display_inline

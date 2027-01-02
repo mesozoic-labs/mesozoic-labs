@@ -18,6 +18,14 @@ multiple of 168 steps for the walk or 800 steps for the glide. The two swimmers
 also support `recover`, `locomote` and `follow_direction`. These four species
 use PPO screens with task-specific evaluations.
 
+For Quetzalcoatlus, `glide` keeps the original pilot. Choose `hold`, `recover`, `locomote` or
+`follow_direction` for a [commanded glide](../environments/quetzalcoatlus_northropi/README.md#train-the-aerial-behaviors)
+with an 800-decision default. These tasks are available in the SB3 notebook and **Train a model**.
+The [aerial notebook](../notebooks/aerial_training.ipynb) plots the policy against fixed wing
+controls and [Train aerial PPO](../.github/workflows/train-aerial.yml) can run the sequence
+through your target task. The [Colab CLI](../deploy/colab/README.md#train-a-glider) also
+accepts a named behavior.
+
 The land curriculum covers seven species and two additional robot embodiments.
 All four stages support PPO and SAC. T. rex Recover inherits Hold's SAC settings,
 which have yet to be validated in full training. References to land stages,

@@ -6,6 +6,8 @@ import inspect
 import json
 import re
 
+from environments.shared.motion import aerial_config
+
 # The CLI owns the checkout, output identity, persistence and disconnect controls.
 _FORM = {
     "SPECIES",
@@ -31,6 +33,11 @@ _FORM = {
     "RECORD_FORCES",
     "VERBOSE",
 }
+
+
+def aerial_pilot(species, behavior):
+    """The four explicit aerial tasks use named screens. The original glide keeps its timestamp."""
+    return species in aerial_config.SPECIES and behavior in aerial_config.BEHAVIORS
 
 
 def build_script(
@@ -112,6 +119,8 @@ def build_script(
         behavior=settings.get("BEHAVIOR", "hold"),
         settings_hash=hashlib.sha256(json.dumps(stable, sort_keys=True).encode()).hexdigest(),
     )
+    if aerial_pilot(identity["species"], identity["behavior"]):
+        identity["aerial_pilot"] = True
     # The setup cell installs the checkout, so the runner must be self-contained until then.
     return (
         f"{inspect.getsource(validate_land_checkpoint)}\n{inspect.getsource(_execute)}\n"
@@ -175,6 +184,7 @@ def _execute(cells, identity, attempt, checkpoint_step):
     from google.colab import drive
 
     run_id = identity["run_id"]
+    pilot = identity.get("aerial_pilot", False)
     mount = Path("/content/drive")
     root = mount / "MyDrive" / "mesozoic-labs"
     receipt = root / "colab-runs" / run_id / f"{attempt}.json"
@@ -374,6 +384,9 @@ def _execute(cells, identity, attempt, checkpoint_step):
         receipt.touch(exist_ok=False)
         claimed = True
         for tag, code in cells:
+            if pilot and tag == "train":
+                mounted(mount)
+                progress.update(stage=identity["behavior"], target=scope["PLAN"][0].budget, unit="decisions")
             if tag != "finish":  # Leave 'verified' visible during Drive flush and disconnect.
                 status("training" if tag == "train" or (tag == "resume" and attempt > 1) else tag)
             if tag == "confirm":
@@ -397,6 +410,8 @@ def _execute(cells, identity, attempt, checkpoint_step):
                     scope["RUN_ID"] = run_id
                 elif attempt > 1:
                     raise ValueError("This task saves only the final policy")
+                elif pilot:
+                    scope["RUN_ID"] = run_id
             cell = compile(code, f"sb3_training.ipynb#{tag}", "exec")
             if tag == "storage":
                 mounted(mount)
@@ -404,6 +419,12 @@ def _execute(cells, identity, attempt, checkpoint_step):
                     scope["session"].swimmer_output = tree / datetime.now().strftime("%Y%m%d_%H%M%S_%f")
                 elif staged:
                     review_checkpoint = check_run()
+                elif pilot:
+                    from environments.shared.run_tree import ppo_screen_tree
+
+                    pilot_dir = root / "logs" / ppo_screen_tree(scope["MODEL_ID"]) / run_id
+                    if pilot_dir.exists():
+                        raise FileExistsError("Refusing to train over an existing aerial run")
                 # The CLI already completed consent. Preserve the notebook's own
                 # storage decisions and fail closed if the mount disappeared.
                 with patch.object(drive, "mount", mounted):
@@ -433,6 +454,16 @@ def _execute(cells, identity, attempt, checkpoint_step):
                 display_progress = scope["on_progress"]
                 scope["on_progress"] = observe
             if tag == "verify":
+                if pilot:
+                    mounted(mount)
+                    saved = json.loads((pilot_dir / "run.json").read_text())
+                    if (
+                        scope["RUN_DIR"] != pilot_dir
+                        or any(saved[key] != identity[key] for key in ("species", "behavior", "seed"))
+                        or saved["steps"] != progress["target"]
+                    ):
+                        raise ValueError("Aerial notebook did not verify the requested pilot")
+                    progress["steps"] = saved["steps"]
                 status("verified")
     except BaseException as exc:  # noqa: BLE001 - sanitize every failure crossing the CLI boundary.
         with suppress(OSError):

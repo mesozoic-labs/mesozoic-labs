@@ -7,6 +7,7 @@ import tomllib
 from dataclasses import asdict
 
 from . import cli
+from .notebook import aerial_pilot
 from .plan import Campaign, source
 from .queue import submit
 
@@ -35,6 +36,8 @@ def dispatch(store, client, limits, scripts):
 
 def main(argv=None):
     parser = cli.parser(__doc__)
+    default_hardware = parser.get_default("hardware")
+    parser.set_defaults(hardware=None)
     parser.add_argument("--manifest", help="TOML campaign, instead of notebook options")
     parser.add_argument("--watch", action="store_true", help="Recheck pending slots hourly in this terminal")
     group = parser.add_argument_group("notebook options")
@@ -43,11 +46,11 @@ def main(argv=None):
         "--species", nargs="+", help="Binomial IDs or all for models supporting the requested behavior (default hold)"
     )
     group.add_argument("--seeds", nargs="+", type=int)
-    group.add_argument("--behavior")
+    group.add_argument("--behavior", help="Quetzalcoatlus defaults to glide. Name a pilot behavior to train it.")
     group.add_argument("--embodiment")
     group.add_argument("--algorithm")
     group.add_argument("--run-kind", choices=("quick_test", "certify", "screen"))
-    group.add_argument("--trunk-from")
+    group.add_argument("--trunk-from", help="Parent run ID. Aerial pilots start from scratch if omitted.")
     group.add_argument("--n-envs", type=int)
     group.add_argument("--total-timesteps", type=int)
     group.add_argument("--checkpoint-every", type=int)
@@ -64,9 +67,12 @@ def main(argv=None):
         parser.error("Supply species, seeds and supported campaign options only")
     if args.watch and not args.submit:
         parser.error("--watch requires --submit")
-    store, client, limits = cli.context(args)
     revision, notebook = source()
     jobs = Campaign(**options).jobs(revision)
+    if not args.hardware:
+        pilots = all(aerial_pilot(job.settings["SPECIES"], job.settings["BEHAVIOR"]) for job in jobs)
+        args.hardware = ("CPU",) if pilots else default_hardware
+    store, client, limits = cli.context(args)
     # Validate the whole campaign before spending any credits.
     scripts = [(job, job.script(notebook)) for job in jobs]
     if not args.submit:

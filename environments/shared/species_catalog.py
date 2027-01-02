@@ -1114,6 +1114,10 @@ def _screen_budgets(model_id: ModelId, workflow: str) -> dict[str, int]:
     recipe = recipe_for(model_id)
     if recipe is None:
         raise CatalogError(f"No training recipe for {model_id}")
+    if workflow == "glide":
+        from environments.shared.motion.aerial_config import BEHAVIORS, ROLLOUT
+
+        return {recipe.behavior: recipe.timesteps, **dict.fromkeys(BEHAVIORS, ROLLOUT)}
     return {recipe.behavior: recipe.timesteps}
 
 

@@ -70,6 +70,13 @@ description = "Train and evaluate species with Stable-Baselines3."
 path = "notebooks/sb3_training.ipynb"
 
 [[notebooks]]
+id = "aerial_training"
+display_order = 2
+label = "Experimental aerial training"
+description = "Train and compare four Quetzalcoatlus glide behaviors with PPO."
+path = "notebooks/aerial_training.ipynb"
+
+[[notebooks]]
 id = "google_drive_summary"
 display_order = 4
 label = "Google Drive results summary"

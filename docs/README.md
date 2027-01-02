@@ -49,7 +49,9 @@ past a couple of files get their own subdirectory (`investigations/`,
   [Triceratops courses](../environments/triceratops_horridus/anatomical/reference/README.md)
   and [land training curriculum](SB3_TRAINING.md).
 - The [Quetzalcoatlus guide](../environments/quetzalcoatlus_northropi/README.md) explains the free-flight
-  reference, the [shared air model](../environments/shared/motion/README.md#add-another-glider) and glide training.
+  reference, the [shared air model](../environments/shared/motion/README.md#add-another-glider) and
+  [four aerial behaviors](../environments/quetzalcoatlus_northropi/README.md#train-the-aerial-behaviors)
+  in the [aerial notebook](../notebooks/aerial_training.ipynb).
 - [Aquatic modeling guide](https://mesozoiclabs.com/docs/aquatic-models) covers marine animals and the physics
   of their simulated tasks. [*Nanaimoteuthis*](../environments/nanaimoteuthis_haggarti/README.md) uses paired fins.
   [*Keuppia*](../environments/keuppia_levante/OPEN_WATER.md) uses a modeled jet and arm tendons.

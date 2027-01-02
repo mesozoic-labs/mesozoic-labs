@@ -12,6 +12,33 @@ DECISION_S = 0.05
 MAX_BANK_DEG = 5.0
 
 
+class GlidePlant:
+    """The same model, reset and wing controls for the legacy pilot and aerial tasks."""
+
+    def __init__(self) -> None:
+        self.model = mujoco.MjModel.from_xml_path(str(MODEL_PATH))
+        self.data = mujoco.MjData(self.model)
+        self.air = Air(self.model, WINGS)
+        self._pitch = [self.model.actuator(f"{side}_incidence").id for side in ("l", "r")]
+        self._substeps = round(DECISION_S / self.model.opt.timestep)
+
+    def start(self, bank: float) -> None:
+        start(self.model, self.data)
+        half_angle = np.radians(bank) / 2
+        self.data.qpos[3:5] = np.cos(half_angle), np.sin(half_angle)
+        mujoco.mj_forward(self.model, self.data)
+
+    def advance(self, action) -> np.ndarray:
+        commands = np.asarray(action, dtype=float)
+        if commands.shape != (2,) or not np.all(np.abs(commands) <= 1):
+            raise ValueError("Expected two finite pitch commands in [-1, 1]")
+        self.data.ctrl[self._pitch] = INCIDENCE_RAD * (1 + commands)
+        for _ in range(self._substeps):
+            self.air.step(self.data)
+        mujoco.mj_forward(self.model, self.data)
+        return commands
+
+
 class GlideEnv(gym.Env):
     """Recover a level attitude and track a forward, slowly descending velocity.
 
@@ -22,11 +49,8 @@ class GlideEnv(gym.Env):
     metadata: dict[str, list[str]] = {"render_modes": []}
 
     def __init__(self) -> None:
-        self.model = mujoco.MjModel.from_xml_path(str(MODEL_PATH))
-        self.data = mujoco.MjData(self.model)
-        self.air = Air(self.model, WINGS)
-        self._pitch = [self.model.actuator(f"{side}_incidence").id for side in ("l", "r")]
-        self._substeps = round(DECISION_S / self.model.opt.timestep)
+        self.plant = GlidePlant()
+        self.model, self.data, self.air = self.plant.model, self.plant.data, self.plant.air
         self._active = False
         self.action_space = gym.spaces.Box(-1.0, 1.0, (2,), dtype=np.float32)
         # Absolute heading matters for a glide along +X. Omit the root position.
@@ -52,10 +76,7 @@ class GlideEnv(gym.Env):
         bank = float(options.get("bank_deg", self.np_random.uniform(-MAX_BANK_DEG, MAX_BANK_DEG)))
         if not -MAX_BANK_DEG <= bank <= MAX_BANK_DEG:
             raise ValueError(f"bank_deg must be within ±{MAX_BANK_DEG}")
-        start(self.model, self.data)
-        half_angle = np.radians(bank) / 2
-        self.data.qpos[3:5] = np.cos(half_angle), np.sin(half_angle)
-        mujoco.mj_forward(self.model, self.data)
+        self.plant.start(bank)
         self._steps = 0
         self._active = True
         return self._observe()
@@ -63,14 +84,8 @@ class GlideEnv(gym.Env):
     def step(self, action):
         if not self._active:
             raise gym.error.ResetNeeded("Call reset() before starting a glide")
-        action = np.asarray(action, dtype=float)
-        if action.shape != (2,) or not np.all(np.abs(action) <= 1):
-            raise ValueError("Expected two finite pitch commands in [-1, 1]")
-        self.data.ctrl[self._pitch] = INCIDENCE_RAD * (1 + action)
-        for _ in range(self._substeps):
-            self.air.step(self.data)
+        action = self.plant.advance(action)
         self._steps += 1
-        mujoco.mj_forward(self.model, self.data)
         obs, info = self._observe()
         if self.data.warning.number.any() or not np.isfinite(obs).all():
             self._active = False

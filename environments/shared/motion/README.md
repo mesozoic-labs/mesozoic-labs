@@ -113,6 +113,74 @@ at broadside incidence. It does not predict stall. Lift acts along `(s, c)`, dra
 both scaled by `0.5 × density × V² × area`. At zero speed both vanish. Applying each force at its
 moving site produces the corresponding joint and root moments. There is no spanwise load or wake model.
 
+### Connect the flight tasks
+
+For [aerial training](../../quetzalcoatlus_northropi/README.md#train-the-aerial-behaviors), implement
+the `FlightPlant` interface and add a `Glider` entry in [aerial.py](aerial.py). List the species in [aerial_config.py](aerial_config.py). The first example
+uses a free `torso` root, +X forward, +Y left and +Z up in still air. See the
+[species adapter](../../quetzalcoatlus_northropi/anatomical/env.py).
+
+- `start(bank)` resets the model with the reference forward speed and a bank in degrees. Positive
+  bank raises the left wing. Use a measured glide to choose the target speed, sink and command range.
+- `advance(action)` applies left and right pitch commands in [−1, 1] for one decision and refreshes
+  the MuJoCo state. Zero action holds the reference pitch. Set the decision interval to a whole
+  number of physics steps that divides 0.1 s. The roll test uses a torque about world X for
+  0.1 s starting at 1 s. Adjust its magnitude for the new model.
+- Put the XML in the anatomical package’s `assets/` directory alongside the skins. Keep `glide.py` and `env.py` in the package. Include any additional physics sources
+  in the [checkpoint checks](train_aerial.py). Validate the operating range and mirrored starts
+  before interpreting the results or exposing the species in the notebook.
+
+Use the following probe from a checkout to inspect the first decision. Omitting reset options
+samples a seeded training scenario. Supplying any option fixes the other values at level flight,
+zero disturbance, reference speed and straight ahead.
+
+```python
+from environments.shared.motion.aerial import AerialEnv, Task
+
+task = Task("quetzalcoatlus_northropi", "follow_direction")
+with AerialEnv(task) as env:
+    obs, info = env.reset(seed=0, options={"speed_m_s": 23.5, "course_deg": 2})
+    obs, reward, terminated, truncated, info = env.step([0, 0])
+    print(info["course_error_deg"], info["heading_deg"], info["sideslip_deg"])
+```
+
+### Score a glide
+
+All four tasks share an observation layout. The torso quaternion, joint angles and MuJoCo velocities
+are followed by three errors, each measured value minus its target. These are airspeed in m/s,
+downward speed in m/s and wrapped course in radians. A positive target course points left.
+The reported angles in `info` are in degrees. Course follows centre-of-mass velocity over the
+ground. Heading follows the torso. Sideslip measures sideways air velocity relative to the body.
+
+For *Quetzalcoatlus*, Hold and Recover target 24 m/s straight ahead. Hold starts within 1° of
+level. Recover samples either a bank of 2.5° to 5° on either side or a ±250 N·m roll pulse
+from level. Locomote and Follow Direction start within 1° and draw a speed in [23.5, 24.5] m/s.
+Follow Direction also draws a course in [−2°, 2°]. Commands remain fixed throughout each
+four-second glide. All tasks target a sink rate of 1.7 m/s.
+
+Each decision earns `exp(−cost)`. Sum the squared speed, sink and course errors and sideslip
+after dividing each by its scale (0.75 m/s, 1.5 m/s, 2° and 8° respectively). Add
+`10 × (1 − cos(tilt))` and 0.05 times the sum of squared actions. Locomote and Follow Direction
+also add `3 × max(0, energy_loss_m) / max(1, along_m)`. The denominator measures distance along
+the requested course. Slowing down can reduce descent, so we count the loss of translational
+kinetic energy as an equivalent height.
+
+```text
+energy_loss_m = height_lost + (initial_speed² − current_speed²) / (2 × gravity)
+```
+
+This estimate excludes rotation, joint motion and actuator work. Reaching the ground, tilting
+past 45° or moving slower than 15 m/s along the requested course ends a trial with zero reward
+for that step. The time limit truncates a flight after 80 decisions.
+
+The [evaluation](flight_evaluation.py) uses fixed, mirrored cases and retains early failures.
+`settled_since_s` gives the start of the final uninterrupted tracking interval, or null if it
+lasted under 0.5 s or the trial failed. During that interval no pulse may be active. The absolute
+limits are 1° of bank, 0.75° of course error, 5° of sideslip and 0.75 m/s of sink error. The speed
+error limit is 0.5 m/s for Hold and Recover and 0.2 m/s for the other tasks, keeping adjacent speed
+targets distinct. Mean speed and course errors use absolute values. Compare returns within one
+task. These limits are provisional diagnostics.
+
 ## Add another fully submerged animal
 
 Include [still_seawater.xml](still_seawater.xml) in the species MJCF. It sets the fluid density (1,025 kg/m³),

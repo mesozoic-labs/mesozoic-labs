@@ -35,7 +35,7 @@ on:
           - preflight
           - train
       behavior:
-        description: Behavior or stage ID (leave blank for the model default)
+        description: Behavior or stage ID. For flight choose glide (default), hold, recover, locomote or follow_direction.
         type: string
       seed:
         description: Training seed
@@ -82,6 +82,7 @@ jobs:
           python - <<'PY'
           import os
           import re
+          from environments.shared.motion.aerial_config import BEHAVIORS, ROLLOUT, SPECIES
           from environments.shared.species_names import require_model_id
 
           require_model_id(os.environ["SPECIES"], os.environ["EMBODIMENT"])
@@ -93,6 +94,14 @@ jobs:
           }.items():
               if not re.fullmatch(pattern, os.environ[key]):
                   raise SystemExit(f"Invalid {key}")
+          if os.environ["SPECIES"] in SPECIES:
+              if os.environ["BEHAVIOR"] not in ("", "glide", *BEHAVIORS):
+                  raise SystemExit("Choose glide, hold, recover, locomote or follow_direction")
+              budget = os.environ["TOTAL_TIMESTEPS"]
+              if budget and (int(budget) < 1 or int(budget) % ROLLOUT):
+                  raise SystemExit(f"Flight budgets must be positive multiples of {ROLLOUT}")
+              if int(os.environ["SEED"]) >= 2**32:
+                  raise SystemExit("Choose a seed below 2**32")
           PY
 
       - name: Install CPU training and headless rendering dependencies

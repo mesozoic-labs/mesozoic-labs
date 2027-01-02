@@ -80,6 +80,16 @@ def test_clean_only_campaign(ctx, capsys):
     assert job["settings"]["REPLAY_DASHBOARD"] is False
 
 
+def test_named_aerial_pilot_uses_cpu_and_canonical_run_id(ctx):
+    store, client = ctx
+    launch.main(["--species", "quetzalcoatlus_northropi", "--behavior", "hold", "--seeds", "0", "--submit"])
+    assert client.requests == ["CPU"]
+    run = store.load("sb3-quetzalcoatlus_northropi-anatomical-hold-s0")
+    settings = run["job"]["settings"]
+    assert settings["TOTAL_TIMESTEPS"] == "800" and settings["RUN_KIND"] == "screen"
+    assert settings["TRUNK_FROM"] == ""
+
+
 def test_offline_all_species(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(launch, "source", lambda: SOURCE)
     monkeypatch.setattr(Colab, "inventory", Mock(side_effect=AssertionError("Accessed Colab")))

@@ -40,6 +40,12 @@
       "path": "notebooks/sb3_training.ipynb"
     },
     {
+      "id": "aerial_training",
+      "label": "Experimental aerial training",
+      "description": "Train and compare four Quetzalcoatlus glide behaviors with PPO.",
+      "path": "notebooks/aerial_training.ipynb"
+    },
+    {
       "id": "google_drive_summary",
       "label": "Google Drive results summary",
       "description": "Collect and summarize training artifacts from Google Drive.",
@@ -3340,7 +3346,11 @@
       },
       "workflow": "glide",
       "screen_budgets": {
-        "glide": 32000
+        "glide": 32000,
+        "hold": 800,
+        "recover": 800,
+        "locomote": 800,
+        "follow_direction": 800
       },
       "training_notebooks": [
         "sb3_training"

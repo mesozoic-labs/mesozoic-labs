@@ -1,7 +1,11 @@
 """Keep the manual Actions form aligned with the models available to the managed CLI."""
 
 import re
+import textwrap
 
+import pytest
+
+from environments.shared.motion import aerial_config
 from environments.shared.paths import REPOSITORY_ROOT
 from environments.shared.species_names import model_ids, species_ids
 
@@ -48,6 +52,7 @@ def test_screen_tasks_are_routed_through_the_notebook(tmp_path):
     for species, behavior, rollout in (
         ("stegosaurus_stenops", "locomote", 168),
         ("quetzalcoatlus_northropi", "glide", 800),
+        *(("quetzalcoatlus_northropi", name, 800) for name in aerial_config.BEHAVIORS),
     ):
         ns = dict(repo_root=tmp_path, IN_COLAB=False)
         session = _select(ns, SPECIES=species, BEHAVIOR=behavior, MODE="preflight", USE_GOOGLE_DRIVE=False)
@@ -55,3 +60,42 @@ def test_screen_tasks_are_routed_through_the_notebook(tmp_path):
         assert ns["RECIPES"][behavior]["rollout_steps"] == rollout
         assert session.run_dir is None and session.config.run_kind == "screen"
         assert ns["BASELINE"]["steps"] == 1
+        if species in aerial_config.SPECIES:
+            assert ns["RECIPES"][behavior]["budget"] == (32_000 if behavior == "glide" else 800)
+            with session.make_env() as env:
+                assert env.observation_space.shape == ((18,) if behavior == "glide" else (21,))
+
+
+def test_flight_actions_validate_inputs_before_training(monkeypatch):
+    source = textwrap.dedent(WORKFLOW.split("python - <<'PY'\n", 1)[1].split("\n          PY", 1)[0])
+    for name, value in dict(
+        SPECIES="quetzalcoatlus_northropi", EMBODIMENT="anatomical", MODE="train", SEED="0", TOTAL_TIMESTEPS="800"
+    ).items():
+        monkeypatch.setenv(name, value)
+    for behavior in ("", "glide", *aerial_config.BEHAVIORS):
+        monkeypatch.setenv("BEHAVIOR", behavior)
+        exec(source, {})
+    for name, value in (("BEHAVIOR", "walk"), ("TOTAL_TIMESTEPS", "801"), ("SEED", str(2**32))):
+        with monkeypatch.context() as patch:
+            patch.setenv(name, value)
+            with pytest.raises(SystemExit):
+                exec(source, {})
+
+
+@pytest.mark.parametrize(
+    "settings",
+    [
+        {"RUN_ID": "../other"},
+        {"TRUNK_FROM": "/other"},
+        {"RUN_ID": "same", "TRUNK_FROM": "same"},
+        {"BEHAVIOR": "hold", "TRUNK_FROM": "other"},
+        {"BEHAVIOR": "glide", "TRUNK_FROM": "other"},
+    ],
+)
+def test_named_screen_ids_checked_before_storage(tmp_path, settings):
+    from .test_marine_notebook import _select
+
+    ns = dict(repo_root=tmp_path, IN_COLAB=False)
+    with pytest.raises(ValueError):
+        _select(ns, SPECIES="quetzalcoatlus_northropi", **({"BEHAVIOR": "recover"} | settings))
+    assert not (tmp_path / "logs").exists()

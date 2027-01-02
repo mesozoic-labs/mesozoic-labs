@@ -18,7 +18,8 @@ def add_behavior_argument(parser: argparse.ArgumentParser) -> None:
         help=(
             "Behavior (default hold, locomote for Stegosaurus, glide for Quetzalcoatlus). "
             "Staged models require hold → recover → locomote → follow_direction in order. "
-            "Each run reuses certified prerequisites by default. Swimmers train each behavior independently."
+            "Swimmers and the four named aerial tasks can train independently. "
+            "Use --trunk-from with a trusted preceding aerial run ID to transfer weights and statistics."
         ),
     )
 

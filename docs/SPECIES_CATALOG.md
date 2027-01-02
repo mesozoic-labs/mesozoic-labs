@@ -400,6 +400,10 @@ Long-winged glider. **Specialty:** Shallow glides with independent wing pitch.
 | Independent PPO task | Default timesteps |
 |---|---:|
 | `glide` | 32,000 |
+| `hold` | 800 |
+| `recover` | 800 |
+| `locomote` | 800 |
+| `follow_direction` | 800 |
 
 **Glide audit.** Compare height lost, forward travel and completion across initial bank angles and a roll disturbance.
 

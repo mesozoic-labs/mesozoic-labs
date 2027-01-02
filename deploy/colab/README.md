@@ -34,6 +34,41 @@ python -m deploy.colab.launch --species stegosaurus_stenops --seeds 42 --behavio
 python -m deploy.colab.launch --species quetzalcoatlus_northropi --seeds 42 --behavior glide --total-timesteps 800
 ```
 
+## Train a glider
+
+To train a specific *Quetzalcoatlus northropi* behavior, name the species
+and behavior explicitly. The launcher runs the same
+[SB3 notebook](../../notebooks/sb3_training.ipynb) as interactive Colab.
+Omitting the behavior keeps the original `glide` screen.
+
+```sh
+python -m deploy.colab.launch --campaign glide --species quetzalcoatlus_northropi \
+    --behavior hold --seeds 0 --total-timesteps 800 --hardware CPU
+```
+
+Choose `hold` for a steady descent, `recover` for a roll disturbance,
+`locomote` for speed tracking or `follow_direction` for a turn. These four
+experimental PPO tasks can each start from scratch. Aerial pilots default
+to one rollout of 800 decisions on CPU. Longer runs take positive multiples
+of 800. Follow [Connect and submit](#connect-and-submit) and add `--submit`
+to allocate a runtime.
+
+For these four behaviors, the launcher uses the campaign run ID as the
+folder name. After verification and release, inspect `evaluation.json` under
+`MyDrive/mesozoic-labs/logs/quetzalcoatlus_northropi/anatomical/ppo_screen/<run_id>/`.
+It compares the policy with the scripted glide. The same folder holds
+`run.json`, `policy.zip` and `observation.pkl`. Start a new campaign after
+an interruption. The runner saves only the final policy.
+
+To reuse a trusted policy and its observation statistics, give
+`--trunk-from` the completed run ID of the previous behavior in the order
+above. After the Hold run has synced, preview a Recover pilot with
+
+```sh
+python -m deploy.colab.launch --campaign glide --species quetzalcoatlus_northropi \
+    --behavior recover --seeds 0 --trunk-from glide-quetzalcoatlus_northropi-anatomical-hold-s0
+```
+
 ## Connect and submit
 
 Install the optional CLI in this environment only. Use Google's
@@ -80,7 +115,8 @@ manifest to save clean camera videos only. The default also saves a
 [dashboard](../../docs/SB3_TRAINING.md#choose-clean-videos-or-dashboards).
 
 `--species all` selects models supporting the requested behavior and embodiment.
-It defaults to Hold. The [sample manifest](hold.toml) requests full Hold budgets
+It defaults to Hold and includes Quetzalcoatlus only for `--behavior glide`.
+The [sample manifest](hold.toml) requests full Hold budgets
 for all nine eligible anatomical models and three seeds each. Review all 27 jobs before adding
 `--submit`. A TOML manifest accepts the notebook options in `launch --help`
 using underscores and arrays for species and seeds. Runtime limits and

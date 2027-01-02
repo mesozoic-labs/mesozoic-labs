@@ -406,6 +406,10 @@ def test_scan_quarantines_copied_screens_under_a_different_model_algorithm_or_ki
     ("species", "behavior"),
     [
         ("quetzalcoatlus_northropi", "glide"),
+        ("quetzalcoatlus_northropi", "hold"),
+        ("quetzalcoatlus_northropi", "recover"),
+        ("quetzalcoatlus_northropi", "locomote"),
+        ("quetzalcoatlus_northropi", "follow_direction"),
         ("stegosaurus_stenops", "locomote"),
         ("nanaimoteuthis_haggarti", "hold"),
         ("keuppia_levante", "follow_direction"),

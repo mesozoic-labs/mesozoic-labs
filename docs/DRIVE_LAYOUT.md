@@ -57,6 +57,17 @@ For Stegosaurus and Quetzalcoatlus, keep `policy.zip` and `observation.pkl`
 together. Their trainers save the final policy and its observation statistics
 before scoring it. Open `evaluation.json` for the results.
 
+### Aerial runs
+
+The [aerial notebook](../notebooks/aerial_training.ipynb) uses the same
+`quetzalcoatlus_northropi/anatomical/ppo_screen/<run_id>/` tree for Hold, Recover, Locomote and
+Follow Direction. Select `USE_GOOGLE_DRIVE` for persistent storage. The
+[Colab CLI](../deploy/colab/README.md#train-a-glider) also writes a receipt to
+`mesozoic-labs/colab-runs/<run_id>/1.json`. Keep the two JSON files, policy and observation
+statistics together. Load only trusted checkpoints.
+
+### Swimming runs
+
 Completed swimming runs include evaluation traces, `reports/summary.md` and charts.
 Training also saves a checkpoint. To reopen a swimming report, set `MODE = "view"`,
 paste the absolute run directory into `REPORT_DIR` and select **Run all**.

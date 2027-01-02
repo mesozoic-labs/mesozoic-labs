@@ -15,7 +15,7 @@ at 24 m/s. Its shoulders hold the wings out and pitch both leading edges up by a
 | Air and commands | [Wing parameters and initial state](anatomical/glide.py) and [shared air forces](../shared/motion/aerodynamics.py) |
 | Environment | [`GlideEnv`](anatomical/env.py), available through Gymnasium |
 | Motion checks | [Level glide](anatomical/assets/validation.json) and [loads, bank recovery and sensitivity](anatomical/assets/audit.json) |
-| Training | [PPO settings](../../configs/quetzalcoatlus_northropi/anatomical/glide.toml) · [Train and score a policy](#train-and-score-a-policy) |
+| Training | [Four aerial behaviors](#train-the-aerial-behaviors) · [PPO settings](../../configs/quetzalcoatlus_northropi/anatomical/glide.toml) · [Train and score a policy](#train-and-score-a-policy) |
 | Explore | [Animal profile](https://mesozoiclabs.com/animals/quetzalcoatlus_northropi) · [Model page](https://mesozoiclabs.com/docs/models/quetzalcoatlus_northropi/anatomical) · [3D Playground](https://mesozoiclabs.com/play/quetzalcoatlus/) |
 
 ### Anatomical review
@@ -94,6 +94,100 @@ Use `--json environments/quetzalcoatlus_northropi/anatomical/assets/audit.json` 
 `--trace` writes the **level reference** for rendering and Blender. It holds time in seconds and 97
 MuJoCo `qpos` rows at 24 Hz including both endpoints. Only the recorded images and poses are
 interpolated. The air calculation always steps at 500 Hz in the reference run.
+
+## Train the aerial behaviors
+
+In the [main Colab notebook](https://colab.research.google.com/github/mesozoic-labs/mesozoic-labs/blob/main/notebooks/sb3_training.ipynb)
+choose `quetzalcoatlus_northropi`, `anatomical`, PPO and one of `hold`, `recover`, `locomote`
+or `follow_direction`. Use the same settings in [Train a model](../../.github/workflows/train.yml).
+Keep `glide` to repeat the original single-task pilot. Its default is 32,000 decisions.
+
+For a side-by-side comparison, open [the aerial notebook](../../notebooks/aerial_training.ipynb) in local Jupyter or
+[open it in Colab](https://colab.research.google.com/github/mesozoic-labs/mesozoic-labs/blob/main/notebooks/aerial_training.ipynb).
+**Run all** trains Hold for 800 decisions with seed 0 and compares the saved policy with fixed
+4.6° wing targets. Each trial starts in midair and lasts up to four seconds.
+
+| Task | What the policy practises | Evaluation flights |
+| --- | --- | --- |
+| Hold | Settle into a steady descent at 24 m/s with wings level | Level start and ±1° banks |
+| Recover | Regain that glide after a roll upset | ±2.5° and ±5° banks, then two separate flights with opposite roll torques |
+| Locomote | Match a requested airspeed while limiting energy lost per metre | 23.5, 24 and 24.5 m/s |
+| Follow Direction | Steer the path of travel while limiting sideslip | Each speed with a course 2° left or right |
+
+To train locally from the repository root, run the following commands. Each training command writes a new directory. Omit `--warm-start` to train any task independently.
+
+```sh
+python -m pip install -c constraints.txt -e ".[train]"
+runs=logs/quetzalcoatlus_northropi/anatomical/ppo_screen
+python -m environments.shared.motion.train_aerial quetzalcoatlus_northropi \
+  --behavior hold --steps 800 --seed 0 --output $runs/hold
+python -m environments.shared.motion.train_aerial quetzalcoatlus_northropi \
+  --behavior recover --warm-start $runs/hold --output $runs/recover
+python -m environments.shared.motion.train_aerial quetzalcoatlus_northropi \
+  --behavior locomote --warm-start $runs/recover --output $runs/locomote
+python -m environments.shared.motion.train_aerial quetzalcoatlus_northropi \
+  --behavior follow_direction --warm-start $runs/locomote --output $runs/follow
+python -m environments.shared.motion.train_aerial --evaluate $runs/follow
+```
+
+The [PPO trainer](../shared/motion/train_aerial.py) defaults to one 800-decision rollout on CPU and seed 0.
+Use a positive multiple of 800 for a longer run. A warm start transfers the previous task's policy
+weights and observation statistics for this species, then starts a new optimizer and step budget.
+The original [18-observation pilot](#try-the-controls) uses a different input format.
+
+Keep `run.json`, `policy.zip` and `observation.pkl` together. Only load trusted runs.
+Pickle can execute code. The trainer checks file hashes and the model, task and scoring code before
+loading. Evaluation freezes the statistics and uses deterministic actions. Training writes both
+controllers' results to `evaluation.json`. Using `--evaluate` alone prints a fresh report without
+changing the files.
+
+### Choose where to train
+
+| Route | Start a run | Retrieve it |
+| --- | --- | --- |
+| [Colab notebook](../../notebooks/aerial_training.ipynb) | Set `BEHAVIOR` and `STEPS`. Use `PARENT_DIR` for the previous run if desired. | Select `USE_GOOGLE_DRIVE` before training or download the ZIP before disconnecting. |
+| [Google Colab CLI](../../deploy/colab/README.md#train-a-glider) | Preview the committed notebook on CPU. Only `--submit` requests a runtime. | The CLI saves to [Drive](../../docs/DRIVE_LAYOUT.md#aerial-runs) and records a receipt before disconnecting. |
+| [GitHub Actions](../../.github/workflows/train-aerial.yml) | Select **Train aerial PPO → Run workflow**. Choose the behavior, steps per task and seed. | Download the `aerial-<run-id>-<attempt>` artifact from the workflow run within 14 days. |
+| [Google Cloud Batch](../../deploy/batch/README.md#run-a-glider) | Preview one behavior and seed in a pinned training image. | Download the verified files from the run's Cloud Storage folder. |
+
+To check a Colab campaign from the terminal without allocating a runtime, run
+
+```sh
+python -m deploy.colab.launch --campaign glide --species quetzalcoatlus_northropi \
+  --behavior hold --seeds 0 --total-timesteps 800 --hardware CPU
+```
+
+**Train aerial PPO** defaults to a single Hold pilot. Enable `curriculum` to train each task
+through the selected behavior, starting from Hold. For example, the following GitHub CLI
+command **starts** a four-stage job on a hosted CPU runner with a 60-minute limit.
+
+```sh
+gh workflow run train-aerial.yml -f behavior=follow_direction -f steps=800 -f seed=0 -f curriculum=true
+```
+
+The artifact includes a comparison table and one folder per task. Extract it into `aerial/`
+at the commit in `summary.md` and run
+`python -m environments.shared.motion.train_aerial --evaluate aerial/follow_direction`.
+A workflow run in this public repository makes the results available to readers. The workflow
+only transfers weights produced in the same job.
+
+### Reading the first results
+
+A trial **completes** if the model flies for four seconds. It **settles** if it also stays within
+the [tracking limits](../shared/motion/README.md#score-a-glide) for at least the final half-second.
+In one local run of the commands above both controllers completed all 18 flights.
+
+| Task | PPO settled | Fixed targets settled |
+| --- | ---: | ---: |
+| Hold | 1/3 | 1/3 |
+| Recover | 1/6 | 2/6 |
+| Locomote | 0/3 | 0/3 |
+| Follow Direction | 0/6 | 0/6 |
+
+In Follow Direction, the policy reduced mean absolute course error from 2.00° to 1.60° while
+peak sideslip rose from nearly zero to 7.57°. This single seed and short budget check the training
+workflow. Reliable speed and turn control remain open questions. The tasks have no registered
+Gymnasium ID or certification. The site replays still show the original reference controllers.
 
 ## Try the controls
 
