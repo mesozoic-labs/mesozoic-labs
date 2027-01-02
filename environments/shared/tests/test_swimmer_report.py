@@ -7,14 +7,14 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from environments.nanaimoteuthis_haggarti.anatomical import ACTION_NAMES, hold
+from environments.nanaimoteuthis_haggarti.anatomical.evaluate_hold import summarize_pairs
+from environments.nanaimoteuthis_haggarti.anatomical.hold import FinHoldEnv
+from environments.nanaimoteuthis_haggarti.anatomical.motion import save_trace
+from environments.nanaimoteuthis_haggarti.anatomical.motion_metrics import summarize_motion
+from environments.nanaimoteuthis_haggarti.anatomical.report import build_report, write_comparison
+from environments.nanaimoteuthis_haggarti.anatomical.training import FinHeadingEnv
 from environments.shared.swimmer_config import FIN
-from examples.nanaimoteuthis_haggarti import ACTION_NAMES, hold
-from examples.nanaimoteuthis_haggarti.evaluate_hold import summarize_pairs
-from examples.nanaimoteuthis_haggarti.hold import FinHoldEnv
-from examples.nanaimoteuthis_haggarti.motion import save_trace
-from examples.nanaimoteuthis_haggarti.motion_metrics import summarize_motion
-from examples.nanaimoteuthis_haggarti.report import build_report, write_comparison
-from examples.nanaimoteuthis_haggarti.training import FinHeadingEnv
 
 from .test_swimmer_motion_metrics import _trace
 
@@ -143,7 +143,7 @@ def test_neutral_fault_excludes_policy_passes_and_keeps_both_plant_identities(tm
 
 
 def test_report_rebuild_only_includes_endurance_for_the_selected_panel(tmp_path):
-    from examples.shared.swim_endurance import ENDURANCE_STEM
+    from environments.shared.motion.swim_endurance import ENDURANCE_STEM
 
     _screen(tmp_path, 512, [(0.1, 0.1)])
     output = tmp_path / "reports"

@@ -1,5 +1,9 @@
 # Plant contract
 
+This contract covers the nine land models in the training curriculum. For the
+swimmers' fingerprint, see [swimming checkpoints](../environments/shared/motion/SWIMMING.md#run-a-screen).
+The [species catalog](SPECIES_CATALOG.md) also lists the glide and Stegosaurus locomotion tasks.
+
 The plant contract gives each model a reviewable identity that is more precise than a single model-file hash. A plant is
 keyed by its model, the pair (species, embodiment) of [SPECIES_NAMING.md](SPECIES_NAMING.md): its revision counters are
 the `[plants.<species>.<embodiment>]` table of `configs/plant_versions.toml` (schema 2), the manifest holds it at

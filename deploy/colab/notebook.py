@@ -107,6 +107,7 @@ def build_script(
         run_id=run_id,
         revision=revision,
         species=settings["SPECIES"],
+        embodiment=settings.get("EMBODIMENT", "anatomical"),
         seed=settings["SEED"],
         behavior=settings.get("BEHAVIOR", "hold"),
         settings_hash=hashlib.sha256(json.dumps(stable, sort_keys=True).encode()).hexdigest(),
@@ -332,6 +333,8 @@ def _execute(cells, identity, attempt, checkpoint_step):
         latest = json.loads((source / "progress.json").read_text())
         if (
             any(saved[key] != identity[key] for key in ("species", "behavior", "seed"))
+            or saved.get("embodiment", "anatomical") != identity["embodiment"]
+            or any(latest.get(k, identity[k]) != identity[k] for k in ("species", "embodiment", "behavior"))
             or latest.get("latest_checkpoint") != relative
             or previous["stage"] != identity["behavior"]
             or latest["state"] not in ("training", "checkpoint")
@@ -356,6 +359,8 @@ def _execute(cells, identity, attempt, checkpoint_step):
         receipt.parent.mkdir(parents=True, exist_ok=attempt > 1)
         if attempt > 1:
             previous = json.loads(receipt.with_name(f"{attempt - 1}.json").read_text())
+            # Older receipts only bind the embodiment through settings_hash and the run path.
+            previous.setdefault("embodiment", identity["embodiment"])
             if (
                 any(previous.get(k) != v for k, v in identity.items())
                 or previous.get("attempt") != attempt - 1
@@ -372,27 +377,38 @@ def _execute(cells, identity, attempt, checkpoint_step):
             if tag != "finish":  # Leave 'verified' visible during Drive flush and disconnect.
                 status("training" if tag == "train" or (tag == "resume" and attempt > 1) else tag)
             if tag == "confirm":
+                from environments.shared.species_names import model_entry, require_model_id
                 from notebook_support.sb3 import marine_training
 
                 marine = identity["species"] in marine_training.SPECIES
+                # The pinned revision may predate the workflow field and swimmer manifest entries.
+                staged = (
+                    not marine
+                    and model_entry(require_model_id(identity["species"], scope["EMBODIMENT"])).get(
+                        "workflow", "curriculum"
+                    )
+                    == "curriculum"
+                )
                 if marine:
                     tree = root / "logs" / marine_training.run_tree(identity["species"], identity["behavior"])
                     if attempt > 1:
                         continue_swimmer(tree)
-                else:
+                elif staged:
                     scope["RUN_ID"] = run_id
+                elif attempt > 1:
+                    raise ValueError("This task saves only the final policy")
             cell = compile(code, f"sb3_training.ipynb#{tag}", "exec")
             if tag == "storage":
                 mounted(mount)
                 if marine:
                     scope["session"].swimmer_output = tree / datetime.now().strftime("%Y%m%d_%H%M%S_%f")
-                else:
+                elif staged:
                     review_checkpoint = check_run()
                 # The CLI already completed consent. Preserve the notebook's own
                 # storage decisions and fail closed if the mount disappeared.
                 with patch.object(drive, "mount", mounted):
                     exec(cell, scope)
-            elif tag == "resume" and attempt > 1 and not marine:
+            elif tag == "resume" and attempt > 1 and staged:
                 resume_land(cell, review_checkpoint)
             elif tag in ("plots", "replays"):
                 # Show the saved paths in the terminal. Media generation and
@@ -401,7 +417,7 @@ def _execute(cells, identity, attempt, checkpoint_step):
                 paths = tuple(replace(item, show=partial(print, item.path)) for item in items)
                 with patch.object(scope["session"], tag, return_value=paths):
                     exec(cell, scope)
-            elif tag == "train" and not marine:
+            elif tag == "train" and staged:
                 from notebook_support.sb3 import curriculum
 
                 original_halt = curriculum.halt

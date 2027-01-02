@@ -138,9 +138,9 @@ def observation_schema(env: Any) -> str:
     test subclass) reads that model's schema.
     """
     from .plant_contract.versions import load_plant_versions
-    from .species_names import model_entry, model_ids
+    from .species_names import curriculum_model_ids, model_entry
 
-    entrypoints = {str(model_entry(model_id)["env_entrypoint"]): model_id for model_id in model_ids()}
+    entrypoints = {str(model_entry(model_id)["env_entrypoint"]): model_id for model_id in curriculum_model_ids()}
     for cls in type(env).__mro__:
         model_id = entrypoints.get(f"{cls.__module__}:{cls.__qualname__}")
         if model_id is not None:

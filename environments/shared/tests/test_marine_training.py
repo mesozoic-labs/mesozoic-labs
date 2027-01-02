@@ -4,8 +4,8 @@ import gymnasium as gym
 import numpy as np
 import pytest
 
-from examples.nanaimoteuthis_haggarti.heading_pilot import evaluate, evaluation_options
-from examples.nanaimoteuthis_haggarti.training import FinHeadingEnv
+from environments.nanaimoteuthis_haggarti.anatomical.heading_pilot import evaluate, evaluation_options
+from environments.nanaimoteuthis_haggarti.anatomical.training import FinHeadingEnv
 
 
 @pytest.mark.parametrize("env_type", [FinHeadingEnv])

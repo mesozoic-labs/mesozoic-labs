@@ -11,7 +11,7 @@ from deploy.batch.storage import Storage, run_files
 from deploy.batch.tests.fake_bucket import FakeBucket
 from deploy.batch.tests.fake_drive import FakeDrive
 
-TREE = "marine/keuppia_levante/hold"
+TREE = "keuppia_levante/anatomical/ppo_screen"
 SUMMARY = "reports/summary.json"
 
 

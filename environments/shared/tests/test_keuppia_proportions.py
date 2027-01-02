@@ -44,12 +44,12 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 
-from examples.keuppia_levante.build import MODEL_PATH
-from examples.keuppia_levante.proportions import FUNNEL as FUNNEL_LINE
-from examples.keuppia_levante.swim import JET_N, apply_action, load_swimmer, trim_command
-from examples.keuppia_levante.validate import run_trial, tension_command
-from examples.shared.hydrodynamics import AddedMass
-from examples.shared.swim_screen import limits
+from environments.keuppia_levante.anatomical.build import MODEL_PATH
+from environments.keuppia_levante.anatomical.proportions import FUNNEL as FUNNEL_LINE
+from environments.keuppia_levante.anatomical.swim import JET_N, apply_action, load_swimmer, trim_command
+from environments.keuppia_levante.anatomical.validate import run_trial, tension_command
+from environments.shared.motion.hydrodynamics import AddedMass
+from environments.shared.motion.swim_screen import limits
 
 from .test_nanaimoteuthis_proportions import content, drawn, section
 

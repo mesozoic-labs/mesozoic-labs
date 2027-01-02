@@ -19,7 +19,7 @@ joined column:
     reward    <species>  <embodiment>  <stage id>      <name>  <summary, poses or digest>
     <label>   ERROR      <exception>   <first line of its message>
 
-Every model comes from the species manifest (``species_names.model_ids()``),
+Every model comes from the species manifest (``species_names.curriculum_model_ids()``),
 in sorted order, and every path is built from it: a recovery calibration or
 a behavior recipe under ``configs/`` that no model owns is an ERROR line, as
 is a section that finds none at all.
@@ -252,9 +252,9 @@ def _file_sha(path: Path) -> str:
 
 def _models() -> list[ModelId]:
     """Every manifest model, sorted (species, then embodiment): the order of every section."""
-    from environments.shared.species_names import model_ids
+    from environments.shared.species_names import curriculum_model_ids
 
-    return sorted(model_ids())
+    return sorted(curriculum_model_ids())
 
 
 def _label(model_id: ModelId) -> str:

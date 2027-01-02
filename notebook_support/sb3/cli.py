@@ -16,8 +16,8 @@ def add_behavior_argument(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--behavior",
         help=(
-            f"Stage ID or recipe label (default {TrainingConfig.behavior}). "
-            "Land models require hold → recover → locomote → follow_direction in order. "
+            "Behavior (default hold, locomote for Stegosaurus, glide for Quetzalcoatlus). "
+            "Staged models require hold → recover → locomote → follow_direction in order. "
             "Each run reuses certified prerequisites by default. Swimmers train each behavior independently."
         ),
     )
@@ -31,7 +31,7 @@ def add_interval_arguments(parser: argparse.ArgumentParser) -> None:
 
 def add_swimmer_arguments(parser: argparse.ArgumentParser) -> None:
     """Keep the managed CLI and Batch swimmer controls in sync."""
-    marine = parser.add_argument_group("swimmers (requires a source checkout)")
+    marine = parser.add_argument_group("swimmers")
     marine.add_argument("--eval-seeds", help="Space-separated seeds in quotes")
     marine.add_argument("--eval-workers", type=int)
     marine.add_argument("--record-forces", action=argparse.BooleanOptionalAction)
@@ -93,6 +93,11 @@ def run(species: str, embodiment: str, argv: Sequence[str]) -> None:
     session = TrainingSession(REPOSITORY_ROOT, display_inline=False)
     session.runtime = Runtime()  # A CLI invocation never reuses the notebook kernel's last run ID.
     try:
+        from environments.shared.motion.ppo import recipe_for
+        from environments.shared.species_names import require_model_id
+
+        if recipe := recipe_for(require_model_id(species, embodiment)):
+            settings.setdefault("behavior", recipe.behavior)
         session.configure_form(
             {}, species=species, embodiment=embodiment, use_google_drive=False, auto_disconnect=False, **settings
         )

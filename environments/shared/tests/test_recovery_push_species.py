@@ -10,11 +10,11 @@ from environments.shared.config import load_stage_config
 from environments.shared.floor_contact.morphology import Morphology
 from environments.shared.perturbation import derive_push_parameters, home_floor_contacts
 from environments.shared.recovery_evaluation import posture_sample
-from environments.shared.species_names import model_ids
+from environments.shared.species_names import curriculum_model_ids
 from environments.shared.species_registry import env_class
 
 
-@pytest.mark.parametrize("model_id", model_ids(backend="stable-baselines3"), ids=str)
+@pytest.mark.parametrize("model_id", curriculum_model_ids(), ids=str)
 def test_scaled_impulse_reaches_the_trunk_without_changing_quiet_stance(model_id):
     cls = env_class(model_id)
     hold = load_stage_config(model_id, "hold")["env_kwargs"]

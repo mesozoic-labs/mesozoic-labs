@@ -11,10 +11,10 @@ import pytest
 from environments.shared.config import build_env
 from environments.shared.model_id import ModelId
 from environments.shared.scripts import foot_sensor_report
-from environments.shared.species_names import model_ids
+from environments.shared.species_names import curriculum_model_ids
 
 
-@pytest.mark.parametrize("model_id", model_ids(), ids=str)
+@pytest.mark.parametrize("model_id", curriculum_model_ids(), ids=str)
 def test_settled_foot_sensor_report(model_id):
     row = foot_sensor_report.report(model_id)
     assert row["n_floor_contacts"] > 0

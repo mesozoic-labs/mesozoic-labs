@@ -15,11 +15,11 @@ from environments.shared.gait.balance_telemetry import (
 from environments.shared.gait.morphology import Morphology
 from environments.shared.gait.recorder import SubstepContactRecorder
 from environments.shared.gait.stance_metrics import episode_stance_metrics
-from environments.shared.species_names import model_ids
+from environments.shared.species_names import curriculum_model_ids
 from environments.shared.species_registry import get_species_config
 
 
-@pytest.mark.parametrize("model_id", model_ids(), ids=str)
+@pytest.mark.parametrize("model_id", curriculum_model_ids(), ids=str)
 def test_balance_capture_is_inert_and_measures_every_foot(model_id):
     env_class = get_species_config(model_id).env_class
     kwargs = load_stage_config(model_id, "hold")["env_kwargs"]

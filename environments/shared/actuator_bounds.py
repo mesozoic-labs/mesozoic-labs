@@ -135,7 +135,7 @@ def at_cap(model: Any, data: Any) -> np.ndarray:
     CLIP_EPS * forcerange``.  An actuator with no force limit (a torque
     motor, whose hinge torque is its force times its gear) is at its cap when its
     command is: ``|ctrl|`` normalized to its ctrlrange half-span ``>=
-    CLIP_EPS`` (``examples/triceratops_horridus/check_anatomy.py``'s
+    CLIP_EPS`` (``environments/triceratops_horridus/anatomical/reference/check_anatomy.py``'s
     ``|ctrl| > 0.999`` on a [-1, 1] range).
     """
     fr = model.actuator_forcerange[:, 1]

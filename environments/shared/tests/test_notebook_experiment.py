@@ -159,7 +159,7 @@ def _policy_session(tmp_path, monkeypatch, **options):
 
 
 def test_fresh_ppo_uses_the_runners_settings_and_rounds_up(tmp_path, monkeypatch):
-    from examples.shared.train_marine import PPO_KWARGS
+    from environments.shared.motion.train_marine import PPO_KWARGS
 
     rollout = PPO_KWARGS["n_steps"]
     assert rollout == 5_120

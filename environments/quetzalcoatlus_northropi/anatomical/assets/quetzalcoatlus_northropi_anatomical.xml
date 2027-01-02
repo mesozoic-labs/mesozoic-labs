@@ -1,0 +1,102 @@
+<mujoco model="quetzalcoatlus_northropi_anatomical">
+  <!-- Free flight in SI units. Air loads are applied by Python at the two quarter-chord sites.
+       The visual meshes have no contact, fluid or inertia contribution. No launch or landing. -->
+  <compiler angle="radian" inertiafromgeom="false"/>
+  <option timestep="0.002" integrator="implicitfast" gravity="0 0 -9.81"/>
+  <statistic center="0 0 100" extent="11"/>
+  <visual>
+    <global offwidth="1600" offheight="900"/>
+    <headlight ambient=".5 .5 .5" diffuse=".5 .5 .5" specular=".15 .15 .15"/>
+  </visual>
+  <default>
+    <geom group="3" contype="0" conaffinity="0" material="hide"/>
+    <site size=".025" rgba="0 0 0 0"/>
+    <default class="elevate">
+      <joint range="-.35 .35"/>
+      <position kp="45000" kv="1700" ctrlrange="-.25 .25" forcerange="-4500 4500"/>
+    </default>
+    <default class="pitch">
+      <joint axis="0 -1 0" range="-.3 .3"/>
+      <position kp="1200" kv="65" ctrlrange="-.25 .25" forcerange="-120 120"/>
+    </default>
+  </default>
+  <asset>
+    <texture type="skybox" builtin="gradient" rgb1=".56 .69 .73" rgb2=".92 .94 .92" width="256" height="256"/>
+    <material name="hide" rgba=".18 .32 .34 1"/>
+    <material name="ventral" rgba=".68 .69 .57 1"/>
+    <material name="membrane" rgba=".75 .46 .24 1"/>
+    <material name="crest" rgba=".8 .29 .11 1"/>
+    <material name="bill" rgba=".85 .64 .32 1"/>
+    <material name="eye" rgba=".055 .057 .064 1"/>
+    <!-- Each tapered panel spans 4.8 m from shoulder to tip, chord 1.4 to 0.10 m. -->
+    <mesh name="panel" vertex=".35 0 0  0 0 .064  0 0 -.064  -1.05 0 0
+                               .025 4.8 0  0 4.8 .008  0 4.8 -.008  -.075 4.8 0"/>
+    <mesh name="beak" vertex="1.95 -.10 .50  1.95 .10 .50  1.95 -.08 .27  1.95 .08 .27
+                              2.40 0 .44  2.42 -.08 .31  2.42 .08 .31  3.95 0 -.10"/>
+    <mesh name="ridge" vertex="1.68 0 .48  1.95 -.065 .46  1.95 .065 .46  1.83 0 .71  2.37 0 .41"/>
+    <!-- Textured, weightless Blender surfaces. Geom group 3 shows the analytic panels
+         and the simple body underneath. Keep these skins out of force calculations. -->
+    <texture name="skin_arms" type="2d" file="skins/arms.png" colorspace="linear"/>
+    <material name="skin_arms" texture="skin_arms" specular="0.08" shininess="0.16"/>
+    <skin name="arms" group="1" material="skin_arms" file="skins/arms.skn"/>
+    <texture name="skin_bill" type="2d" file="skins/bill.png" colorspace="linear"/>
+    <material name="skin_bill" texture="skin_bill" specular="0.18" shininess="0.32"/>
+    <skin name="bill" group="1" material="skin_bill" file="skins/bill.skn"/>
+    <texture name="skin_crest" type="2d" file="skins/crest.png" colorspace="linear"/>
+    <material name="skin_crest" texture="skin_crest" specular="0.08" shininess="0.14"/>
+    <skin name="crest" group="1" material="skin_crest" file="skins/crest.skn"/>
+    <texture name="skin_eyes" type="2d" file="skins/eyes.png" colorspace="linear"/>
+    <material name="skin_eyes" texture="skin_eyes" specular="0.3" shininess="0.45"/>
+    <skin name="eyes" group="1" material="skin_eyes" file="skins/eyes.skn"/>
+    <texture name="skin_hide" type="2d" file="skins/hide.png" colorspace="linear"/>
+    <material name="skin_hide" texture="skin_hide" specular="0.06" shininess="0.11"/>
+    <skin name="hide" group="1" material="skin_hide" file="skins/hide.skn"/>
+    <texture name="skin_membrane" type="2d" file="skins/membrane.png" colorspace="linear"/>
+    <material name="skin_membrane" texture="skin_membrane" specular="0.08" shininess="0.14"/>
+    <skin name="membrane" group="1" material="skin_membrane" file="skins/membrane.skn"/>
+  </asset>
+  <worldbody>
+    <light type="directional" dir="-.5 .4 -1" diffuse=".45 .4 .32" specular=".12 .12 .12" castshadow="false"/>
+    <body name="torso" pos="0 0 100">
+      <freejoint name="root"/>
+      <inertial pos="0 0 0" mass="160" diaginertia="10 155 160"/>
+      <geom type="ellipsoid" pos="-.235 0 0" size=".715 .28 .26"/>
+      <geom type="ellipsoid" pos="-.22 0 -.09" size=".62 .24 .20" material="ventral"/>
+      <geom type="capsule" fromto=".25 0 .05 1.85 0 .40" size=".085"/>
+      <geom type="capsule" fromto=".25 0 .006 1.84 0 .357" size=".069" material="ventral"/>
+      <geom type="ellipsoid" pos="1.955 0 .411" size=".255 .13 .143"/>
+      <geom type="mesh" mesh="beak" material="bill"/>
+      <geom type="mesh" mesh="ridge" material="crest"/>
+      <geom type="sphere" pos="2.02 .119 .47" size=".029" material="eye"/>
+      <geom type="sphere" pos="2.02 -.119 .47" size=".029" material="eye"/>
+      <geom type="capsule" fromto="-.60 .13 -.06 -1.21 .36 -.14" size=".076"/>
+      <geom type="capsule" fromto="-.60 -.13 -.06 -1.21 -.36 -.14" size=".076"/>
+      <geom type="capsule" fromto="-1.21 .36 -.14 -2.25 .45 -.16" size=".036"/>
+      <geom type="capsule" fromto="-1.21 -.36 -.14 -2.25 -.45 -.16" size=".036"/>
+      <body name="l_wing" pos="0 .2 0">
+        <inertial pos="0 1.4 0" mass="20" diaginertia="24 1.2 25"/>
+        <joint name="l_shoulder_roll" class="elevate" axis="1 0 0"/>
+        <joint name="l_shoulder_pitch" class="pitch"/>
+        <geom type="mesh" mesh="panel" material="membrane"/>
+        <geom type="capsule" fromto=".23 0 0 .148 2.4 0" size=".055"/>
+        <geom type="capsule" fromto=".148 2.4 0 0 4.77 0" size=".026"/>
+        <site name="l_center" pos="0 1.706666667 0"/>
+      </body>
+      <body name="r_wing" pos="0 -.2 0">
+        <inertial pos="0 -1.4 0" mass="20" diaginertia="24 1.2 25"/>
+        <joint name="r_shoulder_roll" class="elevate" axis="-1 0 0"/>
+        <joint name="r_shoulder_pitch" class="pitch"/>
+        <geom type="mesh" mesh="panel" quat="0 1 0 0" material="membrane"/>
+        <geom type="capsule" fromto=".23 0 0 .148 -2.4 0" size=".055"/>
+        <geom type="capsule" fromto=".148 -2.4 0 0 -4.77 0" size=".026"/>
+        <site name="r_center" pos="0 -1.706666667 0"/>
+      </body>
+    </body>
+  </worldbody>
+  <actuator>
+    <position name="l_elevation" joint="l_shoulder_roll" class="elevate"/>
+    <position name="l_incidence" joint="l_shoulder_pitch" class="pitch"/>
+    <position name="r_elevation" joint="r_shoulder_roll" class="elevate"/>
+    <position name="r_incidence" joint="r_shoulder_pitch" class="pitch"/>
+  </actuator>
+</mujoco>

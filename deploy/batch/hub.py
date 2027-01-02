@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 
 from environments.shared.hub import add_publish_options, publish_command
 from environments.shared.hub_bundle import validate_run_id
-from environments.shared.species_names import species_ids
+from environments.shared.species_names import curriculum_species_ids
 
 from .bucket import Bucket
 from .parents import stage_parents
@@ -29,7 +29,7 @@ def stage_runs(species: str, run_ids: list[str], directory: Path) -> list[Path]:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    parser.add_argument("species", choices=species_ids())
+    parser.add_argument("species", choices=curriculum_species_ids())
     parser.add_argument("run_id", help="Published run ID, without the Batch attempt suffix")
     parser.add_argument("replicates", nargs="*", help="Additional published runs of the same behavior on other seeds")
     add_publish_options(parser)

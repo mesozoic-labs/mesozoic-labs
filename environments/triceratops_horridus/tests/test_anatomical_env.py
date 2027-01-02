@@ -11,7 +11,7 @@ from environments.shared.floor_contact.morphology import Morphology
 from environments.shared.model_id import ModelId
 from environments.shared.paths import REPOSITORY_ROOT
 from environments.shared.task_fingerprint import stage_task_fingerprint
-from examples.triceratops_horridus.reference_walk import MODEL_PATH, ReferenceWalk
+from environments.triceratops_horridus.anatomical.reference.reference_walk import MODEL_PATH, ReferenceWalk
 
 ADULT = ModelId("triceratops_horridus", "anatomical")
 

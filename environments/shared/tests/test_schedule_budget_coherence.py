@@ -19,12 +19,12 @@ species or stage is covered the moment its config lands.
 from __future__ import annotations
 
 from environments.shared.config import load_all_stages
-from environments.shared.species_names import model_ids
+from environments.shared.species_names import curriculum_model_ids
 
 
 def test_ent_coef_decay_completes_within_every_committed_stage_budget() -> None:
     checked = 0
-    for model_id in model_ids():
+    for model_id in curriculum_model_ids():
         for stage, cfg in load_all_stages(model_id).items():
             decay = cfg["ppo_kwargs"].get("ent_coef_decay_timesteps")
             budget = cfg["curriculum_kwargs"].get("timesteps")

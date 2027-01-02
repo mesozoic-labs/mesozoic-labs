@@ -123,10 +123,10 @@ def test_the_switch_is_a_boolean_popped_from_the_ppo_table():
 def test_no_stage_config_turns_the_critic_phase_on():
     # Off by default: the switch is a launch choice (the notebook's CRITIC_PHASE, or --override
     # ppo.critic_phase=true), never a committed stage key.  No stage declares a warm_start_ curriculum key either.
-    from environments.shared.species_names import model_ids
+    from environments.shared.species_names import curriculum_model_ids
     from environments.shared.stage_manifest import load_stage_manifest
 
-    for model_id in model_ids():
+    for model_id in curriculum_model_ids():
         for entry in load_stage_manifest(model_id).stages:
             config = load_stage_config(model_id, entry.reference)
             ppo = dict(config.get("ppo_kwargs", {}))

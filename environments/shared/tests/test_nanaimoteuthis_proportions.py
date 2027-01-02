@@ -32,7 +32,7 @@ from scipy.signal import find_peaks
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 
-from examples.nanaimoteuthis_haggarti.physics import load_swimmer
+from environments.nanaimoteuthis_haggarti.anatomical.physics import load_swimmer
 
 #: Value, lowest and highest. All are estimates except the total length, which is chosen.
 TOTAL_LENGTH = (8.0, 6.6, 18.6)

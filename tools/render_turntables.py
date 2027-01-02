@@ -26,12 +26,12 @@ LIGHT, DARK = (243, 243, 235), (34, 46, 39)
 ELEVATED_VIEWS = {
     "quetzalcoatlus_northropi-anatomical": (155, -28),
     "nanaimoteuthis_haggarti-anatomical": (226, -24),
-    "keuppia_levante-robot": (113, -32),
+    "keuppia_levante-anatomical": (113, -32),
 }
 # The suckers and arm tips of the two octopuses and the feathers of the Velociraptor are finer than a pixel. Each frame
 # is rendered at twice its size and averaged, so that they do not flicker as the animal turns.
 OVERSAMPLE = {
-    "keuppia_levante-robot": 2,
+    "keuppia_levante-anatomical": 2,
     "nanaimoteuthis_haggarti-anatomical": 2,
     "velociraptor_mongoliensis-anatomical": 2,
 }
@@ -46,9 +46,6 @@ def subjects(triceratops_xml):
                 yield "triceratops-anatomical", triceratops_xml or path
             else:
                 yield f"{species}-{version}", path
-    yield "stegosaurus_stenops-anatomical", ROOT / "examples/stegosaurus_stenops/model.xml"
-    for name in ELEVATED_VIEWS:
-        yield name, ROOT / "examples" / name.rsplit("-", 1)[0] / "model.xml"
 
 
 def studio(model):
@@ -95,7 +92,7 @@ def orbit_camera(model, data, scene, options, elevation, fit_full_orbit=False):
     low, high = points.min(axis=0), points.max(axis=0)
     camera = mujoco.MjvCamera()
     camera.lookat[:] = (low + high) / 2
-    if model.names.split(b"\0", 1)[0] == b"quetzalcoatlus_northropi":
+    if model.names.split(b"\0", 1)[0] == b"quetzalcoatlus_northropi_anatomical":
         # Centre the turn on the shoulders. The long bill would otherwise
         # displace the extended wings far to one side in the opening view.
         camera.lookat[:] = data.body("torso").xpos
@@ -262,8 +259,8 @@ def render_adult_profile(model, data, options, destination):
 
 
 def render(path, name, site):
-    if name == "keuppia_levante-robot":
-        # The tabletop experiment has no skybox. Add one to the studio scene so
+    if name == "keuppia_levante-anatomical":
+        # The tabletop model has no skybox. Add one to the studio scene so
         # the light/dark plates and their transparent poster share the site palette.
         spec = mujoco.MjSpec.from_file(str(path))
         spec.add_texture(

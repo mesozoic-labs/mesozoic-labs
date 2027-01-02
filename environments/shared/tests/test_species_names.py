@@ -14,6 +14,7 @@ import pytest
 from environments.shared.config import load_all_stages
 from environments.shared.model_id import EMBODIMENTS, ModelId
 from environments.shared.species_names import (
+    curriculum_model_ids,
     model_display_name,
     model_ids,
     species_display_name,
@@ -33,6 +34,10 @@ SPECIES_DISPLAY_NAMES = {
     "compsognathus_longipes": "Compsognathus longipes",
     "allosaurus_fragilis": "Allosaurus fragilis",
     "triceratops_horridus": "Triceratops horridus",
+    "stegosaurus_stenops": "Stegosaurus stenops",
+    "nanaimoteuthis_haggarti": "Nanaimoteuthis haggarti",
+    "keuppia_levante": "Keuppia levante",
+    "quetzalcoatlus_northropi": "Quetzalcoatlus northropi",
 }
 MODEL_DISPLAY_NAMES = {
     ModelId("velociraptor_mongoliensis", "anatomical"): "Velociraptor mongoliensis (Anatomical)",
@@ -44,10 +49,14 @@ MODEL_DISPLAY_NAMES = {
     ModelId("allosaurus_fragilis", "anatomical"): "Allosaurus fragilis (Anatomical)",
     ModelId("triceratops_horridus", "anatomical"): "Triceratops horridus (Anatomical)",
     ModelId("triceratops_horridus", "robot"): "Triceratops horridus (Robot)",
+    ModelId("stegosaurus_stenops", "anatomical"): "Stegosaurus stenops (Anatomical)",
+    ModelId("nanaimoteuthis_haggarti", "anatomical"): "Nanaimoteuthis haggarti (Anatomical)",
+    ModelId("keuppia_levante", "anatomical"): "Keuppia levante (Anatomical)",
+    ModelId("quetzalcoatlus_northropi", "anatomical"): "Quetzalcoatlus northropi (Anatomical)",
 }
 
 
-@pytest.mark.parametrize("model_id", model_ids(), ids=lambda m: f"{m.species}-{m.embodiment}")
+@pytest.mark.parametrize("model_id", curriculum_model_ids(), ids=lambda m: f"{m.species}-{m.embodiment}")
 @pytest.mark.usefixtures("stable_provenance")
 def test_the_notebook_selection_runs_the_model_and_its_environment(model_id, capsys, tmp_path):
     from notebook_support.sb3.curriculum import Curriculum
@@ -99,7 +108,7 @@ def test_backend_specific_models_do_not_advertise_unimplemented_jax():
 
 def test_an_unknown_species_is_refused_for_training_and_for_labels():
     with pytest.raises(ValueError, match="Unknown species"):
-        get_species_config(ModelId("stegosaurus_stenops", "anatomical"))
+        get_species_config(ModelId("unknown_animal", "anatomical"))
     with pytest.raises(ValueError, match="Unknown species"):
         species_display_name("My custom dinosaur")
 
@@ -111,14 +120,13 @@ def _selector_options(source, name):
     return None
 
 
-def test_colab_model_selectors_cover_the_manifest_and_the_experimental_swimmers():
+def test_colab_model_selectors_cover_the_manifest_in_order():
     """One pair of selectors covers both training routes."""
-    from examples.shared.swimming import SPECIES as swimmers
 
     for source in cell_sources(REPO_ROOT / "notebooks" / "sb3_training.ipynb"):
         species = _selector_options(source, "SPECIES")
         if species is not None:
-            assert species == [*species_ids(), *swimmers]
+            assert species == list(species_ids())
             assert _selector_options(source, "EMBODIMENT") == list(EMBODIMENTS)
             break
     else:

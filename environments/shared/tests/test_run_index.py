@@ -35,7 +35,7 @@ from environments.shared.model_id import ModelId
 from environments.shared.reporting import run_index, save_result_bundle, stage_artifacts
 from environments.shared.result_bundle import inventory, write_gate_verdict
 from environments.shared.scripts import run_report
-from environments.shared.species_names import model_ids
+from environments.shared.species_names import curriculum_model_ids
 from environments.shared.stage_manifest import load_stage_manifest, stage_dirname
 
 from .notebook_cells import REPO_ROOT, code_cell, exec_top_level_def
@@ -280,7 +280,7 @@ def _run(logs: Path, model_id: ModelId, tree: str = "ppo", run_id: str = "202611
 
 
 # ---------------------------------------------------------------------------------------------- classification
-@pytest.mark.parametrize("model_id", model_ids(), ids=str)
+@pytest.mark.parametrize("model_id", curriculum_model_ids(), ids=str)
 def test_every_file_a_real_stage_and_run_hold_is_classified(model_id):
     stage = stage_dirname(model_id, 1)
     stage_files = [*REAL_STAGE_FILES, *OTHER_STAGE_FILES, *_history_pages(), *_replays(model_id)]
@@ -1317,7 +1317,7 @@ def test_the_current_plant_is_the_committed_generated_manifest(monkeypatch):
     monkeypatch.setattr(run_index, "_committed_plant", COMMITTED_PLANT)
     from environments.shared.plant_contract.constants import PLANT_IDENTITY_SCHEMA
 
-    for model_id in model_ids():
+    for model_id in curriculum_model_ids():
         entry = COMMITTED_PLANT(model_id)
         assert entry is not None, model_id
         physics, interface = entry["physics"], entry["policy_interface"]
@@ -1618,7 +1618,7 @@ def test_the_declared_probes_are_the_ones_the_stage_rolls(tmp_path, monkeypatch)
     from .stance_heading_helpers import HEADING_CURRICULUM
 
     configs = []
-    for model_id in model_ids():
+    for model_id in curriculum_model_ids():
         for config in load_all_stages(model_id).values():
             if config["curriculum_kwargs"].get("gate_kind") in STANCE_GATE_KINDS:
                 configs.append(config)

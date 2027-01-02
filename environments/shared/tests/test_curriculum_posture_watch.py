@@ -187,9 +187,9 @@ class TestSettings:
 
     def test_no_committed_stage_sets_a_knob(self):
         from environments.shared.config import load_all_stages
-        from environments.shared.species_names import model_ids
+        from environments.shared.species_names import curriculum_model_ids
 
-        for model_id in model_ids():
+        for model_id in curriculum_model_ids():
             for config in load_all_stages(model_id).values():
                 assert not set(POSTURE_DRIFT_KEYS) & set(config.get("curriculum_kwargs", {})), model_id
 
@@ -465,7 +465,7 @@ class TestTheTrendSettings:
 
     def test_the_knobs_configure_a_diagnostic_in_no_gate_or_hyperparameter_digest(self):
         from environments.shared.config import hyperparameters_sha256, load_all_stages
-        from environments.shared.species_names import model_ids
+        from environments.shared.species_names import curriculum_model_ids
 
         assert set(POSTURE_TREND_KEYS) <= _DIAGNOSTIC_KEYS
         config = load_stage_config(TYRANNOSAURUS_REX, "hold")
@@ -475,7 +475,7 @@ class TestTheTrendSettings:
         assert gate_config_view(widened["curriculum_kwargs"]) == gate_config_view(config["curriculum_kwargs"])
         for algorithm in ("ppo", "sac"):
             assert hyperparameters_sha256(widened, algorithm) == hyperparameters_sha256(config, algorithm)
-        for model_id in model_ids():
+        for model_id in curriculum_model_ids():
             for stage in load_all_stages(model_id).values():
                 assert not set(POSTURE_TREND_KEYS) & set(stage.get("curriculum_kwargs", {})), model_id
 

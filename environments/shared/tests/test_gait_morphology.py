@@ -30,7 +30,7 @@ from environments.shared.gait.morphology import FootRegistryEntry, Morphology, M
 from environments.shared.model_id import ModelId
 from environments.shared.record_fields import is_sha256_digest
 from environments.shared.result_bundle.hashing import canonical_json_sha256
-from environments.shared.species_names import model_ids
+from environments.shared.species_names import curriculum_model_ids
 from environments.shared.species_registry import get_species_config
 
 ALLOSAURUS_FRAGILIS = ModelId("allosaurus_fragilis", "anatomical")
@@ -203,11 +203,11 @@ def stance_env():
 )
 def test_every_per_model_table_covers_every_model(name):
     """A new model fails here, naming the table, instead of going unpinned (review M4)."""
-    assert set(globals()[name]) == set(model_ids()), f"{name} must pin every manifest model"
+    assert set(globals()[name]) == set(curriculum_model_ids()), f"{name} must pin every manifest model"
 
 
 def test_every_model_has_an_explicit_registry_entry_with_a_pinned_reference_site():
-    assert set(MODEL_IDS) == set(model_ids())
+    assert set(MODEL_IDS) == set(curriculum_model_ids())
     for model_id in MODEL_IDS:
         entry = support_entry(model_id)
         assert isinstance(entry, FootRegistryEntry)

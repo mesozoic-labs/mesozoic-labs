@@ -65,7 +65,7 @@ import pytest
 from environments.shared.config import build_env
 from environments.shared.model_id import ModelId
 from environments.shared.reward_step_gates import RewardStepGate, last_gated_step
-from environments.shared.species_names import model_ids
+from environments.shared.species_names import curriculum_model_ids
 from environments.shared.stage_manifest import load_stage_manifest
 
 #: The declared step gates, model -> stage -> {term: last_step}. Decision D-D83 means to empty it; do not add to it
@@ -168,7 +168,9 @@ def _close_envs() -> Iterator[None]:
 
 
 def _stages() -> list[tuple[ModelId, str]]:
-    return [(model_id, entry.id) for model_id in model_ids() for entry in load_stage_manifest(model_id).stages]
+    return [
+        (model_id, entry.id) for model_id in curriculum_model_ids() for entry in load_stage_manifest(model_id).stages
+    ]
 
 
 def _allowlisted() -> list[tuple[ModelId, str]]:

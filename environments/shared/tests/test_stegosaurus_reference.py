@@ -1,20 +1,23 @@
-"""Check the proportions, the committed files and the measured motion of the free-standing example."""
+"""Check the proportions, the committed files and the measured motion of the free-standing animal."""
 
 import json
 
+import gymnasium as gym
 import mujoco
 import numpy as np
 import pytest
 
-from examples.stegosaurus_stenops.axial import ROOT_HEIGHT
-from examples.stegosaurus_stenops.build import MODEL_PATH, write_model
-from examples.stegosaurus_stenops.validate import FEET, FloorProbe, run_validation, touchdowns
-from examples.stegosaurus_stenops.walk import WalkController
+from environments.stegosaurus_stenops.anatomical import MODEL_ID
+from environments.stegosaurus_stenops.anatomical.axial import ROOT_HEIGHT
+from environments.stegosaurus_stenops.anatomical.build import MODEL_PATH, write_model
+from environments.stegosaurus_stenops.anatomical.env import DECISION_S, MAX_STEPS
+from environments.stegosaurus_stenops.anatomical.validate import FEET, FloorProbe, run_validation, touchdowns
+from environments.stegosaurus_stenops.anatomical.walk import WalkController
 
 
 def test_published_model_matches_builder(tmp_path):
     write_model(tmp_path)
-    for name in ("model.xml", "limb_skins.xml"):
+    for name in (MODEL_PATH.name, "limb_skins.xml"):
         assert (tmp_path / name).read_bytes() == MODEL_PATH.with_name(name).read_bytes()
 
 
@@ -102,3 +105,45 @@ def test_the_animal_stays_on_its_feet_when_the_walk_stops_in_the_middle_of_a_ste
     assert np.degrees(np.arccos(min(upright))) < 4
     assert min(spare) > 0, "a joint of a leg runs past its stop"
     np.testing.assert_allclose(data.qpos[2], ROOT_HEIGHT, atol=0.005)
+
+
+def test_residual_walk_matches_the_script_and_resets_the_controller():
+    with gym.make(MODEL_ID.gym_id) as env:
+        model = env.unwrapped.model
+        baseline = mujoco.MjData(model)
+        mujoco.mj_forward(model, baseline)
+        controller = WalkController(model)
+        first, _ = env.reset(seed=7)
+        assert env.observation_space.contains(first)
+        neutral = np.zeros(model.nu, dtype=np.float32)
+        for step in range(MAX_STEPS):
+            obs, reward, terminated, truncated, info = env.step(neutral)
+            assert not terminated and truncated == (step + 1 == MAX_STEPS)
+            assert env.observation_space.contains(obs) and 0 < reward <= 1
+            if step == 0:
+                for _ in range(round(DECISION_S / model.opt.timestep)):
+                    controller.step(baseline)
+                    mujoco.mj_step(model, baseline)
+                np.testing.assert_array_equal(env.unwrapped.data.qpos, baseline.qpos)
+        assert info["forward_m"] > 1.5
+        with pytest.raises(gym.error.ResetNeeded):
+            env.step(neutral)
+        np.testing.assert_array_equal(env.reset(seed=7)[0], first)
+        env.step(neutral)
+        np.testing.assert_array_equal(env.unwrapped.data.qpos, baseline.qpos)
+
+
+def test_residual_actions_move_the_joints_within_motor_limits():
+    with gym.make(MODEL_ID.gym_id) as env:
+        env.reset(seed=10)
+        shape = env.action_space.shape
+        for invalid in (np.zeros(1), np.full(shape, np.nan), np.full(shape, 1.1)):
+            with pytest.raises(ValueError, match="torque corrections"):
+                env.step(invalid)
+        baseline = env.step(np.zeros(shape))[0]
+        env.reset(seed=10)
+        corrected = env.step(np.ones(shape))[0]
+        assert not np.array_equal(baseline, corrected)
+        low, high = env.unwrapped.model.actuator_ctrlrange.T
+        ctrl = env.unwrapped.data.ctrl
+        assert np.all((low <= ctrl) & (ctrl <= high))

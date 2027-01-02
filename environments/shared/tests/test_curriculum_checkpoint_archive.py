@@ -222,7 +222,7 @@ def test_the_three_stances_that_keep_an_archive_and_no_other_stage_declares_it()
     from environments.shared.config import load_all_stages, load_stage_config
     from environments.shared.curriculum.checkpoints import DEFAULT_MAX_CHECKPOINTS
     from environments.shared.model_id import ModelId
-    from environments.shared.species_names import model_ids
+    from environments.shared.species_names import curriculum_model_ids
 
     tyrannosaurus_rex = ModelId("tyrannosaurus_rex", "anatomical")
     velociraptor_mongoliensis = ModelId("velociraptor_mongoliensis", "anatomical")
@@ -235,7 +235,7 @@ def test_the_three_stances_that_keep_an_archive_and_no_other_stage_declares_it()
     assert DEFAULT_MAX_CHECKPOINTS == 5
     declared = [
         (str(model_id), config.get("name"))
-        for model_id in model_ids()
+        for model_id in curriculum_model_ids()
         for config in load_all_stages(model_id).values()
         if CHECKPOINT_ARCHIVE_KEY in config.get("curriculum_kwargs", {})
     ]

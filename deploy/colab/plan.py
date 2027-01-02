@@ -1,16 +1,19 @@
 """Build a campaign without importing the Colab client or opening any runtime."""
 
+import io
 import re
 import subprocess
+from contextlib import redirect_stdout
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from environments.shared import swimmer_config
-from environments.shared.run_tree import RUN_KINDS
-from environments.shared.species_names import require_model_id, species_ids
+from environments.shared.motion import ppo
+from environments.shared.run_tree import RUN_KINDS, SCREEN
+from environments.shared.species_names import model_ids, require_model_id
 from environments.shared.stage_manifest import load_stage_manifest
 from notebook_support.sb3 import marine_training
-from notebook_support.sb3.session import TrainingConfig
+from notebook_support.sb3.session import TrainingConfig, TrainingSession
 
 from .notebook import build_script
 
@@ -74,7 +77,10 @@ class Job:
                     raise ValueError("Supply the swimmer's latest relative --checkpoint and omit --stage")
                 settings["CHECKPOINT_PATH"] = checkpoint
             else:
-                manifest = load_stage_manifest(require_model_id(species, settings["EMBODIMENT"]))
+                model = require_model_id(species, settings["EMBODIMENT"])
+                if ppo.recipe_for(model):
+                    raise ValueError("This task saves only the final policy. Start a new campaign to train again.")
+                manifest = load_stage_manifest(model)
                 if checkpoint or (stage and stage not in {node.id for node in manifest.chain_for(behavior)}):
                     raise ValueError("Use a --stage in the original chain and omit --checkpoint for a land run")
                 settings["STAGE_OVERRIDE"] = stage or behavior
@@ -85,12 +91,20 @@ class Job:
         return build_script(notebook, self.revision, settings, self.run_id, attempt, checkpoint_step=checkpoint_step)
 
 
+def _supports(model, behavior):
+    if recipe := ppo.recipe_for(model):
+        return behavior == recipe.behavior
+    if model.species in swimmer_config.SPECIES:
+        return behavior in swimmer_config.BEHAVIORS
+    return any(behavior in (stage.id, stage.recipe) for stage in load_stage_manifest(model).deliverables)
+
+
 @dataclass(frozen=True)
 class Campaign:
     species: list[str]
     seeds: list[int]
     campaign: str = "sb3"
-    behavior: str = "hold"
+    behavior: str | None = None
     embodiment: str = "anatomical"
     algorithm: str = "ppo"
     run_kind: str = "certify"
@@ -110,8 +124,10 @@ class Campaign:
             raise ValueError("Repeated species or seeds would duplicate a run")
         if self.run_kind not in RUN_KINDS or self.algorithm not in ("ppo", "sac"):
             raise ValueError("Unknown run kind or algorithm")
-        for value in (self.campaign, self.behavior, self.embodiment):
+        for value in (self.campaign, self.embodiment):
             identifier(value)
+        if self.behavior is not None:
+            identifier(self.behavior)
         if self.trunk_from:
             identifier(self.trunk_from)
         if type(self.n_envs) is not int or self.n_envs < 1:
@@ -126,19 +142,32 @@ class Campaign:
             if interval is not None and type(interval) is not int:
                 raise ValueError("Use integer save and evaluation intervals")
 
-        species = (*species_ids(), *swimmer_config.SPECIES) if self.species == ["all"] else self.species
+        species = self.species
+        if species == ["all"]:
+            # Keep the default Hold campaign scoped to models that actually train Hold.
+            behavior = self.behavior or "hold"
+            species = [m.species for m in model_ids() if m.embodiment == self.embodiment and _supports(m, behavior)]
+            if not species:
+                raise ValueError(f"No {self.embodiment} models support {behavior!r}")
         return [self._job(revision, name, seed) for name in species for seed in self.seeds]
 
     def _job(self, revision, species, seed):
         form = {k: v for k, v in asdict(self).items() if k not in ("campaign", "species", "seeds") and v is not None}
-        form.update(species=species, seed=seed)
+        model = require_model_id(species, self.embodiment)
+        recipe = ppo.recipe_for(model)
+        form.update(species=species, seed=seed, behavior=self.behavior or (recipe.behavior if recipe else "hold"))
         config = TrainingConfig(**form)
         config.check_intervals()
-        if species in swimmer_config.SPECIES:
+        if recipe:
+            with redirect_stdout(io.StringIO()):
+                TrainingSession(ROOT, display_inline=False).configure(config)
+            form["run_kind"] = SCREEN
+        elif species in swimmer_config.SPECIES:
             marine_training.validate(config)
+            form["run_kind"] = SCREEN
         else:
-            manifest = load_stage_manifest(require_model_id(species, self.embodiment))
-            target = manifest.resolve_behavior(self.behavior)
+            manifest = load_stage_manifest(model)
+            target = manifest.resolve_behavior(form["behavior"])
             form["behavior"] = target.id
             if not target.warm_start_from:
                 if self.trunk_from not in ("auto", ""):

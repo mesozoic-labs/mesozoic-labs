@@ -21,9 +21,9 @@ from environments.shared.curriculum.stance_heading_gate import (
 )
 from environments.shared.model_id import ModelId
 from environments.shared.reporting.stance_report import SpawnYaw, run_panel
-from environments.shared.species_names import model_entry, model_ids
+from environments.shared.species_names import curriculum_model_ids, model_entry
 
-QUADRUPEDS = [mid for mid in model_ids() if model_entry(mid)["gait"] == "Quadrupedal"]
+QUADRUPEDS = [mid for mid in curriculum_model_ids() if model_entry(mid)["gait"] == "Quadrupedal"]
 BRACHIOSAURUS_ALTITHORAX = ModelId("brachiosaurus_altithorax", "anatomical")
 DIBOTHROSUCHUS_ELAPHROS = ModelId("dibothrosuchus_elaphros", "anatomical")
 ADULT_TRICERATOPS = ModelId("triceratops_horridus", "anatomical")

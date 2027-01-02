@@ -4,11 +4,11 @@ import numpy as np
 import pytest
 
 from environments.shared.plant_contract.policy_layer import _action_mapping_contract
-from environments.shared.species_names import model_ids
+from environments.shared.species_names import curriculum_model_ids
 from environments.shared.species_registry import env_class
 
 
-@pytest.fixture(scope="module", params=model_ids(), ids=str)
+@pytest.fixture(scope="module", params=curriculum_model_ids(), ids=str)
 def env(request):
     with env_class(request.param)() as instance:
         yield instance

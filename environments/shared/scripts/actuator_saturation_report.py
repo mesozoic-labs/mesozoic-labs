@@ -58,11 +58,11 @@ from environments.shared.actuator_bounds import (
 )
 from environments.shared.model_id import ModelId
 from environments.shared.paths import ENVIRONMENTS_ROOT, REPOSITORY_ROOT
-from environments.shared.species_names import add_model_id_argument, model_ids, parsed_model_ids
+from environments.shared.species_names import add_model_id_argument, curriculum_model_ids, parsed_model_ids
 from environments.shared.species_registry import env_class
 
 #: The models measured when no ``--model-id`` is given: every model in the species manifest.
-DEFAULT_MODEL_IDS = model_ids()
+DEFAULT_MODEL_IDS = curriculum_model_ids()
 #: The excitation's length, in simulated seconds (2500 steps at the 2 ms timestep most models use).
 DEFAULT_SECONDS = 5.0
 #: The body has fallen once its root is below this fraction of its home height ...

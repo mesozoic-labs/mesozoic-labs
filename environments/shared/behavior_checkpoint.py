@@ -45,7 +45,7 @@ from environments.shared.policy_loading import (
     neutralize_command_columns,
 )
 from environments.shared.result_bundle import sha256_file
-from environments.shared.species_names import model_ids
+from environments.shared.species_names import curriculum_model_ids
 from environments.shared.stage_manifest import STAGE_ID_PATTERN
 from environments.shared.task_fingerprint import (
     MODEL_TASK_ATTRIBUTE,
@@ -71,7 +71,7 @@ def _require_model(model_id: ModelId, task: Mapping[str, Any]) -> None:
     names a species must name the embodiment too, and is never matched on its
     species alone.
     """
-    if model_id not in model_ids(backend="stable-baselines3"):
+    if model_id not in curriculum_model_ids():
         raise BehaviorCheckpointError(f"{model_id} has no supported SB3 behavior interface")
     if "species" in task or "embodiment" in task:
         try:

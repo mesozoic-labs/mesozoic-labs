@@ -22,8 +22,17 @@ python -m deploy.colab.launch --campaign trial --species velociraptor_mongoliens
 ```
 
 The preview validates the form and compiles all code cells without credentials,
-a runtime, or a queue write. A land quick test requests 50,000 steps per stage.
+a runtime, or a queue write. A curriculum quick test requests 50,000 steps per stage.
 For a short swimmer run use `--total-timesteps 5120` with the default run kind.
+For Stegosaurus and Quetzalcoatlus the launcher selects the model's own behavior
+when omitted. These PPO screens save the final policy and observation statistics
+under `logs/<species>/anatomical/ppo_screen/<timestamp>/`. They have no periodic
+checkpoints. Start a fresh campaign after an interruption.
+
+```sh
+python -m deploy.colab.launch --species stegosaurus_stenops --seeds 42 --behavior locomote --total-timesteps 168
+python -m deploy.colab.launch --species quetzalcoatlus_northropi --seeds 42 --behavior glide --total-timesteps 800
+```
 
 ## Connect and submit
 
@@ -63,15 +72,16 @@ python -m deploy.colab.launch --campaign raptor --species velociraptor_mongolien
 python -m deploy.colab.status
 ```
 
-For land models, train `hold`, `recover`, `locomote` and `follow_direction` in
+For curriculum models, train `hold`, `recover`, `locomote` and `follow_direction` in
 successive campaigns. Confirm the preceding run passed and synced its artifacts
 before scheduling the next behavior. The notebook checks the full chain.
 Add `--no-replay-dashboard` or set `replay_dashboard = false` in a TOML
 manifest to save clean camera videos only. The default also saves a
 [dashboard](../../docs/SB3_TRAINING.md#choose-clean-videos-or-dashboards).
 
-The [sample manifest](hold.toml) requests full Hold budgets for all nine
-anatomical species and three seeds each. Review all 27 jobs before adding
+`--species all` selects models supporting the requested behavior and embodiment.
+It defaults to Hold. The [sample manifest](hold.toml) requests full Hold budgets
+for all nine eligible anatomical models and three seeds each. Review all 27 jobs before adding
 `--submit`. A TOML manifest accepts the notebook options in `launch --help`
 using underscores and arrays for species and seeds. Runtime limits and
 submission are always explicit command-line choices.
@@ -96,7 +106,7 @@ python -m deploy.colab.launch --manifest deploy/colab/hold.toml --submit --watch
 * `--min-units` blocks new work at or below the requested balance. This is a
   launch threshold. Already running sessions can consume the reserve.
 * Run IDs include campaign, species, embodiment, behavior and seed. Give
-  independent experiments distinct campaign names. A changed revision or
+  independent runs distinct campaign names. A changed revision or
   conflicting settings under an existing ID stop submission.
 
 ## Check results and recover
@@ -125,7 +135,7 @@ cannot confirm release.
 | --- | --- |
 | `queued` | No notebook has been submitted. |
 | `active` or `finishing` | Check the event and UTC timestamp. Allow time for evaluation, reports and flush. |
-| `verified_and_released` | Notebook verification was observed and the assignment is gone. Inspect the gate verdict or swimmer summary separately for policy quality. |
+| `verified_and_released` | Notebook verification was observed and the assignment is gone. Inspect the gate verdict or saved evaluation separately for policy quality. |
 | `failed` | Inspect the attempt log, Drive artifacts and live assignment. Save any unsynced work before manually releasing a failed, idle runtime. |
 | `review_interruption` | The last observation was during training and the assignment is gone. Check Drive before resuming. |
 | `released_unverified` or `check_*` | Reconcile the CLI, journal and Drive. Never infer success or retry from a missing marker or timeout. |
@@ -179,7 +189,7 @@ Drive evidence with `--drive-root` on the resume command too.
 The reviewed attempt number prevents a repeated command from submitting the
 next retry. Keep a copy of the original files before continuing. Use trusted
 checkpoints only because loading VecNormalize deserializes Python objects.
-Land PPO requires `--checkpoint-step` on submission. On the new runtime,
+Curriculum PPO requires `--checkpoint-step` on submission. On the new runtime,
 the launcher checks the reviewed pair, training counters, plant identity,
 seed and original budget. A newer save, orphan, damaged pair or changed
 selection stops recovery for review. The trainer resumes the same stage in

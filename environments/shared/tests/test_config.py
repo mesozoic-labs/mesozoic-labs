@@ -30,7 +30,7 @@ from environments.shared.config import (
     save_stage_config,
 )
 from environments.shared.model_id import ModelId
-from environments.shared.species_names import model_ids
+from environments.shared.species_names import curriculum_model_ids
 
 from .reporting_helpers import make_plant_identity as _plant_identity
 from .sb3_sources import step_source
@@ -161,7 +161,7 @@ class TestLoadStageConfig:
         from environments.shared.stage_manifest import StageManifestError
 
         with pytest.raises(StageManifestError, match="config directory not found"):
-            load_stage_config(ModelId("stegosaurus_stenops", "anatomical"), 1)
+            load_stage_config(ModelId("unknown_animal", "anatomical"), 1)
 
     def test_explicit_config_path(self, tmp_path):
         toml_content = b"""
@@ -257,7 +257,7 @@ class TestCurriculumInvariants:
         "reset_height_noise_scale",
     )
 
-    @pytest.mark.parametrize("model_id", model_ids(), ids=lambda m: f"{m.species}-{m.embodiment}")
+    @pytest.mark.parametrize("model_id", curriculum_model_ids(), ids=lambda m: f"{m.species}-{m.embodiment}")
     def test_no_stage_names_a_removed_target_argument_and_the_environment_refuses_it(self, model_id):
         """Every model, every stage its manifest declares.  (A behavior recipe naming one is refused by
         ``train_behaviors.read_recipe`` as an unknown env field, because the classes no longer accept it.)"""
@@ -719,7 +719,7 @@ class TestLoadStageConfigTableValidation:
             load_stage_config("ignored", 1, config_path=str(path))
         assert any("no algorithm table" in record.message for record in caplog.records)
 
-    @pytest.mark.parametrize("model_id", model_ids(), ids=lambda m: f"{m.species}-{m.embodiment}")
+    @pytest.mark.parametrize("model_id", curriculum_model_ids(), ids=lambda m: f"{m.species}-{m.embodiment}")
     def test_every_committed_stage_config_still_loads_quietly(self, model_id, caplog):
         from environments.shared.stage_manifest import load_stage_manifest
 

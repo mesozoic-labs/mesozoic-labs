@@ -363,9 +363,9 @@ def write_recovery_profile(
 
 
 def _committed_models(configs_root: Path | None) -> list[ModelId]:
-    from environments.shared.species_names import model_ids
+    from environments.shared.species_names import curriculum_model_ids
 
-    return [model_id for model_id in model_ids() if profile_path(model_id, configs_root).is_file()]
+    return [model_id for model_id in curriculum_model_ids() if profile_path(model_id, configs_root).is_file()]
 
 
 def main(argv: Sequence[str] | None = None) -> int:

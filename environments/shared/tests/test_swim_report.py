@@ -7,8 +7,8 @@ from math import cos, hypot, radians, sin
 
 import pytest
 
-from examples.shared import swim_report
-from examples.shared.marine_plant import control_digest
+from environments.shared.motion import swim_report
+from environments.shared.motion.marine_plant import control_digest
 
 
 def _screen(folder, step, *, fault=False, elevation=None):
@@ -23,7 +23,7 @@ def _screen(folder, step, *, fault=False, elevation=None):
     command = dict(target_speed_m_s=0.04, target_heading_deg=6.0)
     vertical = 0.0
     if elevation is not None:
-        from examples.shared.swimming import FOLLOW_COMMAND_SCHEMA
+        from environments.shared.motion.swimming import FOLLOW_COMMAND_SCHEMA
 
         horizontal = 0.04 * cos(radians(elevation))
         vertical = 0.04 * sin(radians(elevation))
@@ -134,7 +134,7 @@ def test_swimmer_report_preserves_commands_and_excludes_incomplete_intervals(tmp
     _screen(tmp_path, 1024, fault=True)
     (tmp_path / "learning.csv").write_text("total_decisions,reward_speed,jet_forward_std\n1024,0.23,0.9\n")
     pictures = {}
-    from examples.nanaimoteuthis_haggarti import report_plot
+    from environments.nanaimoteuthis_haggarti.anatomical import report_plot
 
     def capture(fig, path):
         pictures[path.name] = fig
@@ -299,7 +299,7 @@ def test_rejects_contradictory_evidence_even_with_matching_verdict_flags(tmp_pat
     ],
 )
 def test_station_response_uses_only_completed_samples_through_the_deadline(misses, end, status, delay):
-    from examples.shared.swim_screen import recovery_metrics
+    from environments.shared.motion.swim_screen import recovery_metrics
 
     samples = [dict(time_s=i / 10, vertical_m=-i / 1000, within_limits=i not in misses) for i in range(end + 1)]
     assert recovery_metrics(samples) == dict(
@@ -310,9 +310,9 @@ def test_station_response_uses_only_completed_samples_through_the_deadline(misse
 
 
 def test_recovery_rebuild_preserves_the_grace_period_and_first_miss(tmp_path, monkeypatch):
-    from examples.nanaimoteuthis_haggarti.evaluate_hold import evaluate_pair
-    from examples.shared.swimming import SwimmingEnv
-    from examples.shared.train_marine import Task
+    from environments.nanaimoteuthis_haggarti.anatomical.evaluate_hold import evaluate_pair
+    from environments.shared.motion.swimming import SwimmingEnv
+    from environments.shared.motion.train_marine import Task
 
     original = SwimmingEnv.step
 
@@ -365,8 +365,8 @@ def test_changed_control_fingerprint_does_not_reinterpret_the_saved_commands(tmp
 def test_live_reports_reuse_validated_trials_until_final_rebuild(tmp_path, monkeypatch, fin):
     from pathlib import Path
 
-    from examples.nanaimoteuthis_haggarti import report_plot
-    from examples.shared.train_marine import FIN, Task
+    from environments.nanaimoteuthis_haggarti.anatomical import report_plot
+    from environments.shared.motion.train_marine import FIN, Task
 
     from .test_swimmer_report import _screen as fin_screen
 

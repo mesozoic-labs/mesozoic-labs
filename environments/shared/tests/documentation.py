@@ -20,6 +20,8 @@ def living_docs(root: Path = REPOSITORY_ROOT) -> list[Path]:
             root / "CONTRIBUTING.md",
             root / "results" / "README.md",
             *docs,
-            *root.glob("environments/*/README.md"),
+            *root.glob("environments/**/README.md"),
+            *root.glob("environments/*/OPEN_WATER.md"),
+            *root.glob("environments/shared/motion/*.md"),
         }
     )

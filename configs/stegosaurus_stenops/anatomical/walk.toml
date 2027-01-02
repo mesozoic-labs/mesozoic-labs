@@ -1,0 +1,4 @@
+behavior = "locomote"
+timesteps = 3_360
+n_steps = 168
+batch_size = 42

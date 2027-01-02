@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from examples.nanaimoteuthis_haggarti import report_plot
+from environments.nanaimoteuthis_haggarti.anatomical import report_plot
 
 pytest.importorskip("matplotlib")
 

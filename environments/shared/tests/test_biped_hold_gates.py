@@ -18,11 +18,11 @@ from environments.shared.gait.morphology import Morphology
 from environments.shared.gait.recorder import SubstepContactRecorder
 from environments.shared.gait.stance_metrics import episode_stance_metrics
 from environments.shared.model_id import ModelId
-from environments.shared.species_names import model_entry, model_ids
+from environments.shared.species_names import curriculum_model_ids, model_entry
 
 from .test_gait_stance_metrics import statue_trace
 
-BIPEDS = [mid for mid in model_ids() if model_entry(mid)["gait"] == "Bipedal"]
+BIPEDS = [mid for mid in curriculum_model_ids() if model_entry(mid)["gait"] == "Bipedal"]
 
 # Control Hz, settling seconds, box-pad CoP limit, whole-foot CoP reward weight.
 CALIBRATION = {

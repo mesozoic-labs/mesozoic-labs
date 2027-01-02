@@ -4,9 +4,9 @@ import mujoco
 import numpy as np
 import pytest
 
+from environments.shared.motion.swim_sensitivity import cases, perturb, probe, trials
+from environments.shared.motion.train_marine import Task
 from environments.shared.swimmer_config import FIN, SPECIES
-from examples.shared.swim_sensitivity import cases, perturb, probe, trials
-from examples.shared.train_marine import Task
 
 
 @pytest.mark.parametrize("species", SPECIES)

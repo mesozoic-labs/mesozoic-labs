@@ -54,7 +54,7 @@ python -m environments.velociraptor_mongoliensis.scripts.view_model --embodiment
 
 ## Species
 
-Nine registered land models cover seven species. The `anatomical` models use estimated
+Thirteen registered models cover eleven species on land, in water and in the air. The `anatomical` models use estimated
 animal proportions. The `robot` models simulate twelve-servo designs for *Compsognathus*
 and *Triceratops*. All results here come from simulation.
 
@@ -64,41 +64,42 @@ and the executable environments. Regenerate this block after changing a model. -
 
 | Model | Gait | Observations | Actions | Details |
 |---|---|---:|---:|---|
-| <a id="velociraptor_mongoliensis-anatomical"></a>[Velociraptor mongoliensis (Anatomical)](https://mesozoiclabs.com/docs/models/velociraptor_mongoliensis/anatomical) | Bipedal | 67 | 17 | [README](environments/velociraptor_mongoliensis/README.md) · [Stages](docs/SPECIES_CATALOG.md#velociraptor_mongoliensis-anatomical) |
-| <a id="tyrannosaurus_rex-anatomical"></a>[Tyrannosaurus rex (Anatomical)](https://mesozoiclabs.com/docs/models/tyrannosaurus_rex/anatomical) | Bipedal | 59 | 15 | [README](environments/tyrannosaurus_rex/README.md) · [Stages](docs/SPECIES_CATALOG.md#tyrannosaurus_rex-anatomical) |
-| <a id="brachiosaurus_altithorax-anatomical"></a>[Brachiosaurus altithorax (Anatomical)](https://mesozoiclabs.com/docs/models/brachiosaurus_altithorax/anatomical) | Quadrupedal | 81 | 30 | [README](environments/brachiosaurus_altithorax/README.md) · [Stages](docs/SPECIES_CATALOG.md#brachiosaurus_altithorax-anatomical) |
-| <a id="dibothrosuchus_elaphros-anatomical"></a>[Dibothrosuchus elaphros (Anatomical)](https://mesozoiclabs.com/docs/models/dibothrosuchus_elaphros/anatomical) | Quadrupedal | 75 | 27 | [README](environments/dibothrosuchus_elaphros/README.md) · [Stages](docs/SPECIES_CATALOG.md#dibothrosuchus_elaphros-anatomical) |
-| <a id="compsognathus_longipes-anatomical"></a>[Compsognathus longipes (Anatomical)](https://mesozoiclabs.com/docs/models/compsognathus_longipes/anatomical) | Bipedal | 51 | 14 | [README](environments/compsognathus_longipes/README.md) · [Stages](docs/SPECIES_CATALOG.md#compsognathus_longipes-anatomical) |
-| <a id="compsognathus_longipes-robot"></a>[Compsognathus longipes (Robot)](https://mesozoiclabs.com/docs/models/compsognathus_longipes/robot) | Bipedal | 41 | 12 | [README](environments/compsognathus_longipes/README.md) · [Stages](docs/SPECIES_CATALOG.md#compsognathus_longipes-robot) |
-| <a id="allosaurus_fragilis-anatomical"></a>[Allosaurus fragilis (Anatomical)](https://mesozoiclabs.com/docs/models/allosaurus_fragilis/anatomical) | Bipedal | 41 | 10 | [README](environments/allosaurus_fragilis/README.md) · [Stages](docs/SPECIES_CATALOG.md#allosaurus_fragilis-anatomical) |
-| <a id="triceratops_horridus-anatomical"></a>[Triceratops horridus (Anatomical)](https://mesozoiclabs.com/docs/models/triceratops_horridus/anatomical) | Quadrupedal | 71 | 26 | [README](environments/triceratops_horridus/README.md) · [Stages](docs/SPECIES_CATALOG.md#triceratops_horridus-anatomical) |
-| <a id="triceratops_horridus-robot"></a>[Triceratops horridus (Robot)](https://mesozoiclabs.com/docs/models/triceratops_horridus/robot) | Quadrupedal | 59 | 12 | [README](environments/triceratops_horridus/README.md) · [Stages](docs/SPECIES_CATALOG.md#triceratops_horridus-robot) |
+| <a id="velociraptor_mongoliensis-anatomical"></a>[Velociraptor mongoliensis (Anatomical)](https://mesozoiclabs.com/docs/models/velociraptor_mongoliensis/anatomical) | Bipedal | 67 | 17 | [README](environments/velociraptor_mongoliensis/README.md) · [Training](docs/SPECIES_CATALOG.md#velociraptor_mongoliensis-anatomical) |
+| <a id="tyrannosaurus_rex-anatomical"></a>[Tyrannosaurus rex (Anatomical)](https://mesozoiclabs.com/docs/models/tyrannosaurus_rex/anatomical) | Bipedal | 59 | 15 | [README](environments/tyrannosaurus_rex/README.md) · [Training](docs/SPECIES_CATALOG.md#tyrannosaurus_rex-anatomical) |
+| <a id="brachiosaurus_altithorax-anatomical"></a>[Brachiosaurus altithorax (Anatomical)](https://mesozoiclabs.com/docs/models/brachiosaurus_altithorax/anatomical) | Quadrupedal | 81 | 30 | [README](environments/brachiosaurus_altithorax/README.md) · [Training](docs/SPECIES_CATALOG.md#brachiosaurus_altithorax-anatomical) |
+| <a id="dibothrosuchus_elaphros-anatomical"></a>[Dibothrosuchus elaphros (Anatomical)](https://mesozoiclabs.com/docs/models/dibothrosuchus_elaphros/anatomical) | Quadrupedal | 75 | 27 | [README](environments/dibothrosuchus_elaphros/README.md) · [Training](docs/SPECIES_CATALOG.md#dibothrosuchus_elaphros-anatomical) |
+| <a id="compsognathus_longipes-anatomical"></a>[Compsognathus longipes (Anatomical)](https://mesozoiclabs.com/docs/models/compsognathus_longipes/anatomical) | Bipedal | 51 | 14 | [README](environments/compsognathus_longipes/README.md) · [Training](docs/SPECIES_CATALOG.md#compsognathus_longipes-anatomical) |
+| <a id="compsognathus_longipes-robot"></a>[Compsognathus longipes (Robot)](https://mesozoiclabs.com/docs/models/compsognathus_longipes/robot) | Bipedal | 41 | 12 | [README](environments/compsognathus_longipes/README.md) · [Training](docs/SPECIES_CATALOG.md#compsognathus_longipes-robot) |
+| <a id="allosaurus_fragilis-anatomical"></a>[Allosaurus fragilis (Anatomical)](https://mesozoiclabs.com/docs/models/allosaurus_fragilis/anatomical) | Bipedal | 41 | 10 | [README](environments/allosaurus_fragilis/README.md) · [Training](docs/SPECIES_CATALOG.md#allosaurus_fragilis-anatomical) |
+| <a id="triceratops_horridus-anatomical"></a>[Triceratops horridus (Anatomical)](https://mesozoiclabs.com/docs/models/triceratops_horridus/anatomical) | Quadrupedal | 71 | 26 | [README](environments/triceratops_horridus/README.md) · [Training](docs/SPECIES_CATALOG.md#triceratops_horridus-anatomical) |
+| <a id="triceratops_horridus-robot"></a>[Triceratops horridus (Robot)](https://mesozoiclabs.com/docs/models/triceratops_horridus/robot) | Quadrupedal | 59 | 12 | [README](environments/triceratops_horridus/README.md) · [Training](docs/SPECIES_CATALOG.md#triceratops_horridus-robot) |
+| <a id="stegosaurus_stenops-anatomical"></a>[Stegosaurus stenops (Anatomical)](https://mesozoiclabs.com/animals/stegosaurus_stenops) | Quadrupedal | 64 | 16 | [README](environments/stegosaurus_stenops/README.md) · [Training](docs/SPECIES_CATALOG.md#stegosaurus_stenops-anatomical) |
+| <a id="nanaimoteuthis_haggarti-anatomical"></a>[Nanaimoteuthis haggarti (Anatomical)](https://mesozoiclabs.com/animals/nanaimoteuthis_haggarti) | Fin swimming | 124 | 4 | [README](environments/nanaimoteuthis_haggarti/README.md) · [Training](docs/SPECIES_CATALOG.md#nanaimoteuthis_haggarti-anatomical) |
+| <a id="keuppia_levante-anatomical"></a>[Keuppia levante (Anatomical)](https://mesozoiclabs.com/animals/keuppia_levante) | Jet swimming | 340 | 4 | [README](environments/keuppia_levante/README.md) · [Training](docs/SPECIES_CATALOG.md#keuppia_levante-anatomical) |
+| <a id="quetzalcoatlus_northropi-anatomical"></a>[Quetzalcoatlus northropi (Anatomical)](https://mesozoiclabs.com/animals/quetzalcoatlus_northropi) | Gliding | 18 | 2 | [README](environments/quetzalcoatlus_northropi/README.md) · [Training](docs/SPECIES_CATALOG.md#quetzalcoatlus_northropi-anatomical) |
 
 The [species catalog](docs/SPECIES_CATALOG.md) lists each model's training budgets and pass criteria.
 <!-- END GENERATED: SPECIES -->
 
-Watch the scripted walks of [Stegosaurus](examples/stegosaurus_stenops/README.md)
-and [adult Triceratops](examples/triceratops_horridus/README.md), or compare the
+### Land
+
+Watch the scripted walks of [Stegosaurus](environments/stegosaurus_stenops/README.md)
+and [adult Triceratops](environments/triceratops_horridus/anatomical/reference/README.md), or compare the
 [Triceratops model with fossil measurements](docs/reviews/TRICERATOPS_ADULT_PROPORTIONS_2026_12.md).
 
-### Marine animal examples
+### Marine
 
-Train either swimmer to hold position, recover, swim forward or follow 3D commands
-in open water. These [PPO experiments](examples/shared/SWIMMING.md) use the same
-notebook as the land models. We evaluate swimmers separately.
+Compare the paired fins of [Nanaimoteuthis](environments/nanaimoteuthis_haggarti/README.md)
+with the jet and tendon-driven arm of [Keuppia](environments/keuppia_levante/OPEN_WATER.md).
+Both can [hold position, recover, swim forward or follow 3D commands](environments/shared/motion/SWIMMING.md).
 
-| Notebook species | Propulsion | Explore |
-|---|---|---|
-| [`nanaimoteuthis_haggarti`](https://mesozoiclabs.com/animals/nanaimoteuthis_haggarti) | Two fins with independent flap and pitch controls | [Replay and measurements](examples/nanaimoteuthis_haggarti/README.md) |
-| [`keuppia_levante`](https://mesozoiclabs.com/animals/keuppia_levante) | Mantle jet and tendon-driven arm | [Open water](examples/keuppia_levante/OPEN_WATER.md) · [Dry arm trial](examples/keuppia_levante/README.md) |
-
-## Flight experiment
+### Aerial
 
 **How much height does a gliding *Quetzalcoatlus* lose in four seconds?**
 The model starts 100 m up at 24 m/s. In still air, setting the wing pitch target
 to 4.6° above neutral reduced the drop from 16.30 m to 6.39 m.
 
-![A simulated Quetzalcoatlus glides with its wings held outstretched.](examples/quetzalcoatlus_northropi/glide.gif)
+![A simulated Quetzalcoatlus glides with its wings held outstretched.](environments/quetzalcoatlus_northropi/anatomical/glide.gif)
 
 | Trial | Forward travel | Height lost |
 |---|---:|---:|
@@ -107,27 +108,30 @@ to 4.6° above neutral reduced the drop from 16.30 m to 6.39 m.
 | Free fall in a vacuum | 96.00 m | 78.52 m |
 
 These results depend on the [assumed mass, balance and wing forces](docs/reviews/QUETZALCOATLUS_GLIDE.md).
-[Try the flight controls](examples/quetzalcoatlus_northropi/README.md#try-the-controls)
+[Try the flight controls](environments/quetzalcoatlus_northropi/README.md#try-the-controls)
 or reproduce the three scripted trials with the base install.
 
 ```bash
-python -m examples.quetzalcoatlus_northropi.validate
+python -m environments.quetzalcoatlus_northropi.anatomical.validate
 ```
 
 ## Train a policy
 
 Open the [Stable-Baselines3 notebook in Colab](https://colab.research.google.com/github/mesozoic-labs/mesozoic-labs/blob/main/notebooks/sb3_training.ipynb).
-A full Hold run requests **11 million steps** by default and can take hours.
-For a short first run, set `EMBODIMENT` to `anatomical` and `BEHAVIOR` to `hold` in section 2.
+Every model also runs through [GitHub Actions](docs/SB3_TRAINING.md#train-with-github-actions)
+and the local command below. Select a species and embodiment, then choose a supported behavior.
+Start with `preflight` to inspect the settings and try a rollout. Use `train` to save a policy.
 
-- **Land** — To practice standing balance, choose `velociraptor_mongoliensis`, set `RUN_KIND = "quick_test"`
-  and leave `TOTAL_TIMESTEPS` blank. This requests 50,000 steps and doesn't count toward certification.
-- **Water** — To practice holding depth, choose either [swimmer](#marine-animal-examples) and set
-  `TOTAL_TIMESTEPS = 5120` for one PPO update.
+| Models | First behavior | Short PPO run |
+|---|---|---|
+| Land models with staged training | `hold` | Set `TOTAL_TIMESTEPS` to `65536`. Full Hold requests 11 million steps. |
+| Stegosaurus | `locomote` | Set `TOTAL_TIMESTEPS` to `168` for one rollout of the walking controller. |
+| Both marine species | `hold` | Set `TOTAL_TIMESTEPS` to `5120` for one update. |
+| Quetzalcoatlus | `glide` | Set `TOTAL_TIMESTEPS` to `800` for one update. |
 
-Select **Runtime → Run all**. By default, Colab saves to [Google Drive](docs/DRIVE_LAYOUT.md)
-and disconnects. Open `reports/summary.md` in the run directory or
-[reopen the report in Colab](docs/SB3_TRAINING.md#find-or-reopen-results).
+In Colab, select **Runtime → Run all**. By default, Colab saves to
+[Google Drive](docs/DRIVE_LAYOUT.md) and disconnects after verifying the results.
+GitHub Actions saves the console output and run directory as a workflow artifact.
 
 <!-- BEGIN GENERATED: NOTEBOOKS -->
 | Notebook | Description |
@@ -146,7 +150,7 @@ python -m environments.shared.train --species velociraptor_mongoliensis --embodi
     run --mode preflight --behavior hold
 ```
 
-Change `--mode preflight` to `--mode train` to start Hold. For land models, train
+Change `--mode preflight` to `--mode train` to start Hold. For staged models, train
 one behavior per [session](docs/SB3_TRAINING.md#run-the-same-session-from-a-terminal)
 in this order.
 

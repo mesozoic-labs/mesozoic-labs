@@ -7,9 +7,9 @@ import mujoco
 import numpy as np
 import pytest
 
-from examples.nanaimoteuthis_haggarti.hold import FinHoldEnv
-from examples.shared.swimming import BEHAVIORS, FOLLOW_COMMAND_SCHEMA, SPECIES, SwimmingEnv
-from examples.shared.train_marine import Task
+from environments.nanaimoteuthis_haggarti.anatomical.hold import FinHoldEnv
+from environments.shared.motion.swimming import BEHAVIORS, FOLLOW_COMMAND_SCHEMA, SPECIES, SwimmingEnv
+from environments.shared.motion.train_marine import Task
 
 
 @pytest.mark.parametrize("species", SPECIES)
@@ -314,7 +314,7 @@ def test_shortened_trial_cannot_pass_during_settling():
 
 @pytest.mark.parametrize("species", SPECIES)
 def test_hold_reward_preserves_physical_rates_and_single_stop_cost(species):
-    from examples.shared.swim_screen import DECISION_S, limits, reward_terms
+    from environments.shared.motion.swim_screen import DECISION_S, limits, reward_terms
 
     sample = dict(vertical_m=0, tilt_deg=0, drift_m=0, within_limits=True, physics_failure=False)
     bounds = limits(species)

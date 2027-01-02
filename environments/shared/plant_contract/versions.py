@@ -65,9 +65,9 @@ def _generated_plants(generated: Mapping[str, Any]) -> dict[ModelId, Mapping[str
 
 
 def _species_entries() -> dict[ModelId, dict[str, Any]]:
-    """Each model's species-manifest entry (``env_entrypoint``, ``model_path``, ``training_backends``).
+    """Each staged model's species-manifest entry (``env_entrypoint``, ``model_path``, ``training_backends``).
 
-    Read from :data:`constants.SPECIES_MANIFEST_PATH` (schema 3) through the
+    Read from :data:`constants.SPECIES_MANIFEST_PATH` (schema 4) through the
     one manifest reader, ``species_names``; an installed package without
     ``configs/`` falls back to the bundled plant manifest.
     """
@@ -101,6 +101,7 @@ def _species_entries() -> dict[ModelId, dict[str, Any]]:
         ModelId(species, embodiment): dict(entry)
         for species, table in raw["species"].items()
         for embodiment, entry in table["embodiments"].items()
+        if entry["workflow"] == "curriculum"
     }
 
 

@@ -37,7 +37,7 @@ import pytest
 
 from environments.shared.surface_bounds import mesh_points, skin_bounds, transverse_section
 from environments.triceratops_horridus.anatomical import MODEL_PATH
-from examples.triceratops_horridus.build_surface import Frill
+from environments.triceratops_horridus.anatomical.reference.build_surface import Frill
 
 #: The trunk frame lies midway between the hip and shoulder joints, 0.92 m ahead of the hips.
 TRUNK = (0.92, 0.0, 1.66)

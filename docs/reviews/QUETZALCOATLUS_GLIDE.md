@@ -38,7 +38,7 @@ the inner overlap. Curved surface area would be a different quantity.
 
 ## From anatomy to forces
 
-In the [model](../../examples/quetzalcoatlus_northropi/model.xml), +X points forward, +Y left and +Z up.
+In the [model](../../environments/quetzalcoatlus_northropi/anatomical/assets/quetzalcoatlus_northropi_anatomical.xml), +X points forward, +Y left and +Z up.
 The torso moves freely in space. The head, neck, trunk and hind limbs share one rigid body, as do the
 arm, wrist and fingers of each wing. The only moving joints within the animal are the four shoulder hinges.
 
@@ -59,7 +59,7 @@ Each wing tapers linearly from a 1.40 m root chord to 0.10 m at the tip. Its are
 The matching quarter-chord site is 1.907 m from the centre line. Weight divided by the two areas is
 272.5 N/m². The aspect ratio using the full span is 13.89.
 
-The [air calculation](../../examples/shared/README.md#add-another-glider) uses the velocity at each
+The [air calculation](../../environments/shared/motion/README.md#add-another-glider) uses the velocity at each
 moving site relative to air. It resolves that velocity along the chord and normal to the panel and
 uses `½ ρ V² S` to scale the local lift and drag coefficients. The lift slope near zero is 5 per radian.
 The normal coefficient is bounded at ±1.2. Profile drag is 0.04 and induced drag adds `0.03 × CL²`.
@@ -68,7 +68,7 @@ The XML alone has gravity and motors. Run the Python stepper to apply air loads.
 
 ## What the motors had to do
 
-The [reference run](../../examples/quetzalcoatlus_northropi/validation.json) starts with neutral joints
+The [reference run](../../environments/quetzalcoatlus_northropi/anatomical/assets/validation.json) starts with neutral joints
 at 100 m and 24 m/s horizontally. The first command asks each leading edge to rise by 0.08 rad. Both
 elevation targets remain at zero. Angular deflection, local airflow and angle of attack then change
 throughout the trial. Gravity is 9.81 m/s². Still air has density 1.225 kg/m³.
@@ -78,7 +78,7 @@ throughout the trial. Gravity is 9.81 m/s². Still air has density 1.225 kg/m³.
 | Elevation | ±0.35 rad | 45,000 | 1,700 | 4,500 N m | 1,413.55 N m |
 | Wing pitch | ±0.30 rad | 1,200 | 65 | 120 N m | 96.00 N m |
 
-The [audit](../../examples/quetzalcoatlus_northropi/audit.json) samples loads every 2 ms.
+The [audit](../../environments/quetzalcoatlus_northropi/anatomical/assets/audit.json) samples loads every 2 ms.
 At the first step the pitch error gives `1,200 × 0.08 = 96 N m`, 80% of the limit. Peak travel across
 the four hinges is 26.87% of the distance from neutral to a stop. The vertical component of the total
 wing force peaks at 1,980 N and averages 1,879 N against 1,962 N of weight. Those limits describe the
@@ -120,8 +120,8 @@ servos in this experiment. Fossils cannot establish that the shoulder muscles co
 
 ## Bank recovery and heading
 
-The [feedback script](../../examples/quetzalcoatlus_northropi/audit.py) uses the same 18 observations
-and two pitch adjustments as the [Gymnasium task](../../examples/quetzalcoatlus_northropi/env.py).
+The [feedback script](../../environments/quetzalcoatlus_northropi/anatomical/audit.py) uses the same 18 observations
+and two pitch adjustments as the [Gymnasium task](../../environments/quetzalcoatlus_northropi/anatomical/env.py).
 Every 50 ms it forms `c = clip(8 × bank + 1.5 × roll_rate − 2 × lateral_speed, −1, 1)`, using radians,
 rad/s and m/s. It sends `[−c, c]`. The gains were selected on the +5° start. The corresponding negative
 starts check reflection symmetry. They do not constitute independent training seeds.
@@ -148,11 +148,11 @@ A controller for directional flight would need a heading test and a model of sid
 ### Local training comparison
 
 One [CPU pilot](quetzalcoatlus_ppo.json) used seed 0, 32,000 decisions, Stable-Baselines3 2.9.0, PyTorch 2.13.0 and MuJoCo 3.10.0.
-The [training script](../../examples/quetzalcoatlus_northropi/train.py) normalises observations, saves the
+The [training script](../../environments/quetzalcoatlus_northropi/anatomical/train.py) normalises observations, saves the
 statistics and reloads the checkpoint for deterministic evaluation. The policy finished all five starts
 and the pulse. Peak drift at −5° and +5° was 3.77 m and 4.49 m respectively. At +5° it lost 7.16 m
 and finished at −1.20° heading. A single seed offers a baseline for further trials. Neither the
-[reference replay](../../examples/quetzalcoatlus_northropi/glide.gif) nor the bank comparison uses PPO.
+[reference replay](../../environments/quetzalcoatlus_northropi/anatomical/glide.gif) nor the bank comparison uses PPO.
 
 ## Reproduce the review
 
@@ -161,11 +161,11 @@ The tests use the `test` extra. The still needs the `viz` extra and an OpenGL co
 prefix the render command with `MUJOCO_GL=egl`. The optional training run needs the `train` extra.
 
 ```bash
-python -m examples.quetzalcoatlus_northropi.validate
-python -m examples.quetzalcoatlus_northropi.audit --trace flight.npz
+python -m environments.quetzalcoatlus_northropi.anatomical.validate
+python -m environments.quetzalcoatlus_northropi.anatomical.audit --trace flight.npz
 python -m pytest environments/shared/tests/test_quetzalcoatlus_reference.py environments/shared/tests/test_aerodynamics.py
-python -m examples.quetzalcoatlus_northropi.render --plate docs/reviews/quetzalcoatlus_anatomy.webp
-python -m examples.quetzalcoatlus_northropi.train glide-pilot --seed 0 --steps 32000
+python -m environments.quetzalcoatlus_northropi.anatomical.render --plate docs/reviews/quetzalcoatlus_anatomy.webp
+python -m environments.quetzalcoatlus_northropi.anatomical.train glide-pilot --seed 0 --steps 32000
 ```
 
 The [training tests](../../environments/shared/tests/test_quetzalcoatlus_reference.py) also check the

@@ -3405,9 +3405,9 @@ it leaves open:
 
 ### Stegosaurus reference — open (2026-12 proportions review)
 
-The example has a new body with the proportions of the skeleton NHMUK PV R36730 (decision D-D89,
-[review](reviews/STEGOSAURUS_PROPORTIONS_2026_12.md)). It is not a registered species, and no policy has
-trained on it. What the review leaves open:
+The [Stegosaurus model](../environments/stegosaurus_stenops/README.md) follows the proportions of
+the skeleton NHMUK PV R36730 (decision D-D89, [review](reviews/STEGOSAURUS_PROPORTIONS_2026_12.md)).
+Its scripted controller has the following limitations.
 
 - **LOW** — **after a stop a leg motor stays at its limit (measured 2026-12-27).** `WalkController` lifts the
   trunk again within 1 s after a stop. The walk was stopped 111 times, once every 0.1 s from second 1 to
@@ -3415,8 +3415,8 @@ trained on it. What the review leaves open:
   most. The animal never fell, and no joint of a leg left its range. The 21 checks of `validate.py` never stop
   the walk, so they do not show this.
 - **LOW** — **the scripted walk has to begin with a forefoot (measured 2026-12-27).** In six trials that began
-  with a hind foot, a joint ran 2.6 to 2.9° past its stop, and one of the 21 checks failed each time. No code
-  of the example starts this way.
+  with a hind foot, a joint ran 2.6 to 2.9° past its stop, and one of the 21 checks failed each time. The
+  controller always starts with a forefoot.
 - **LOW (fidelity)** — **the legs bend in upright planes, and hands and feet point straight ahead.** The
   evidence turns hands and feet about 20° outward and sets the knee 41 mm farther out than the hip joint.
   Some of the scanned leg bones would therefore stand out of the drawn legs, by up to 29 mm. A correction
@@ -3428,7 +3428,7 @@ trained on it. What the review leaves open:
 
 ### Marine cephalopod references — open (2026-12 cephalopod physics review)
 
-The [swimmer solver](../examples/shared/hydrodynamics.py) now supplies the acceleration
+The [swimmer solver](../environments/shared/motion/hydrodynamics.py) now supplies the acceleration
 reaction omitted by MuJoCo 3.10, including the moving-frame bias. *Nanaimoteuthis* uses the revised fin
 coefficients, scaled servo gains and 0.05% net weight. Native XML stepping still lacks those
 changes. The native-force regression test guards against double counting on an engine upgrade.
@@ -3520,12 +3520,12 @@ the earlier body, that of commit `e9f6c797`.
   The [source review](MARINE_TRAINING_PLAN_2026_12.md#5-physics-and-packaging-before-the-swimmer-is-registered-or-certified)
   explains this choice. A 10° roll regression checks torque about the whole animal's center
   of mass. (2026-12 cephalopod physics review S11)
-- **MEDIUM** — **the swimming controls for *Keuppia* are experimental.** The
-  [open-water model](../examples/keuppia_levante/OPEN_WATER.md) splits a simulated jet into
+- **MEDIUM** — **the modeled jet may overestimate turning moments for *Keuppia*.** The
+  [open-water model](../environments/keuppia_levante/OPEN_WATER.md) splits a simulated jet into
   three force components with different lines of action. This can produce turning moments
   beyond those of a single rigid nozzle. The dry tendon measurements below do not establish
   achievable thrust, turn rate or station keeping in water. The 0.05% net weight (0.91 mN,
-  `NET_WEIGHT_FRACTION` in [`swim.py`](../examples/keuppia_levante/swim.py)) is an unsourced
+  `NET_WEIGHT_FRACTION` in [`swim.py`](../environments/keuppia_levante/anatomical/swim.py)) is an unsourced
   enabling assumption, set separately from *Nanaimoteuthis*'s lift-limited value. The
   [literature survey](investigations/swimmer_hold_2026_12/LITERATURE.md) found no measured
   octopus density (I1), and muscular coleoids that swim to stay up are 2–4% heavier than
@@ -3539,7 +3539,7 @@ the earlier body, that of commit `e9f6c797`.
   pilot held station for 120 s ([hold
   experiments](investigations/swimmer_hydrodynamics_2026_12/HOLD_PILOTS.md)). The new body is lighter, and
   at the same 0.16 N its arm bends 17 to 20% less. The scripted push of the [sensitivity
-  sweep](../examples/shared/SWIMMING.md#buoyancy-and-drag-sensitivity) now crosses the 0.2 m drift limit
+  sweep](../environments/shared/motion/SWIMMING.md#buoyancy-and-drag-sensitivity) now crosses the 0.2 m drift limit
   after 4.91 s. A run of 5,120 steps only confirmed that training starts. Checkpoints of the earlier body
   are refused. ([review](reviews/KEUPPIA_PROPORTIONS_2026_12.md#what-has-not-been-trained))
 - **MEDIUM** — ***Keuppia* swims with its arms spread flat in one plane (2026-12-26).** The swimmer keeps the

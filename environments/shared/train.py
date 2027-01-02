@@ -27,8 +27,13 @@ if _repo_root not in sys.path:
 def _main():
     # Help and model selection work without loading the training stack.
     from environments.shared.model_id import EMBODIMENTS
-    from environments.shared.species_names import model_display_name, model_ids, require_model_id, species_ids
-    from environments.shared.swimmer_config import SPECIES as swimmers
+    from environments.shared.species_names import (
+        curriculum_species_ids,
+        model_display_name,
+        model_ids,
+        require_model_id,
+        species_ids,
+    )
 
     models = model_ids()
     listing = "\n".join(
@@ -39,7 +44,6 @@ def _main():
         usage=(
             "%(prog)s --species SPECIES --embodiment EMBODIMENT <command> [options]\n\n"
             f"Models:\n{listing}\n\n"
-            f"Swimmers (run, anatomical, source checkout): {', '.join(swimmers)}\n\n"
             "Managed training and reports: %(prog)s --species SPECIES --embodiment EMBODIMENT run --help\n"
             "Standalone commands: %(prog)s --species SPECIES --embodiment EMBODIMENT --help"
         ),
@@ -47,7 +51,7 @@ def _main():
         add_help=False,
         allow_abbrev=False,
     )
-    parser.add_argument("--species", required=True, choices=(*species_ids(), *swimmers))
+    parser.add_argument("--species", required=True, choices=species_ids())
     parser.add_argument(
         "--embodiment",
         required=True,
@@ -62,7 +66,7 @@ def _main():
 
         run(args.species, args.embodiment, rest[1:])
         return
-    if args.species in swimmers:
+    if args.species not in curriculum_species_ids():
         parser.error(f"Use the run command for {args.species}. See run --help.")
     try:
         model_id = require_model_id(args.species, args.embodiment)

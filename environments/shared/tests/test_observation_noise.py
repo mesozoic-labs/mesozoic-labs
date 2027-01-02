@@ -53,7 +53,7 @@ from environments.shared.plant_contract import (
     policy_layer,
     validate_environment_plant,
 )
-from environments.shared.species_names import model_ids
+from environments.shared.species_names import curriculum_model_ids
 from environments.shared.stage_manifest import load_stage_manifest
 from environments.shared.task_fingerprint import (
     TaskFingerprintError,
@@ -69,7 +69,7 @@ ROBOT = ModelId("compsognathus_longipes", "robot")
 BRACHIOSAURUS_ALTITHORAX = ModelId("brachiosaurus_altithorax", "anatomical")
 ALLOSAURUS = ModelId("allosaurus_fragilis", "anatomical")
 NOISY_ROBOT = NOISY_ENV_CLASSES[ROBOT]
-MODEL_IDS = model_ids()
+MODEL_IDS = curriculum_model_ids()
 MODEL_STAGES = [
     pytest.param(model_id, entry.reference, id=f"{model_id.species}-{model_id.embodiment}-{entry.id}")
     for model_id in MODEL_IDS

@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from examples.nanaimoteuthis_haggarti.motion_metrics import stroke_rows, summarize_motion
+from environments.nanaimoteuthis_haggarti.anatomical.motion_metrics import stroke_rows, summarize_motion
 
 
 def _trace(task, n):
@@ -84,7 +84,7 @@ def test_fault_retains_valid_intervals_only(completed):
 
 
 def test_hold_alternation_uses_signed_completed_actions_after_settling():
-    from examples.shared.swim_saturation import oscillation_metrics
+    from environments.shared.motion.swim_saturation import oscillation_metrics
 
     trace = _trace("hold", 500)
     actions = trace["actions"]

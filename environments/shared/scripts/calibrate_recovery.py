@@ -37,7 +37,7 @@ from environments.shared.recovery_evaluation import (
     roll_recovery_panel,
     safe_posture,
 )
-from environments.shared.species_names import model_entry, model_ids
+from environments.shared.species_names import curriculum_model_ids, model_entry
 from environments.shared.species_registry import env_class, get_species_config
 from environments.shared.stage_manifest import load_stage_manifest
 
@@ -54,7 +54,7 @@ def _recovery_models() -> tuple[ModelId, ...]:
     """Every manifest model whose stage manifest declares a ``recover`` stage."""
     return tuple(
         model_id
-        for model_id in model_ids()
+        for model_id in curriculum_model_ids()
         if any(entry.id == "recover" for entry in load_stage_manifest(model_id).stages)
     )
 

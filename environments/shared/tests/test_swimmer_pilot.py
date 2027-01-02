@@ -4,8 +4,8 @@ import numpy as np
 import pytest
 
 from docs.investigations.swimmer_hydrodynamics_2026_12.compare_hold import environment
-from examples.keuppia_levante.validate_jet import NormalizedLift
-from examples.nanaimoteuthis_haggarti.hold import fin_targets
+from environments.keuppia_levante.anatomical.validate_jet import NormalizedLift
+from environments.nanaimoteuthis_haggarti.anatomical.hold import fin_targets
 
 
 @pytest.mark.parametrize("dt", [0.002, 0.001])

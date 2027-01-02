@@ -35,7 +35,7 @@ from environments.shared.config import load_stage_config
 from environments.shared.episode_start import ACTUATION_DELAY_STREAM_KEY, feature_stream, mark_training_rollouts
 from environments.shared.model_id import ModelId
 from environments.shared.paths import REPOSITORY_ROOT
-from environments.shared.species_names import model_ids
+from environments.shared.species_names import curriculum_model_ids
 from environments.shared.stage_manifest import load_stage_manifest
 from environments.shared.task_fingerprint import (
     TaskFingerprintError,
@@ -63,7 +63,7 @@ DELAY_CARVE_OUT = ("actuation_delay_range_s", None, ACTUATION_DELAY_ENV_KEYS)
 
 MODEL_STAGES = [
     pytest.param(model_id, entry.reference, id=f"{model_id.species}-{model_id.embodiment}-{entry.id}")
-    for model_id in model_ids()
+    for model_id in curriculum_model_ids()
     for entry in load_stage_manifest(model_id).stages
 ]
 
@@ -199,16 +199,16 @@ def test_the_base_env_takes_both_keys_after_the_command_kwargs_off_by_default():
 
 
 def test_the_models_listing_a_key_are_exactly_the_opted_in_table():
-    assert OPTED_IN_ACTUATION_DELAY <= set(model_ids())
+    assert OPTED_IN_ACTUATION_DELAY <= set(curriculum_model_ids())
     listing = {
         model_id
-        for model_id in model_ids()
+        for model_id in curriculum_model_ids()
         if set(ACTUATION_DELAY_ENV_KEYS) & set(inspect.signature(species_registry.env_class(model_id)).parameters)
     }
     assert listing == OPTED_IN_ACTUATION_DELAY
 
 
-@pytest.mark.parametrize("model_id", model_ids(), ids=str)
+@pytest.mark.parametrize("model_id", curriculum_model_ids(), ids=str)
 def test_an_opted_in_model_takes_both_keys_off_by_default_and_every_other_refuses_them(model_id):
     """An opted-in class lists both keys at default None, forwards them to BaseDinoEnv and declares the carve-out; a
     TOML setting either key on any other model raises TypeError."""
@@ -260,7 +260,7 @@ def _state(env) -> bytes:
     ) + pickle.dumps(env.np_random.bit_generator.state)
 
 
-@pytest.mark.parametrize("model_id", model_ids(), ids=str)
+@pytest.mark.parametrize("model_id", curriculum_model_ids(), ids=str)
 def test_marking_an_env_without_the_delay_changes_no_byte(model_id):
     """A trainer's mark is inert while every feature is off: a seeded zero-action then random-action rollout is
     byte-identical in its observations, rewards, infos, simulator state and generator.  The env is built from the

@@ -12,7 +12,7 @@ current recipes and certification criteria in place through that experiment.
 | Phase | Deliverable | Decision before moving on |
 |---|---|---|
 | 1. Build the robustness suite | A repeatable Follow Direction report for the 60 cm Triceratops robot | Can we reproduce the normal evaluation and isolate a single physical change? |
-| 2. Measure sensitivity | Follow Direction diagnostics across all land models and swimmers, with matched controls and checkpoint replay | Does a realistic stress cause a repeatable loss on a capable policy? |
+| 2. Measure sensitivity | Follow Direction diagnostics for the land curriculum and both swimmers, with matched controls and checkpoint replay | Does a realistic stress cause a repeatable loss on a capable policy? |
 | 3. Test targeted training | Matched PPO runs with and without one extra source of variation | Does training recover the loss without sacrificing ordinary performance? |
 | 4. Test a gradual increase | A fixed range versus the same range introduced in steps | Does scheduling improve the trade-off enough to justify the complexity? |
 | 5. Roll out by model | Reviewed defaults, reporting and a rollback procedure | Which model and stage earned a change? |
@@ -177,17 +177,17 @@ a zero-width interval on a small panel.
 
 ### Run the expanded suite
 
-**Follow Direction** is the common task for the nine registered land models and
-the two open-water examples. Run from a checkout with the
+**Follow Direction** is the common task for the nine models in the land curriculum and
+the two swimmers. Run from a checkout with the
 [base dependencies](../README.md#getting-started). The first two commands
 list the models and validate the development panel without writing results.
 The last runs 880 simulations, including both physics timesteps for swimmers.
 Use a fresh output directory for each run.
 
 ```bash
-python -m examples.shared.robustness_report --list
-python -m examples.shared.robustness_report --all --controller zero --dry-run
-python -m examples.shared.robustness_report --all --controller zero --workers 4 \
+python -m environments.shared.motion.robustness_report --list
+python -m environments.shared.motion.robustness_report --all --controller zero --dry-run
+python -m environments.shared.motion.robustness_report --all --controller zero --workers 4 \
   --out-dir scratch/robustness/controls
 ```
 
@@ -197,13 +197,11 @@ survive every reset and fail every moving command. Such results tell us little
 about a learned walk or swim. Run each capable policy with the same conditions
 before drawing conclusions about training.
 
-Use `--all-land` for the land registry alone. Repeat `--model-id SPECIES EMBODIMENT`
+Use `--all-land` for the land curriculum alone. Repeat `--model-id SPECIES EMBODIMENT`
 to compare a subset with zero action. For a batch, `--workers` runs models
 concurrently. For one fixed land controller it runs conditions concurrently.
-Checkpoints and individual swimmers use one worker. The installed
-`environments.shared.scripts.robustness_report` entry point also supports land
-models. The combined entry point lives in `examples` because swimmers and their
-assets ship in the source checkout.
+Checkpoints and individual swimmers use one worker.
+`environments.shared.scripts.robustness_report` also supports land models.
 
 ### Choose what to vary
 
@@ -227,11 +225,11 @@ To test one stress, pass `--condition NAME`. Repeat for a subset. The baseline
 is automatic. Unavailable conditions fail before replay.
 
 ```bash
-python -m examples.shared.robustness_report --controller guide \
+python -m environments.shared.motion.robustness_report --controller guide \
   --model-id triceratops_horridus robot --condition joint_zero_medium \
   --out-dir scratch/robustness/guide-half-degree
 
-python -m examples.shared.robustness_report --controller zero \
+python -m environments.shared.motion.robustness_report --controller zero \
   --model-id compsognathus_longipes anatomical \
   --model-id compsognathus_longipes robot --baseline-only \
   --out-dir scratch/robustness/comp-controls
@@ -241,7 +239,7 @@ Edit a copy of the TOML to change a level or add a model override. For example,
 appending this table replaces only the Velociraptor stresses with one friction
 test. Use the exact names listed in the profiles. Marine overrides can also
 select `arm_drag = { arms = 0.8 }` or, on the fin swimmer, `fin_drag = { fins = 1.2 }`.
-The [swimmer sensitivity study](../examples/shared/SWIMMING.md#buoyancy-and-drag-sensitivity)
+The [swimmer sensitivity study](../environments/shared/motion/SWIMMING.md#buoyancy-and-drag-sensitivity)
 defines the available multipliers.
 
 ```toml
@@ -271,11 +269,11 @@ archive for that species and the original simulation plant. Both formats can
 execute code during loading. Set the paths in the shell before running.
 
 ```bash
-python -m examples.shared.robustness_report --controller checkpoint \
+python -m environments.shared.motion.robustness_report --controller checkpoint \
   --model-id velociraptor_mongoliensis anatomical --stage-dir "$FOLLOW_STAGE" \
   --out-dir scratch/robustness/velociraptor
 
-python -m examples.shared.robustness_report --controller checkpoint \
+python -m environments.shared.motion.robustness_report --controller checkpoint \
   --model-id keuppia_levante anatomical --checkpoint "$SWIM_PPO_ZIP" \
   --out-dir scratch/robustness/keuppia
 ```
@@ -426,7 +424,7 @@ works as well, keep the simpler recipe.
 |---|---|---|
 | Triceratops and Compsognathus robots | Calibration, delay or torque limits, one at a time | Build-specific sensitivity, available sensor inputs and acceptable load margins. Add joint damping, rotor inertia or IMU bias only where measurements or failure traces justify them |
 | Velociraptor, then other anatomical models | Start with friction in Locomote. Evaluate correlated mass and inertia alternatives separately | Stable current baselines and defensible anatomical ranges. Preserve mass and balance constraints for each reconstruction |
-| Experimental swimmers | Evaluate learned policies with the [paired buoyancy and drag trials](#replay-a-trained-controller) | Separate aquatic measurements for depth, drift, tracking and saturation. Keep marine results outside land certification |
+| Swimmers | Evaluate learned policies with the [paired buoyancy and drag trials](#replay-a-trained-controller) | Separate aquatic measurements for depth, drift, tracking and saturation. Keep marine results outside land certification |
 
 After single-factor evidence, reserve a few plausible combinations for a separate
 interaction test. Do not train on every extreme simultaneously. Report the worst

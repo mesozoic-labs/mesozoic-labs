@@ -45,6 +45,8 @@ def get_species_config(model_id: ModelId) -> SpeciesConfig:
     ``<legacy number>=<[stage] name>`` (``"1=hold, 2=locomote"``
     on the T-Rex), the integers ``--stage`` accepts.
     """
+    if model_entry(model_id)["workflow"] != "curriculum":
+        raise ValueError(f"{model_id} has no staged curriculum. Use the run command.")
     cls = env_class(model_id)
     descriptions = ", ".join(
         f"{entry.reference}={load_stage_config(model_id, entry.reference)['name']}"

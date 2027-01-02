@@ -9,11 +9,11 @@ from environments.shared.command_tracking_panel import reset_command_family
 from environments.shared.config import build_env, load_stage_config
 from environments.shared.model_id import ModelId
 from environments.shared.paths import REPOSITORY_ROOT
-from environments.shared.species_names import model_entry, model_ids
+from environments.shared.species_names import curriculum_model_ids, model_entry
 from environments.shared.tests.pilot_rollout_golden import GAIT_SYMMETRY_WEIGHT_AT_CAPTURE
 from environments.shared.train_behaviors import read_recipe
 
-QUADRUPEDS = [mid for mid in model_ids() if model_entry(mid)["gait"] == "Quadrupedal"]
+QUADRUPEDS = [mid for mid in curriculum_model_ids() if model_entry(mid)["gait"] == "Quadrupedal"]
 
 
 @pytest.mark.parametrize("model_id", QUADRUPEDS, ids=str)

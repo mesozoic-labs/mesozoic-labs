@@ -2,7 +2,7 @@
 
 import pytest
 
-from examples.nanaimoteuthis_haggarti.motion_plot import plot_motion
+from environments.nanaimoteuthis_haggarti.anatomical.motion_plot import plot_motion
 
 
 @pytest.mark.parametrize("task", ["hold", "cruise", "heading"])
@@ -60,7 +60,7 @@ def test_motion_plot(tmp_path, task):
 
 def test_force_plot_includes_short_last_stroke(tmp_path):
     matplotlib = pytest.importorskip("matplotlib")
-    from examples.nanaimoteuthis_haggarti.hold import FinHoldEnv
+    from environments.nanaimoteuthis_haggarti.anatomical.hold import FinHoldEnv
 
     traces = []
     with FinHoldEnv(on_episode=traces.append, record_forces=True) as env:

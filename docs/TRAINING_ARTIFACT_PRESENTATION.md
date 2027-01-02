@@ -9,7 +9,14 @@ as **Hold**, and every hold config records `name = "hold"`.
 This applies to CLI logs, text summaries, gate and probe reports, plot
 legends, notebook tables and the public catalog.
 
-All nine legged models use `hold_quality_heading/v1`. The report scores
+The [naming guide](SPECIES_NAMING.md) lists the species ID, embodiment and display
+name of every model. All trainers save runs under
+`<species>/<embodiment>/<tree>/<run_id>/`. See [PPO screens](DRIVE_LAYOUT.md#ppo-screens)
+for the walking, swimming and flight reports outside the land curriculum.
+
+## Land curriculum reports
+
+All nine models in this curriculum use `hold_quality_heading/v1`. The report scores
 the same 40 seeds at six headings. Each heading must pass its own checks,
 and at least 37 seeds must be clean at every heading. The
 [species catalog](SPECIES_CATALOG.md) lists the criteria for each model.
@@ -28,20 +35,8 @@ decision and `evaluation/hold_heading_panel_selected.csv` for individual trials.
 Earlier adult Triceratops runs used a single heading and the previous body
 (physics r1). Their checkpoints are refused on the present one.
 
-| Species ID | Embodiment | Model display name |
-|---|---|---|
-| `velociraptor_mongoliensis` | `anatomical` | Velociraptor mongoliensis (Anatomical) |
-| `tyrannosaurus_rex` | `anatomical` | Tyrannosaurus rex (Anatomical) |
-| `brachiosaurus_altithorax` | `anatomical` | Brachiosaurus altithorax (Anatomical) |
-| `dibothrosuchus_elaphros` | `anatomical` | Dibothrosuchus elaphros (Anatomical) |
-| `compsognathus_longipes` | `anatomical` | Compsognathus longipes (Anatomical) |
-| `compsognathus_longipes` | `robot` | Compsognathus longipes (Robot) |
-| `allosaurus_fragilis` | `anatomical` | Allosaurus fragilis (Anatomical) |
-| `triceratops_horridus` | `anatomical` | Triceratops horridus (Anatomical) |
-| `triceratops_horridus` | `robot` | Triceratops horridus (Robot) |
-
 Each report names its gate. The `hold` recipe runs the hold stage on
-every legged model. The `recover` recipe runs hold and recover on
+every model in the land curriculum. The `recover` recipe runs hold and recover on
 anatomical Tyrannosaurus rex and both Compsognathus embodiments
 (decision D-D35). Their recover outputs are labeled **Recover**.
 Before that decision, `stand` ran both stages there. The hold recipe
@@ -528,7 +523,7 @@ not the gate's verdict. The gate judges its own certification panel, counts
 a fallen episode as failed whatever its pad reads, and decides on its bound
 of clean episodes. An episode measured on no foot is left out of both keys.
 
-By default every registered model uses the floor-truth recorder
+By default every model in the land curriculum uses the floor-truth recorder
 (`environments/shared/gait/recorder.py`) during in-process evaluations.
 It reads simulation state and detaches after evaluation. Training workers
 continue to use the lighter training ledger. Recording takes extra time

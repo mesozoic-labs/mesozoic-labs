@@ -14,13 +14,13 @@ import mujoco
 import numpy as np
 import pytest
 
+from environments.nanaimoteuthis_haggarti.anatomical import report_plot
+from environments.nanaimoteuthis_haggarti.anatomical.evaluate_hold import evaluate_pair, summarize_pairs
 from environments.shared.model_id import ModelId
+from environments.shared.motion import swim_report
+from environments.shared.motion.marine_plant import current_plant
+from environments.shared.motion.train_marine import Task
 from environments.shared.swimmer_config import FIN
-from examples.nanaimoteuthis_haggarti import report_plot
-from examples.nanaimoteuthis_haggarti.evaluate_hold import evaluate_pair, summarize_pairs
-from examples.shared import swim_report
-from examples.shared.marine_plant import current_plant
-from examples.shared.train_marine import Task
 
 
 def _path(task: Task, phase: str, ms: int):

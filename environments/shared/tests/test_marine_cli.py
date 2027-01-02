@@ -4,9 +4,9 @@ from unittest.mock import Mock
 
 import pytest
 
+from environments.nanaimoteuthis_haggarti.anatomical import heading_pilot
 from environments.shared import swimmer_config
-from examples.nanaimoteuthis_haggarti import heading_pilot
-from examples.shared import train_marine
+from environments.shared.motion import train_marine
 
 
 @pytest.mark.parametrize("species", train_marine.SPECIES)
@@ -26,10 +26,12 @@ def test_swimming_timesteps(tmp_path, monkeypatch, species, options, expected):
     monkeypatch.setattr(swimmer_config, "hold_timesteps", budget)
     train = Mock(return_value=tmp_path / "policy.zip")
     monkeypatch.setattr(train_marine, "train", train)
-    monkeypatch.setattr(train_marine, "screen", Mock(return_value={"policy": {"passed_both": 0}}))
+    monkeypatch.setattr(train_marine, "screen", Mock(return_value={"policy": {"passed_both": 0}, "total_decisions": 8}))
     monkeypatch.setattr(train_marine.Task, "report", Mock(return_value={"selected": None}))
 
-    train_marine.main([species, "--output", str(tmp_path), *options])
+    monkeypatch.setenv("MESOZOIC_LOGS_ROOT", str(tmp_path))
+    train_marine.main([species, *options])
+    assert train.call_args.args[0].parent == tmp_path / species / "anatomical" / "ppo_screen"
 
     assert train.call_args.args[1] == expected
     if expected == 11_000_000:

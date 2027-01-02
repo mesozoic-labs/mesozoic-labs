@@ -27,7 +27,7 @@ from environments.shared.recovery_locations import LOCATIONS
 from environments.shared.reporting import location_report, write_stage_summary
 from environments.shared.result_bundle.inventory import artifact_role
 from environments.shared.run_layout import RECOVERY_PANEL_CSV
-from environments.shared.species_names import model_ids
+from environments.shared.species_names import curriculum_model_ids
 
 from .handoff_choice_helpers import handoff_pair
 from .reporting_helpers import make_stage_result
@@ -45,7 +45,7 @@ def _short_env(model_id, stage):
     return env
 
 
-@pytest.mark.parametrize("model_id", model_ids(backend="stable-baselines3"), ids=str)
+@pytest.mark.parametrize("model_id", curriculum_model_ids(), ids=str)
 def test_matched_shoves_reproduce_the_native_center_episode_and_telemetry(model_id):
     with _short_env(model_id, "recover") as env:
         predict = zero_action_controller(env.action_space.shape[0])

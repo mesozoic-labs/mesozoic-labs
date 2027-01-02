@@ -28,7 +28,7 @@ from ..gait.locomotion_metrics import GAIT_MEASUREMENT
 from ..model_id import ModelId
 from ..paths import REPOSITORY_ROOT
 from ..seed_plan import RECOVERY_REFERENCE_SEEDS
-from ..species_names import model_entry, model_ids
+from ..species_names import curriculum_model_ids, model_entry
 from ..species_registry import env_class
 from ..swimmer_config import FIN
 from ..swimmer_config import SPECIES as SWIMMERS
@@ -195,8 +195,8 @@ def plan_panel(suite: Suite, panel: str, config: dict[str, Any]) -> tuple[Comman
 
 
 def available_models() -> tuple[ModelId, ...]:
-    """The land manifest plus the experimental open-water examples."""
-    return (*model_ids(), *(ModelId(species, "anatomical") for species in SWIMMERS))
+    """The staged models plus the open-water models."""
+    return (*curriculum_model_ids(), *(ModelId(species, "anatomical") for species in SWIMMERS))
 
 
 def _profile(model: ModelId) -> str:

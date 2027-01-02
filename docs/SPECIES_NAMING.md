@@ -6,15 +6,15 @@ model, or `robot`, a buildable robot of that species. A robot's hardware
 iterations are physics revisions of the same embodiment, not new embodiments.
 A species has one `robot`, and only the adopted design becomes it:
 alternative designs studied in parallel, such as the 75 cm and 60 cm bodies
-the [hardware notes](hardware/README.md) compare, stay in `examples/` or on
-hardware branches until one is adopted (the maintainer's decision of
+the [hardware notes](hardware/README.md) compare, stay outside the catalog
+until one is adopted (the maintainer's decision of
 2026-11-26).
 A **model** is the pair (species, embodiment); in code it is a `ModelId`
 (`environments/shared/model_id.py`), held in variables named `model_id`
 (`model` means a policy or an MjModel). There are no aliases: machine
 interfaces accept the canonical IDs only.
 
-`configs/species_manifest.toml` owns the registered species, their embodiments and the
+`configs/species_manifest.toml` lists all species, their embodiments and the
 display names. A species display name is the binomial in scientific form:
 the genus capitalized, the epithet lowercase ("Tyrannosaurus rex",
 "Compsognathus longipes"), plain text in the manifest, never capitalized
@@ -39,27 +39,31 @@ Regenerate the public catalog with
 | `allosaurus_fragilis` | `anatomical` | Allosaurus fragilis (Anatomical) | `MesozoicLabs/AllosaurusFragilis-Anatomical-v0` | [`/docs/models/allosaurus_fragilis/anatomical`](https://mesozoiclabs.com/docs/models/allosaurus_fragilis/anatomical) |
 | `triceratops_horridus` | `anatomical` | Triceratops horridus (Anatomical) | `MesozoicLabs/TriceratopsHorridus-Anatomical-v0` | [`/docs/models/triceratops_horridus/anatomical`](https://mesozoiclabs.com/docs/models/triceratops_horridus/anatomical) |
 | `triceratops_horridus` | `robot` | Triceratops horridus (Robot) | `MesozoicLabs/TriceratopsHorridus-Robot-v0` | [`/docs/models/triceratops_horridus/robot`](https://mesozoiclabs.com/docs/models/triceratops_horridus/robot) |
+| `stegosaurus_stenops` | `anatomical` | Stegosaurus stenops (Anatomical) | `MesozoicLabs/StegosaurusStenops-Anatomical-v0` | [README](../environments/stegosaurus_stenops/README.md) |
+| `nanaimoteuthis_haggarti` | `anatomical` | Nanaimoteuthis haggarti (Anatomical) | `MesozoicLabs/NanaimoteuthisHaggarti-Anatomical-v0` | [README](../environments/nanaimoteuthis_haggarti/README.md) |
+| `keuppia_levante` | `anatomical` | Keuppia levante (Anatomical) | `MesozoicLabs/KeuppiaLevante-Anatomical-v0` | [README](../environments/keuppia_levante/README.md) |
+| `quetzalcoatlus_northropi` | `anatomical` | Quetzalcoatlus northropi (Anatomical) | `MesozoicLabs/QuetzalcoatlusNorthropi-Anatomical-v0` | [README](../environments/quetzalcoatlus_northropi/README.md) |
 
-Each model has its own environment class, configs, plant revision counters,
-normalization statistics and checkpoint identity; the two Compsognathus models
-share their species' base class, task, rewards and stage graph. The Triceratops
-anatomical environment uses the full-size animal from the [scripted locomotion study](../examples/triceratops_horridus/README.md).
-Its robot environment uses the 60 cm hardware design.
+All 13 models across 11 species register with Gymnasium and train through
+[Colab, GitHub Actions or the CLI](SB3_TRAINING.md). Choose a behavior that the
+model supports. The nine models in the land curriculum start with `hold`.
+The [swimmers](../environments/shared/motion/SWIMMING.md) train on open-water
+tasks, [Stegosaurus](../environments/stegosaurus_stenops/README.md) on `locomote`
+and [Quetzalcoatlus](../environments/quetzalcoatlus_northropi/README.md) on `glide`.
 
-Standalone experiments also use the binomial in their directory names. For
-example, [*Nanaimoteuthis haggarti*](../examples/nanaimoteuthis_haggarti/README.md)
-and [*Keuppia levante*](../examples/keuppia_levante/README.md) have scripted
-MuJoCo examples and [experimental swimming tasks](../examples/shared/SWIMMING.md).
-Both appear in the SB3 notebook's `SPECIES` selector with `anatomical` as their
-only embodiment. Their animal profiles use `/animals/<genus>_<epithet>`.
-Reserve Gymnasium IDs and entries in the table above for registered training
-environments. [Adding a marine reference](../CONTRIBUTING.md#adding-a-marine-reference)
+Two embodiments of the same species share a species folder and keep distinct
+model files, training settings and checkpoints. For example, the anatomical
+Triceratops uses the adult from the [scripted locomotion study](../environments/triceratops_horridus/anatomical/reference/README.md).
+Its robot uses the 60 cm hardware design.
 
 ## One rule names everything
 
 Every machine identifier is built from the pair by one rule. `<Species>` and
 `<Embodiment>` are the PascalCase forms of the IDs (`TyrannosaurusRex`,
-`Anatomical`).
+`Anatomical`). The following examples use two models in the land curriculum.
+Stage files and plant revisions apply to that curriculum. Swimmers have a
+`swim.toml` under their model's config directory. Stegosaurus, swimming and flight use the
+[same run layout](DRIVE_LAYOUT.md#ppo-screens) as land screens.
 
 | Identifier | Pattern | T. rex, anatomical | Compsognathus, robot |
 |---|---|---|---|
@@ -73,6 +77,7 @@ Every machine identifier is built from the pair by one rule. `<Species>` and
 | Stage files | named by the stage, with no number | `hold.toml`, `recover.toml`, `locomote.toml` | `hold.toml`, `recover.toml`, `locomote.toml` |
 | Manifest table | `[species.<species>.embodiments.<embodiment>]` | `[species.tyrannosaurus_rex.embodiments.anatomical]` | `[species.compsognathus_longipes.embodiments.robot]` |
 | Plant revisions | `[plants.<species>.<embodiment>]` in `configs/plant_versions.toml` | `[plants.tyrannosaurus_rex.anatomical]` | `[plants.compsognathus_longipes.robot]` |
+| Training runs | `<LOG_BASE>/<species>/<embodiment>/<tree>/<run_id>/` | `<LOG_BASE>/tyrannosaurus_rex/anatomical/ppo_screen/<run_id>/` | `<LOG_BASE>/compsognathus_longipes/robot/ppo_screen/<run_id>/` |
 | New notebook stages | `<LOG_BASE>/<species>/<embodiment>/<algo>/<YYYYMMDD_HHMMSS>/stages/<NN>_<stage_id>/` for a certification run; a screen or pilot (`RUN_KIND = "screen"`) uses `<algo>_screen/` and a quick test `<algo>_quick_test/` | `<LOG_BASE>/tyrannosaurus_rex/anatomical/ppo/<YYYYMMDD_HHMMSS>/stages/01_hold/` | `<LOG_BASE>/compsognathus_longipes/robot/ppo/<YYYYMMDD_HHMMSS>/stages/01_hold/` |
 | Default provenance run ID | `<species>-<embodiment>-<backend>-<algo>-<hex>` | `tyrannosaurus_rex-anatomical-stable-baselines3-ppo-<hex>` | `compsognathus_longipes-robot-stable-baselines3-ppo-<hex>` |
 | Results | `results/<species>/<embodiment>/<algo>/summary.json` | `results/tyrannosaurus_rex/anatomical/ppo/summary.json` | `results/compsognathus_longipes/robot/ppo/summary.json` |
@@ -83,7 +88,7 @@ Every machine identifier is built from the pair by one rule. `<Species>` and
 | Notebook | `SPECIES` and `EMBODIMENT` dropdowns, `MODEL_ID = require_model_id(SPECIES, EMBODIMENT)` | `SPECIES = "tyrannosaurus_rex"`, `EMBODIMENT = "anatomical"` | `SPECIES = "compsognathus_longipes"`, `EMBODIMENT = "robot"` |
 | Records | `"species"` and `"embodiment"`, two fields | `{"species": "tyrannosaurus_rex", "embodiment": "anatomical"}` | `{"species": "compsognathus_longipes", "embodiment": "robot"}` |
 
-Two command-line forms exist. Tools that act on one model take
+The shared training CLI and single-model tools take
 `--species <species> --embodiment <embodiment>`, both required:
 
 ```bash
@@ -102,15 +107,17 @@ the model.
 
 ## Where material lives
 
-- **Species level, `environments/<species>/`:** the README and other species
-  docs, `data/`, `scripts/`, `tests/`, and the species base class in
-  `base_env.py`, which holds the observation, action and sensor code every
-  embodiment of the species shares.
-- **Embodiment level, `environments/<species>/<embodiment>/`:** the
-  environment module `env.py` with the embodiment's body data (`MODEL_PATH`,
-  `FOOT_SUPPORT`, `REWARD_PROBE`), `assets/`, and a robot's third-party
-  `references/`; and `configs/<species>/<embodiment>/`, which also holds
-  per-embodiment data such as `recovery_calibration.json`.
+- Every species has a package and README under `environments/<species>/`.
+  Keep species-wide data, scripts, tests and shared base classes here.
+- Put each embodiment's code and assets under
+  `environments/<species>/<embodiment>/`. Use `assets/` for the MJCF and
+  its supporting files. Keep the controller, Gymnasium environment
+  and any scripted reference with the corresponding embodiment.
+- Put training configuration files under `configs/<species>/<embodiment>/`.
+  Save runs under the same pair of directories in the log root. Keep both
+  identity fields in records even for species with only one embodiment.
+- Keep shared [physics and measurements](../environments/shared/motion/README.md)
+  in `environments/shared/motion/`.
 - **Shared robot infrastructure** (servo and IMU models, system
   identification, the ROS 2 bridge) belongs in one shared package, never per
   species. None of it is built yet.

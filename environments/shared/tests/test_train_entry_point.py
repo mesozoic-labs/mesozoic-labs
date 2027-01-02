@@ -102,13 +102,13 @@ class TestModelFlagValidation:
         )
 
     def test_an_unknown_species_is_refused(self, monkeypatch, capsys):
-        monkeypatch.setattr(sys, "argv", ["train.py", "--species", "stegosaurus_stenops", "--embodiment", "anatomical"])
+        monkeypatch.setattr(sys, "argv", ["train.py", "--species", "unknown_animal", "--embodiment", "anatomical"])
 
         with pytest.raises(SystemExit) as excinfo:
             train_entry._main()
 
         assert excinfo.value.code == 2
-        assert "invalid choice: 'stegosaurus_stenops'" in capsys.readouterr().err
+        assert "invalid choice: 'unknown_animal'" in capsys.readouterr().err
 
     def test_validation_failure_does_not_reach_train_base(self, monkeypatch, recorded_run):
         monkeypatch.setattr(sys, "argv", ["train.py", "train"])

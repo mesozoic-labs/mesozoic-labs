@@ -266,11 +266,11 @@ def test_the_statue_and_a_flat_forward_loaded_pad_clear_the_cop_bar(curriculum, 
 def test_fore_aft_cop_is_declared_only_on_calibrated_box_pads():
     """Each calibrated box sole has a fore-aft centre-of-pressure limit."""
     from environments.shared.curriculum.gate_schema import gate_config_view
-    from environments.shared.species_names import model_ids
+    from environments.shared.species_names import curriculum_model_ids
     from environments.shared.stage_manifest import load_stage_manifest
 
     declaring = []
-    for model_id in model_ids():
+    for model_id in curriculum_model_ids():
         for entry in load_stage_manifest(model_id).stages:
             block = load_stage_config(model_id, entry.reference).get("curriculum_kwargs", {})
             if "max_sole_cop_fore_aft" in gate_config_view(block)["thresholds"]:

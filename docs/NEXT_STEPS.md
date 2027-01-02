@@ -611,7 +611,7 @@ Nothing relies on a
 
 ## 3. Recommended training sessions
 
-For all nine land models, certify **Hold → Recover → Locomote → Follow Direction**.
+For all nine models in the land curriculum, certify **Hold → Recover → Locomote → Follow Direction**.
 Pin each stage to the preceding run or let the trainer find compatible parents.
 Run any pre-walk noise scan on the selected Recover checkpoint. Older pilots below
 describe earlier workflows. A direct Hold-to-Locomote handoff is no longer eligible.
@@ -1097,7 +1097,7 @@ python -m environments.shared.train --species tyrannosaurus_rex --embodiment ana
      and placement rules (D-D75, D-D76). Nothing on Drive is moved or
      deleted (D-D76), the stray, retired-id and stranded runs included.
    - Only the adopted design becomes a species' robot model; designs
-     studied beside it stay in `examples/` or on hardware branches (D-D75).
+     studied beside it stay outside the catalog (D-D75).
    - Promotion into `results/` waits for certified holds (D-D77), and then
      follows the strict validation of [RESULT_BUNDLES.md](RESULT_BUNDLES.md).
      D-D77 named the r11 T. rex and the r5 Velociraptor holds, whose

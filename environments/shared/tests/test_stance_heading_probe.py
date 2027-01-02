@@ -35,7 +35,7 @@ from environments.shared.reporting.stance_report import (
     stage_heading_probe_warnings,
     write_heading_probe,
 )
-from environments.shared.species_names import model_entry, model_ids
+from environments.shared.species_names import curriculum_model_ids, model_entry
 from environments.shared.tests.stance_v1_helpers import legacy_hold_curriculum
 from environments.tyrannosaurus_rex.anatomical.env import TyrannosaurusRexAnatomicalEnv
 
@@ -215,7 +215,7 @@ class TestProbeTable:
 
     @pytest.mark.parametrize(
         "model_id",
-        [mid for mid in model_ids() if model_entry(mid)["gait"] in ("Bipedal", "Quadrupedal")],
+        [mid for mid in curriculum_model_ids() if model_entry(mid)["gait"] in ("Bipedal", "Quadrupedal")],
         ids=str,
     )
     def test_every_legged_hold_requires_six_headings_without_a_separate_probe(self, model_id):

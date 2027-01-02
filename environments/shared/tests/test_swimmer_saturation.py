@@ -7,11 +7,11 @@ import pytest
 
 pytest.importorskip("mujoco")
 
+from environments.keuppia_levante.anatomical import swim
+from environments.shared.motion import swim_plant_report
+from environments.shared.motion.swim_saturation import episode_saturation, saturation_block, saturation_summary
+from environments.shared.motion.swimming import SwimmingEnv
 from environments.shared.swimmer_config import FIN
-from examples.keuppia_levante import swim
-from examples.shared import swim_plant_report
-from examples.shared.swim_saturation import episode_saturation, saturation_block, saturation_summary
-from examples.shared.swimming import SwimmingEnv
 
 KEUPPIA = "keuppia_levante"
 
@@ -80,7 +80,7 @@ def _fin_episode(fractions, dt):
 
 
 def test_substep_and_decision_rates_match_between_fin_hold_and_other_tasks():
-    from examples.nanaimoteuthis_haggarti.motion_metrics import summarize_motion
+    from environments.nanaimoteuthis_haggarti.anatomical.motion_metrics import summarize_motion
 
     from .test_swimmer_motion_metrics import _trace
 

@@ -3,10 +3,9 @@
 <!-- Written whole by `python -m environments.shared.species_catalog`, which CI runs with `--check`;
 do not edit by hand. -->
 
-This catalog lists registered training environments and their published run summaries. The
-[root README](../README.md#species) links to each entry and its model page on
-[mesozoiclabs.com](https://mesozoiclabs.com). For scripted swimming and tabletop arm trials, see the
-[marine animal examples](../README.md#marine-animal-examples).
+Each model has a Gymnasium environment and a [training route](SB3_TRAINING.md).
+Staged runs use certification gates. Independent PPO runs report task-specific evaluations.
+The [root README](../README.md#species) links to each model.
 
 ## Species
 
@@ -24,11 +23,11 @@ Swift Bipedal Predator. **Specialty:** Fast bipedal running.
 | Generated specification | Value |
 |---|---|
 | Observation dimension | 67 |
-| Action dimension / actuators | 17 |
+| Action dimension / actuators | 17 / 17 |
 | Generalized coordinates / velocities | nq=30, nv=29 |
-| Compiled dynamic model mass | 15.0 kg |
-| Plant contract revisions | policy r17; physics r7; visual r8 ([details](PLANT_CONTRACT.md)) |
+| Compiled dynamic model mass | 15 kg |
 | Model | `environments/velociraptor_mongoliensis/anatomical/assets/velociraptor_mongoliensis_anatomical.xml` |
+| Plant contract revisions | policy r17, physics r7, visual r8 ([details](PLANT_CONTRACT.md)) |
 
 | Current stage | Recipe | Warm-start from | Objective | SB3 configured budget | Stage pass criteria |
 |---|---|---|---|---:|---:|
@@ -57,11 +56,11 @@ Apex Predator. **Specialty:** Heavy-bodied bipedal balance and walking.
 | Generated specification | Value |
 |---|---|
 | Observation dimension | 59 |
-| Action dimension / actuators | 15 |
+| Action dimension / actuators | 15 / 15 |
 | Generalized coordinates / velocities | nq=28, nv=27 |
-| Compiled dynamic model mass | 85.6 kg |
-| Plant contract revisions | policy r19; physics r13; visual r7 ([details](PLANT_CONTRACT.md)) |
+| Compiled dynamic model mass | 85.5707 kg |
 | Model | `environments/tyrannosaurus_rex/anatomical/assets/tyrannosaurus_rex_anatomical.xml` |
+| Plant contract revisions | policy r19, physics r13, visual r7 ([details](PLANT_CONTRACT.md)) |
 
 | Current stage | Recipe | Warm-start from | Objective | SB3 configured budget | Stage pass criteria |
 |---|---|---|---|---:|---:|
@@ -90,11 +89,11 @@ Gentle Giant Herbivore. **Specialty:** Long-necked quadrupedal walking.
 | Generated specification | Value |
 |---|---|
 | Observation dimension | 81 |
-| Action dimension / actuators | 30 |
+| Action dimension / actuators | 30 / 30 |
 | Generalized coordinates / velocities | nq=38, nv=37 |
 | Compiled dynamic model mass | 175.3 kg |
-| Plant contract revisions | policy r13; physics r7; visual r6 ([details](PLANT_CONTRACT.md)) |
 | Model | `environments/brachiosaurus_altithorax/anatomical/assets/brachiosaurus_altithorax_anatomical.xml` |
+| Plant contract revisions | policy r13, physics r7, visual r6 ([details](PLANT_CONTRACT.md)) |
 
 | Current stage | Recipe | Warm-start from | Objective | SB3 configured budget | Stage pass criteria |
 |---|---|---|---|---:|---:|
@@ -123,11 +122,11 @@ Gracile Erect-Limbed Crocodylomorph. **Specialty:** Erect-limbed quadrupedal wal
 | Generated specification | Value |
 |---|---|
 | Observation dimension | 75 |
-| Action dimension / actuators | 27 |
+| Action dimension / actuators | 27 / 27 |
 | Generalized coordinates / velocities | nq=35, nv=34 |
-| Compiled dynamic model mass | 8.6 kg |
-| Plant contract revisions | policy r12; physics r4; visual r4 ([details](PLANT_CONTRACT.md)) |
+| Compiled dynamic model mass | 8.63 kg |
 | Model | `environments/dibothrosuchus_elaphros/anatomical/assets/dibothrosuchus_elaphros_anatomical.xml` |
+| Plant contract revisions | policy r12, physics r4, visual r4 ([details](PLANT_CONTRACT.md)) |
 
 | Current stage | Recipe | Warm-start from | Objective | SB3 configured budget | Stage pass criteria |
 |---|---|---|---|---:|---:|
@@ -156,11 +155,11 @@ Small Bipedal Theropod. **Specialty:** Small-bodied bipedal walking.
 | Generated specification | Value |
 |---|---|
 | Observation dimension | 51 |
-| Action dimension / actuators | 14 |
+| Action dimension / actuators | 14 / 14 |
 | Generalized coordinates / velocities | nq=24, nv=23 |
-| Compiled dynamic model mass | 1.0 kg |
-| Plant contract revisions | policy r9; physics r4; visual r4 ([details](PLANT_CONTRACT.md)) |
+| Compiled dynamic model mass | 1 kg |
 | Model | `environments/compsognathus_longipes/anatomical/assets/compsognathus_longipes_anatomical.xml` |
+| Plant contract revisions | policy r9, physics r4, visual r4 ([details](PLANT_CONTRACT.md)) |
 
 | Current stage | Recipe | Warm-start from | Objective | SB3 configured budget | Stage pass criteria |
 |---|---|---|---|---:|---:|
@@ -189,11 +188,11 @@ Twelve-Servo Biped Prototype. **Specialty:** Servo-driven bipedal walking with f
 | Generated specification | Value |
 |---|---|
 | Observation dimension | 41 |
-| Action dimension / actuators | 12 |
+| Action dimension / actuators | 12 / 12 |
 | Generalized coordinates / velocities | nq=19, nv=18 |
-| Compiled dynamic model mass | 1.6 kg |
-| Plant contract revisions | policy r5; physics r2; visual r2 ([details](PLANT_CONTRACT.md)) |
+| Compiled dynamic model mass | 1.5856 kg |
 | Model | `environments/compsognathus_longipes/robot/assets/compsognathus_longipes_robot.xml` |
+| Plant contract revisions | policy r5, physics r2, visual r2 ([details](PLANT_CONTRACT.md)) |
 
 | Current stage | Recipe | Warm-start from | Objective | SB3 configured budget | Stage pass criteria |
 |---|---|---|---|---:|---:|
@@ -222,11 +221,11 @@ Jurassic Tridactyl Theropod. **Specialty:** Level-ground walk along a commanded 
 | Generated specification | Value |
 |---|---|
 | Observation dimension | 41 |
-| Action dimension / actuators | 10 |
+| Action dimension / actuators | 10 / 10 |
 | Generalized coordinates / velocities | nq=19, nv=18 |
 | Compiled dynamic model mass | 1482.2 kg |
-| Plant contract revisions | policy r4; physics r3; visual r2 ([details](PLANT_CONTRACT.md)) |
 | Model | `environments/allosaurus_fragilis/anatomical/assets/allosaurus_fragilis_anatomical.xml` |
+| Plant contract revisions | policy r4, physics r3, visual r2 ([details](PLANT_CONTRACT.md)) |
 
 | Current stage | Recipe | Warm-start from | Objective | SB3 configured budget | Stage pass criteria |
 |---|---|---|---|---:|---:|
@@ -255,11 +254,11 @@ Full-size three-horned herbivore. **Specialty:** Weight-bearing stance and comma
 | Generated specification | Value |
 |---|---|
 | Observation dimension | 71 |
-| Action dimension / actuators | 26 |
+| Action dimension / actuators | 26 / 26 |
 | Generalized coordinates / velocities | nq=33, nv=32 |
-| Compiled dynamic model mass | 5936.0 kg |
-| Plant contract revisions | policy r3; physics r2; visual r2 ([details](PLANT_CONTRACT.md)) |
+| Compiled dynamic model mass | 5936 kg |
 | Model | `environments/triceratops_horridus/anatomical/assets/triceratops_horridus_anatomical.xml` |
+| Plant contract revisions | policy r3, physics r2, visual r2 ([details](PLANT_CONTRACT.md)) |
 
 | Current stage | Recipe | Warm-start from | Objective | SB3 configured budget | Stage pass criteria |
 |---|---|---|---|---:|---:|
@@ -288,11 +287,11 @@ Twelve-Servo 60 cm Quadruped Prototype. **Specialty:** Servo-driven quadrupedal 
 | Generated specification | Value |
 |---|---|
 | Observation dimension | 59 |
-| Action dimension / actuators | 12 |
+| Action dimension / actuators | 12 / 12 |
 | Generalized coordinates / velocities | nq=27, nv=26 |
 | Compiled dynamic model mass | 15.5 kg |
-| Plant contract revisions | policy r3; physics r2; visual r2 ([details](PLANT_CONTRACT.md)) |
 | Model | `environments/triceratops_horridus/robot/assets/triceratops_horridus_robot.xml` |
+| Plant contract revisions | policy r3, physics r2, visual r2 ([details](PLANT_CONTRACT.md)) |
 
 | Current stage | Recipe | Warm-start from | Objective | SB3 configured budget | Stage pass criteria |
 |---|---|---|---|---:|---:|
@@ -311,6 +310,100 @@ Twelve-Servo 60 cm Quadruped Prototype. **Specialty:** Servo-driven quadrupedal 
 - **follow (follow_direction — Follow Direction) · Stable-Baselines3 — Direction following (command_tracking/v1):** The follow profile tests 25-second episodes on flat ground. Every 5–7 seconds the requested heading can change by up to 30 degrees and the speed can change between half and full cruise or drop to zero. Success requires reaching the horizon, meeting the tracking and gait criteria, and settling the requested turns and stops. The provisional gate checks the 95% lower bounds on survival and success and requires at least five episodes each with eligible stops and turns.
 
 [Full documentation →](../environments/triceratops_horridus/README.md)
+
+<a id="stegosaurus_stenops-anatomical"></a>
+
+### Stegosaurus stenops (Anatomical)
+
+Armored quadruped. **Specialty:** Four-beat walking and terrain trials.
+
+| Generated specification | Value |
+|---|---|
+| Observation dimension | 64 |
+| Action dimension / actuators | 16 / 16 |
+| Generalized coordinates / velocities | nq=31, nv=30 |
+| Compiled dynamic model mass | 1560 kg |
+| Model | `environments/stegosaurus_stenops/anatomical/assets/stegosaurus_stenops_anatomical.xml` |
+
+| Independent PPO task | Default timesteps |
+|---|---:|
+| `locomote` | 3,360 |
+
+**Walking trajectory.** The saved policy is evaluated against the four-stride reference walk. Inspect completion, forward travel, lateral displacement and final tracking error.
+
+[Full documentation →](../environments/stegosaurus_stenops/README.md)
+
+<a id="nanaimoteuthis_haggarti-anatomical"></a>
+
+### Nanaimoteuthis haggarti (Anatomical)
+
+Paired-fin swimmer. **Specialty:** Independent fin flap and pitch in open water.
+
+| Generated specification | Value |
+|---|---|
+| Observation dimension | 124 |
+| Action dimension / actuators | 4 / 4 |
+| Generalized coordinates / velocities | nq=59, nv=58 |
+| Compiled dynamic model mass | 3162.2 kg |
+| Model | `environments/nanaimoteuthis_haggarti/anatomical/assets/nanaimoteuthis_haggarti_anatomical.xml` |
+
+| Independent PPO task | Default timesteps |
+|---|---:|
+| `hold` | 11,000,000 |
+| `locomote` | 5,120 |
+| `follow_direction` | 5,120 |
+| `recover` | 5,120 |
+
+**Paired swim trials.** Count evaluation starts that pass the selected behavior at both 2 ms and 1 ms integration steps with fin controls.
+
+[Full documentation →](../environments/nanaimoteuthis_haggarti/README.md)
+
+<a id="keuppia_levante-anatomical"></a>
+
+### Keuppia levante (Anatomical)
+
+Jet-propelled swimmer. **Specialty:** Mantle thrust and tendon-driven arm control.
+
+| Generated specification | Value |
+|---|---|
+| Observation dimension | 340 |
+| Action dimension / actuators | 4 / 6 |
+| Generalized coordinates / velocities | nq=167, nv=166 |
+| Compiled dynamic model mass | 0.186171 kg |
+| Model | `environments/keuppia_levante/anatomical/assets/keuppia_levante_anatomical.xml` |
+
+| Independent PPO task | Default timesteps |
+|---|---:|
+| `hold` | 11,000,000 |
+| `locomote` | 5,120 |
+| `follow_direction` | 5,120 |
+| `recover` | 5,120 |
+
+**Paired swim trials.** Count evaluation starts that pass the selected behavior at both 2 ms and 1 ms integration steps with jet and arm controls.
+
+[Full documentation →](../environments/keuppia_levante/README.md)
+
+<a id="quetzalcoatlus_northropi-anatomical"></a>
+
+### Quetzalcoatlus northropi (Anatomical)
+
+Long-winged glider. **Specialty:** Shallow glides with independent wing pitch.
+
+| Generated specification | Value |
+|---|---|
+| Observation dimension | 18 |
+| Action dimension / actuators | 2 / 4 |
+| Generalized coordinates / velocities | nq=11, nv=10 |
+| Compiled dynamic model mass | 200 kg |
+| Model | `environments/quetzalcoatlus_northropi/anatomical/assets/quetzalcoatlus_northropi_anatomical.xml` |
+
+| Independent PPO task | Default timesteps |
+|---|---:|
+| `glide` | 32,000 |
+
+**Glide audit.** Compare height lost, forward travel and completion across initial bank angles and a roll disturbance.
+
+[Full documentation →](../environments/quetzalcoatlus_northropi/README.md)
 <!-- END GENERATED: SPECIES -->
 
 ## Training Results
