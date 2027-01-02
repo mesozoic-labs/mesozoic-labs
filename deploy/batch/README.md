@@ -22,7 +22,7 @@ only while installing packages.
 The named volume keeps the [managed CLI](../../docs/SB3_TRAINING.md) run
 after the container exits. Omit `--run-kind quick_test` for full training.
 A failed land training gate returns a nonzero status and preserves its evidence.
-For swimming experiments, see [Run a swimmer](#run-a-swimmer).
+See also [Run a glider](#run-a-glider) and [Run a swimmer](#run-a-swimmer).
 
 ## One-time Google Cloud setup
 
@@ -304,6 +304,29 @@ Use a private JSON list such as `[{"state":"QUEUED","seeds":[42,60]}]`.
 Each submitted, allocated, scheduled, queued or running seed consumes one of
 nine slots. Held and terminal jobs consume none. This offline check requires
 two free slots. It neither reserves live capacity nor submits work.
+
+## Run a glider
+
+Preview [aerial PPO](../../examples/quetzalcoatlus_northropi/README.md#train-the-aerial-behaviors)
+with `PROJECT_ID`, `IMAGE_DIGEST` and `GCS_BUCKET` set. Use a training image that includes
+[the aerial worker](aerial.py). Preview uses no cloud client. Adding `--submit` starts a billed job.
+
+```sh
+python -m deploy.batch.launch quetzalcoatlus_northropi --behavior hold --seed 0 --total-timesteps 800
+```
+
+Each job runs one of `hold`, `recover`, `locomote` or `follow_direction` on a CPU VM with a
+one-hour default limit. The default is 800 decisions. Choose a positive multiple of 800.
+Use `--trunk-from` with a trusted, published run ID to warm-start from the behavior immediately
+before it. The worker checks the publication and checkpoint files before loading them.
+
+The worker writes to
+`gs://<bucket>/mesozoic-labs/logs/aerial/quetzalcoatlus_northropi/<behavior>/<run_id>/`.
+It uploads the policy, observation statistics, training manifest, evaluation and `batch.json`
+before publishing `reports/summary.json`. The summary lists each file's size and SHA-256.
+A verified experimental result has status `screen_only`. Aerial jobs save final results only,
+so a failed run needs a new run ID. Packed seeds, Drive storage and automatic advancement are
+outside this route.
 
 ## Run a swimmer
 

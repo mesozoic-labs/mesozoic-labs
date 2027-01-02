@@ -116,7 +116,8 @@ python -m examples.quetzalcoatlus_northropi.validate
 
 Use the [aerial training notebook](notebooks/aerial_training.ipynb) to compare a learned policy
 with fixed wing controls on [Hold, Recover, Locomote and Follow Direction](examples/quetzalcoatlus_northropi/README.md#train-the-aerial-behaviors).
-The first run takes 800 decisions. These short glides start aloft and have no certification.
+The first run takes 800 decisions. [Choose Colab, the Colab CLI, GitHub Actions or Batch](examples/quetzalcoatlus_northropi/README.md#choose-where-to-train).
+These short glides start aloft and have no certification.
 
 ## Train a policy
 

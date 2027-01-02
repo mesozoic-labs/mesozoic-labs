@@ -136,6 +136,36 @@ loading. Evaluation freezes the statistics and uses deterministic actions. Train
 controllers' results to `evaluation.json`. Using `--evaluate` alone prints a fresh report without
 changing the files.
 
+### Choose where to train
+
+| Route | Start a run | Retrieve it |
+| --- | --- | --- |
+| [Colab notebook](../../notebooks/aerial_training.ipynb) | Set `BEHAVIOR` and `STEPS`. Use `PARENT_DIR` for the previous run if desired. | Select `USE_GOOGLE_DRIVE` before training or download the ZIP before disconnecting. |
+| [Google Colab CLI](../../deploy/colab/README.md#train-a-glider) | Preview the committed notebook on CPU. Only `--submit` requests a runtime. | The CLI saves to [Drive](../../docs/DRIVE_LAYOUT.md#aerial-runs) and records a receipt before disconnecting. |
+| [GitHub Actions](../../.github/workflows/train-aerial.yml) | Select **Train aerial PPO → Run workflow**. Choose the behavior, steps per task and seed. | Download the `aerial-<run-id>-<attempt>` artifact from the workflow run within 14 days. |
+| [Google Cloud Batch](../../deploy/batch/README.md#run-a-glider) | Preview one behavior and seed in a pinned training image. | Download the verified files from the run's Cloud Storage folder. |
+
+To check a Colab campaign from the terminal without allocating a runtime, run
+
+```sh
+python -m deploy.colab.launch --campaign glide --species quetzalcoatlus_northropi \
+  --behavior hold --seeds 0 --total-timesteps 800 --hardware CPU
+```
+
+**GitHub Actions** defaults to a single Hold pilot. Enable `curriculum` to train each task
+through the selected behavior, starting from Hold. For example, the following GitHub CLI
+command **starts** a four-stage job on a hosted CPU runner with a 60-minute limit.
+
+```sh
+gh workflow run train-aerial.yml -f behavior=follow_direction -f steps=800 -f seed=0 -f curriculum=true
+```
+
+The artifact includes a comparison table and one folder per task. Extract it into `aerial/`
+at the commit in `summary.md` and run
+`python -m examples.shared.train_aerial --evaluate aerial/follow_direction`.
+A workflow run in this public repository makes the results available to readers. The workflow
+only transfers weights produced in the same job.
+
 ### Reading the first results
 
 A trial **completes** if the model flies for four seconds. It **settles** if it also stays within

@@ -17,7 +17,7 @@ from notebook_support.sb3 import marine_training
 from notebook_support.sb3.cli import add_behavior_argument, add_interval_arguments, add_swimmer_arguments
 from notebook_support.sb3.session import TrainingConfig
 
-from . import campaign
+from . import aerial, campaign
 from .recipe import SWIMMER_OPTIONS, batch_species, normalize, pack_runs, screen_config, staged_config, validate_bucket
 from .timing import inherited_hours, resources
 
@@ -134,7 +134,6 @@ def job(
         deploy.digest,
     ]
     # Keep the original command for Hold so a replacement can use its pinned image.
-    policy = {"machineType": "e2-standard-4", "provisioningModel": "STANDARD"}
     budget = 0
     if swimmer:
         options = dict(swimmer_options or {})
@@ -166,6 +165,12 @@ def job(
     if resume:
         command.append("--resume")
     limits = resources(kind, packed, budget, timeout_hours)
+    return task_spec(deploy, command, species, behavior, kind, run_id, seeds, limits)
+
+
+def task_spec(deploy, command, species, behavior, kind, run_id, seeds, limits):
+    """One container with the same credentials, resource limits and labels for each training route."""
+    policy = {"machineType": "e2-standard-4", "provisioningModel": "STANDARD"}
     if limits.large_disk:
         policy["bootDisk"] = {"type": "pd-balanced", "sizeGb": "100"}
     task = {
@@ -309,7 +314,7 @@ def progression(deploy, job_id, spec, through, *, watch=False):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    parser.add_argument("species", choices=batch_species(), nargs="?")
+    parser.add_argument("species", choices=(*batch_species(), *aerial.SPECIES), nargs="?")
     add_behavior_argument(parser)
     parser.add_argument("--trunk-from", help="Prerequisite run ID or auto (default for later stages)")
     seeds = parser.add_mutually_exclusive_group()
@@ -319,7 +324,7 @@ def main():
     )
     parser.add_argument("--campaign", help="Require a matching frozen Hold campaign manifest")
     parser.add_argument("--quick-test", action="store_true", help="Short land curriculum")
-    parser.add_argument("--total-timesteps", help="Swimmer training budget or zero to screen a checkpoint")
+    parser.add_argument("--total-timesteps", help="Glide or swimmer budget. For swimmers, zero screens a checkpoint")
     add_interval_arguments(parser)
     parser.add_argument("--checkpoint-path", help="Published swimmer checkpoint relative to marine/<species>/")
     add_swimmer_arguments(parser)
@@ -381,6 +386,27 @@ def main():
             job_id, spec = _existing_job(deploy, args.watch, watch=True)
         elif args.resume:
             job_id, spec = replacement(deploy, args.resume, timeout_hours=args.timeout_hours)
+        elif args.species in aerial.SPECIES:
+            if (
+                args.seeds
+                or args.campaign
+                or args.advance_through
+                or args.quick_test
+                or set(options) - {"total_timesteps"}
+            ):
+                raise ValueError("Use one aerial behavior, one seed and --total-timesteps. Only final files are saved.")
+            run_id = "meso-" + secrets.token_hex(10)
+            job_id = run_id + "-0"
+            spec = aerial.job(
+                deploy,
+                args.species,
+                args.seed if args.seed is not None else 0,
+                run_id,
+                behavior=args.behavior or "hold",
+                steps=int(options.get("total_timesteps", aerial.QUICK_STEPS)),
+                parent=args.trunk_from,
+                timeout_hours=args.timeout_hours,
+            )
         else:
             run_id = "meso-" + secrets.token_hex(10)
             job_id = run_id + "-0"
@@ -418,7 +444,11 @@ def main():
     hours = inherited_hours(task["maxRunDuration"])
     if args.saved_steps is not None and labels["kind"] != "screen":
         parser.error("--saved-steps applies to swimmer resume previews only")
-    if labels["kind"] == "screen":
+    if labels["kind"] == "aerial":
+        print(f"Experimental glide · {_option(spec, '--steps')} decisions")
+        if parent := _option(spec, "--parent"):
+            print(f"Previous aerial run: {parent}")
+    elif labels["kind"] == "screen":
         config = screen_config(labels["species"], seed, labels["behavior"], _swimmer_options(spec))
         budget = marine_training.timestep_budget(config)
         amount = f"{budget:,} additional steps"
@@ -442,7 +472,9 @@ def main():
         print(f"Checkpoint interval {config.checkpoint_interval:,} · evaluation interval {evaluation}")
     backend = "Cloud Storage" if deploy.bucket else "Google Drive"
     uploads = (
-        "final files only (no resume)" if "--final-only" in _commands(spec) else "recovery checkpoints and final files"
+        "final files only (no resume)"
+        if labels["kind"] == "aerial" or "--final-only" in _commands(spec)
+        else "recovery checkpoints and final files"
     )
     print(f"{backend} · {uploads}")
     if (trunk := _option(spec, "--trunk-from")) is not None:

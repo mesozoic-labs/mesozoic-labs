@@ -216,7 +216,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [Aerial training](examples/quetzalcoatlus_northropi/README.md#train-the-aerial-behaviors)
   adds experimental Hold, Recover, Locomote and Follow Direction tasks for *Quetzalcoatlus*.
   Run PPO from a checkout or the [notebook](notebooks/aerial_training.ipynb) and compare each
-  policy with fixed wing controls on the same starts.
+  policy with fixed wing controls on the same starts. The Colab CLI, manual GitHub Actions
+  workflow and Cloud Storage Batch worker use the same trainer.
 
 - The first [flight experiment](examples/quetzalcoatlus_northropi/README.md) compares a scripted
   *Quetzalcoatlus northropi* glide with neutral wing targets and free fall. It includes shared wing
