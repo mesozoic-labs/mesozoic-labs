@@ -16,8 +16,8 @@ from environments.shared.scripts import hold_stability_report as cli
 from environments.shared.species_registry import env_class
 from environments.shared.task_fingerprint import TaskFingerprintError, stage_task_fingerprint
 
-TREX = ModelId("tyrannosaurus_rex", "anatomical")
-ARGS = ["--species", TREX.species, "--embodiment", TREX.embodiment]
+TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
+ARGS = ["--species", TYRANNOSAURUS_REX.species, "--embodiment", TYRANNOSAURUS_REX.embodiment]
 
 
 def test_work_preserves_within_step_reversal_and_excludes_settling():
@@ -52,12 +52,19 @@ def test_pyramidal_cone_is_not_misreported_as_zero_slide():
 
 
 def test_diagnostic_has_no_effect_on_an_existing_rollout_and_unpriced_work_matches():
-    kw = dict(load_stage_config(TREX, "hold")["env_kwargs"], max_episode_steps=150)
-    predict = stance_report._zero_action_predict(env_class(TREX), kw)
+    kw = dict(load_stage_config(TYRANNOSAURUS_REX, "hold")["env_kwargs"], max_episode_steps=150)
+    predict = stance_report._zero_action_predict(env_class(TYRANNOSAURUS_REX), kw)
 
     def panel(**extra):
         return stance_report.run_panel(
-            TREX, predict=predict, episodes=1, seed=2042, settle_steps=50, horizon=150, env_kwargs=kw, **extra
+            TYRANNOSAURUS_REX,
+            predict=predict,
+            episodes=1,
+            seed=2042,
+            settle_steps=50,
+            horizon=150,
+            env_kwargs=kw,
+            **extra,
         )
 
     with pytest.raises(ValueError, match="floor_truth"):
@@ -83,14 +90,16 @@ def test_diagnostic_has_no_effect_on_an_existing_rollout_and_unpriced_work_match
 def test_pair_cli_refuses_unbound_checkpoint_before_loading(tmp_path, monkeypatch):
     monkeypatch.setattr(cli, "_load_policy", lambda *_a, **_k: pytest.fail("loaded before checking identity"))
     with pytest.raises(TaskFingerprintError, match="no task fingerprint"):
-        cli.measure_pair(TREX, tmp_path / "model.zip", tmp_path / "v.pkl", seed=1, episodes=1)
+        cli.measure_pair(TYRANNOSAURUS_REX, tmp_path / "model.zip", tmp_path / "v.pkl", seed=1, episodes=1)
 
 
 def test_pair_reports_failures_separately(tmp_path, monkeypatch, capsys):
     model, norm = tmp_path / "model.zip", tmp_path / "stats.pkl"
     model.write_bytes(b"policy")
     norm.write_bytes(b"statistics")
-    task = stage_task_fingerprint(TREX, "hold", env_kwargs=load_stage_config(TREX, "hold")["env_kwargs"])
+    task = stage_task_fingerprint(
+        TYRANNOSAURUS_REX, "hold", env_kwargs=load_stage_config(TYRANNOSAURUS_REX, "hold")["env_kwargs"]
+    )
     monkeypatch.setattr(cli, "read_checkpoint_task_fingerprint", lambda *_: task)
     monkeypatch.setattr(cli, "_load_policy", lambda *a, **k: (object(), "test"))
     metrics = SimpleNamespace(window_displacement_m=0.01, max_foot_slide_m=0.02, min_foot_load_share_windowed=0.42)
@@ -127,7 +136,7 @@ def test_pair_reports_failures_separately(tmp_path, monkeypatch, capsys):
 
 def test_selection_cli_never_writes_a_choice(tmp_path, monkeypatch, capsys):
     def preview(model_id, stage, **kwargs):
-        assert model_id == TREX and stage == "hold"
+        assert model_id == TYRANNOSAURUS_REX and stage == "hold"
         assert kwargs["stability_preview"]
         assert kwargs["final_stem"] == tmp_path / "stage1_final"
         return {"selected": "robust_best_model"}
@@ -142,4 +151,4 @@ def test_selection_cli_never_writes_a_choice(tmp_path, monkeypatch, capsys):
         cli.main([*args, "--seed", "3042"])
     (tmp_path / "stage2_final.zip").touch()
     with pytest.raises(ValueError, match="one stage"):
-        cli.preview_selection(TREX, tmp_path)
+        cli.preview_selection(TYRANNOSAURUS_REX, tmp_path)

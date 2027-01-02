@@ -14,7 +14,7 @@ from environments.shared.gait.recorder import SubstepContactRecorder
 from environments.shared.model_id import ModelId
 from environments.shared.species_registry import env_class
 
-TREX = ModelId("tyrannosaurus_rex", "anatomical")
+TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
 
 
 def make_env(model_id):
@@ -42,7 +42,7 @@ def test_home_references_are_model_specific_and_leave_live_pose_alone(species, w
         np.testing.assert_array_equal(env.data.qpos, qpos)
         assert scale.stance_width_m == pytest.approx(width, abs=1e-5)
         assert scale.sole_length_m == pad
-        if model_id == TREX:
+        if model_id == TYRANNOSAURUS_REX:
             assert scale.home_height_m == pytest.approx(0.624825)
             assert scale.body_weight_n == pytest.approx(839.448)
             with pytest.raises(ValueError, match="does not match"):
@@ -134,9 +134,9 @@ def test_incomplete_trace_or_invalid_recording(field, value):
 
 
 def test_recorded_slip_matches_contact_integration():
-    with make_env(TREX) as env:
+    with make_env(TYRANNOSAURUS_REX) as env:
         env.reset(seed=3077)
-        with SubstepContactRecorder(env, Morphology.from_env(env, TREX)).record_slip() as recorder:
+        with SubstepContactRecorder(env, Morphology.from_env(env, TYRANNOSAURUS_REX)).record_slip() as recorder:
             action = np.zeros(env.action_space.shape)
             for _ in range(50):
                 _, reward, terminated, truncated, _ = env.step(action)
