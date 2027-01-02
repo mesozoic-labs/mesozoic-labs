@@ -137,7 +137,9 @@ The original [18-observation pilot](#try-the-controls) uses a different input fo
 
 Keep `run.json`, `policy.zip` and `observation.pkl` together. Only load trusted runs.
 Pickle can execute code. The trainer checks file hashes and the model, task and scoring code before
-loading. Evaluation freezes the statistics and uses deterministic actions. Training writes both
+loading, including the [shared behavior order](../shared/behaviors.py). Use the same training
+revision for a whole sequence. Start fresh if a checkpoint predates this check.
+Evaluation freezes the statistics and uses deterministic actions. Training writes both
 controllers' results to `evaluation.json`. Using `--evaluate` alone prints a fresh report without
 changing the files.
 

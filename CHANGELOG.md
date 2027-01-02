@@ -9008,6 +9008,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The [Batch Hold comparison](deploy/batch/README.md#freeze-an-anatomical-hold-comparison)
+  now selects swimming screens explicitly when checking CLI and notebook settings.
+  Aerial checkpoints verify the shared behavior order before replay or transfer.
+  Start a fresh sequence for checkpoints that predate this check.
+
 - Replay cameras now keep the Brachiosaurus head and neck in the default
   view and dashboard. The side views of Brachiosaurus and anatomical
   Compsognathus include the full tail. The default views of Velociraptor,

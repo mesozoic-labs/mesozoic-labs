@@ -12,6 +12,13 @@ IMAGE = "sha256:" + "f" * 64
 COMMIT = "e" * 40
 
 
+@pytest.mark.parametrize("species", ["nanaimoteuthis_haggarti", "keuppia_levante"])
+def test_hold_campaign_uses_independent_swimmer_screens(species):
+    config = campaign._settings(species, 42)
+    assert config.run_kind == "screen"
+    assert not config.marine_certification
+
+
 @pytest.fixture
 def frozen(tmp_path, monkeypatch):
     monkeypatch.setattr(campaign, "revision", lambda: COMMIT)
