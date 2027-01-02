@@ -13,7 +13,7 @@ import numpy as np
 from examples.quetzalcoatlus_northropi import glide
 from examples.quetzalcoatlus_northropi.env import DECISION_S, MAX_BANK_DEG, GlidePlant
 
-BEHAVIORS = ("hold", "recover", "locomote", "follow_direction")
+from .aerial_config import BEHAVIORS, SPECIES
 
 
 class FlightPlant(Protocol):
@@ -58,7 +58,6 @@ _GLIDERS = {
         min_speed=15.0,
     )
 }
-SPECIES = tuple(_GLIDERS)
 
 
 @dataclass(frozen=True)

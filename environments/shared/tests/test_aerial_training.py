@@ -125,3 +125,14 @@ def test_incompatible_runs_fail_before_loading(hold_run, tmp_path, mismatch):
     manifest.write_text(json.dumps(run))
     with pytest.raises(ValueError, match="contract|statistics|metadata|species|Cannot read"):
         train_aerial.evaluate_run(path)
+
+
+def test_verify_before_disconnect_checks_saved_report(hold_run, tmp_path):
+    path, report = hold_run
+    target = shutil.copytree(path, tmp_path / "copy")
+    train_aerial.verify_run(target, report, training=True)
+    (target / "evaluation.json").write_text("{}")
+    with pytest.raises(ValueError, match="saved evaluation"):
+        train_aerial.verify_run(target, report, training=True)
+    with pytest.raises(ValueError, match="evaluated run"):
+        train_aerial.verify_run(target, {"run": {}}, training=False)

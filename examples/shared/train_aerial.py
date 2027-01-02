@@ -17,10 +17,10 @@ from environments.shared.file_io import atomic_write_json, read_json_object, sha
 from environments.shared.policy_loading import PolicyLoadError, load_sb3_model, load_vecnormalize
 from environments.shared.sb3_runtime import configure_tensorboard
 
-from .aerial import BEHAVIORS, SPECIES, AerialEnv, Task
+from .aerial import AerialEnv, Task
+from .aerial_config import BEHAVIORS, ROLLOUT, SPECIES
 from .flight_evaluation import evaluate
 
-ROLLOUT = 800
 SCHEMA = "aerial.ppo/v1"
 POLICY = "policy.zip"
 STATS = "observation.pkl"
@@ -40,6 +40,7 @@ def _contract(task: Task) -> dict[str, str]:
         task.model_path.with_name("glide.py"),
         task.model_path.with_name("env.py"),
         Path(__file__).with_name("aerial.py"),
+        Path(__file__).with_name("aerial_config.py"),
         Path(__file__).with_name("aerodynamics.py"),
         Path(__file__).with_name("flight_evaluation.py"),
     ]
@@ -177,6 +178,15 @@ def evaluate_run(directory: Path) -> dict:
             "policy": evaluate(task, predict),
             "scripted": evaluate(task, lambda _: np.zeros(2, dtype=np.float32)),
         }
+
+
+def verify_run(directory: Path, report: dict, *, training: bool) -> None:
+    """Recheck the saved files before releasing a Colab runtime."""
+    _, run = _read_run(directory)
+    if report["run"] != run:
+        raise ValueError("The evaluated run differs from the saved checkpoint")
+    if training and read_json_object(directory / "evaluation.json") != report:
+        raise ValueError("The saved evaluation differs from the training results")
 
 
 def main(argv: list[str] | None = None) -> None:
